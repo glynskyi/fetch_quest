@@ -1,0 +1,32 @@
+name: Dart
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        sdk: ['3.11.0', stable]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ matrix.sdk }}
+      - run: dart pub get
+      - run: dart format --output=none --set-exit-if-changed .
+        if: matrix.sdk == 'stable'
+      - run: dart analyze --fatal-infos
+      - run: dart test
+      - run: dart run fetch_quest generate --schema example/schema.graphql --output example/books.g.dart --check example/books.graphql
+      - run: dart run example/example.dart
+      - run: dart compile js -O2 example/example.dart -o .dart_tool/example.js
+      - run: dart run benchmark/benchmark.dart
+        if: matrix.sdk == 'stable'
+      - run: dart pub publish --dry-run
+        if: matrix.sdk == 'stable'

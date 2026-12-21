@@ -1,0 +1,19 @@
+query GetBook($id: ID!) {
+  book(id: $id) {
+    ...BookSummary
+    authors { name }
+  }
+}
+
+mutation EditBook($id: ID!, $patch: BookPatch!) {
+  editBook(id: $id, patch: $patch) {
+    ...BookSummary
+  }
+}
+
+fragment BookSummary on Book {
+  id
+  label: title
+  subtitle
+  status
+}

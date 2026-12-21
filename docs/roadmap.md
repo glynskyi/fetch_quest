@@ -1,0 +1,23 @@
+# Fetch Quest release plan
+
+Fetch Quest starts with a local GraphQL schema and the operations an application actually sends. Each milestone delivers a usable workflow with fixtures, migration notes and measurements. Five milestones are a planning convention. They do not measure conformance to a percentage of the GraphQL specification.
+
+| Milestone | Scope | Evidence before release |
+| --- | --- | --- |
+| 1 · 0.0.1 | Parse SDL and named queries and mutations, validate the supported subset, generate typed Dart operations and models, execute text and typed HTTP requests. | Compile a generated app for VM and web. Exercise defaulted and nullable inputs, merged fragments, errors alongside data and stale output. Record generation and decoding throughput. |
+| 2 · Operation coverage | Add interface and union selections, sealed response variants, conditional fields, schema extensions and configurable scalar codecs. | Verify possible spreads, unknown runtime types, omitted selections and custom scalar round trips against fixtures. |
+| 3 · Project integration | Add incremental multi-file generation, schema snapshots from introspection, persisted documents and a build integration if benchmarks justify it. | Compare cold generation and one-file rebuilds on the same corpus. Require reproducible output and dependency tracking across modules. |
+| 4 · Transport | Implement subscription streams with cancellation, reconnect and authentication. Evaluate HTTP/2 and HTTP/3 via platform clients. | Exercise a local protocol server, backpressure and cancellation. Publish a negotiated protocol matrix per client and platform. |
+| 5 · 1.0 readiness | Close validation gaps, test interoperation with existing Dart clients, document compatibility and stabilize public APIs. | Check supported GraphQL rules against a published corpus, audit breaking changes, rerun migration examples and profile representative apps. |
+
+Release each increment only after its checks pass. Use semantic versions for compatibility changes, with a changelog and migration instructions at each step. The first publication target is 0.0.1.
+
+## Architecture
+
+1. Parse GraphQL SDL and operations with the Dart gql parser. Preserve source locations in diagnostics.
+2. Build indexes for named types, fields and operation roots. Validate variable usage, literal inputs and selections before emitting source.
+3. Build operation-specific models with response keys, GraphQL nullability and reachable input types. Keep defaulted parameters distinguishable from required ones.
+4. Emit one deterministic Dart library. Keep the command line, compiler and runtime in separate libraries so the runtime import stays usable in a browser.
+5. Send the original operation semantics through an injectable transport. Decode data separately from GraphQL errors and protocol failures.
+
+The [upstream review](upstream.md) explains the edge cases behind these checks. The [discovery plan](discovery.md) covers packaging and search visibility.

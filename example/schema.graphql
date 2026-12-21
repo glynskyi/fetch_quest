@@ -1,0 +1,30 @@
+type Query {
+  book(id: ID!): Book
+}
+
+type Mutation {
+  editBook(id: ID!, patch: BookPatch!): Book!
+}
+
+type Book {
+  id: ID!
+  title: String!
+  subtitle: String
+  authors: [Author!]!
+  status: Status!
+}
+
+type Author {
+  name: String!
+}
+
+enum Status {
+  DRAFT
+  PUBLISHED
+}
+
+input BookPatch {
+  subtitle: String
+  status: Status! = DRAFT
+  tags: [String!]
+}
