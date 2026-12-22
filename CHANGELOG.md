@@ -1,4 +1,4 @@
-## Unreleased
+## 0.0.7
 
 - Read `GraphQLResult.dataOrThrow` for operations that require complete data. A `GraphQLResponseException` retains the original result. Typed decoding failures expose the parsed response through `GraphQLProtocolException.rawResult`.
 - Track failures before sending, while waiting for a response and after receiving one with `requestStage`. Both timed and untimed HTTP requests now go through `Client.send`. Subscription variable encoding failures arrive on the stream.
