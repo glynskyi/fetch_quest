@@ -1,7 +1,7 @@
 import 'package:build/build.dart';
 import 'package:build_test/build_test.dart';
 import 'package:fetch_quest/generator.dart';
-import 'package:fetch_quest_builder/builder.dart';
+import 'package:fetch_quest_builder/fetch_quest_builder.dart';
 import 'package:test/test.dart';
 
 const _schema = '''

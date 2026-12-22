@@ -1,4 +1,4 @@
-/// Optional build_runner adapter for Fetch Quest manifests.
+/// The build_runner adapter for Fetch Quest manifests.
 library;
 
 import 'package:build/build.dart';
