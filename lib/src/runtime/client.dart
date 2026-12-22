@@ -246,8 +246,9 @@ final class GraphQLClient {
 
   /// Decodes each event from [operation] into a typed result.
   ///
-  /// Variable encoding failures arrive as stream errors before a connection
-  /// is opened. For stream ownership and error behavior, see [subscribeRaw].
+  /// If reading [Subscription.variables] throws, the stream reports the error
+  /// before opening a connection. A transport can still encounter JSON encoding
+  /// errors after connecting. For stream ownership, see [subscribeRaw].
   Stream<GraphQLResult<T>> subscribe<T>(Subscription<T> operation) {
     final Map<String, Object?> variables;
     try {
