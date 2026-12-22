@@ -143,6 +143,28 @@ void main() {
     expect(() => item.counts.clear(), throwsUnsupportedError);
   });
 
+  test('a server-side format addition does not hide a title', () async {
+    final catalog = Catalog(
+      GraphQLClient(
+        _Transport({
+          'data': {
+            'catalog': {
+              'media': [
+                {'id': 42, 'format': 'INTERACTIVE_SERIES'},
+              ],
+            },
+          },
+        }),
+      ),
+    );
+    final page = await catalog.load(
+      medium: Medium.anime,
+      ranking: Ranking.trending,
+      page: 1,
+    );
+    expect(page.titles.single.format, 'INTERACTIVE SERIES');
+  });
+
   test('empty later pages omit pulse and are valid results', () async {
     final transport = _Transport({
       'data': {

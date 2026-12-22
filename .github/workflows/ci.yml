@@ -34,7 +34,7 @@ jobs:
       - run: dart run example/catalog.dart
       - run: dart compile js -O2 example/example.dart -o .dart_tool/example.js
       - run: dart compile js -O2 example/catalog.dart -o .dart_tool/catalog.js
-      - run: dart run fetch_quest generate --schema graphql/schema.graphql --output lib/data/operations.g.dart --check graphql/operations.graphql
+      - run: dart run fetch_quest generate --schema graphql/schema.graphql --output lib/data/operations.g.dart --unknown-enums preserve --check graphql/operations.graphql
         working-directory: example/showcase
       - run: dart analyze --fatal-infos
         working-directory: example/showcase

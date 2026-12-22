@@ -71,21 +71,21 @@ final class const DiscoverDataCatalogPageInfo({
 }
 
 final class const DiscoverDataCatalogMedia({
-  required final int id,
-  required final DiscoverDataCatalogMediaTitle? title,
-  required final DiscoverDataCatalogMediaCoverImage? coverImage,
-  required final String? bannerImage,
-  required final List<String?>? genres,
-  required final DiscoverDataCatalogMediaStartDate? startDate,
-  required final MediaFormat? format,
-  required final int? episodes,
-  required final int? chapters,
-  required final int? score,
-  required final int? popularity,
-  required final String? synopsis,
-  required final String? siteUrl,
+  @override required final int id,
+  @override required final DiscoverDataCatalogMediaTitle? title,
+  @override required final DiscoverDataCatalogMediaCoverImage? coverImage,
+  @override required final String? bannerImage,
+  @override required final List<String?>? genres,
+  @override required final DiscoverDataCatalogMediaStartDate? startDate,
+  @override required final MediaFormat? format,
+  @override required final int? episodes,
+  @override required final int? chapters,
+  @override required final int? score,
+  @override required final int? popularity,
+  @override required final String? synopsis,
+  @override required final String? siteUrl,
   required final DiscoverDataCatalogMediaStats? stats,
-}) {
+}) implements FragmentTitleDetails {
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMedia(
         id: data["id"] as int,
@@ -106,10 +106,10 @@ final class const DiscoverDataCatalogMedia({
 }
 
 final class const DiscoverDataCatalogMediaTitle({
-  required final String? english,
-  required final String? romaji,
-  required final String? native,
-}) {
+  @override required final String? english,
+  @override required final String? romaji,
+  @override required final String? native,
+}) implements FragmentTitleDetailsTitle {
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMediaTitle(
         english: data["english"] as String?,
@@ -119,8 +119,8 @@ final class const DiscoverDataCatalogMediaTitle({
 }
 
 final class const DiscoverDataCatalogMediaCoverImage({
-  required final String? large,
-}) {
+  @override required final String? large,
+}) implements FragmentTitleDetailsCoverImage {
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMediaCoverImage(
         large: data["large"] as String?,
@@ -128,8 +128,8 @@ final class const DiscoverDataCatalogMediaCoverImage({
 }
 
 final class const DiscoverDataCatalogMediaStartDate({
-  required final int? year,
-}) {
+  @override required final int? year,
+}) implements FragmentTitleDetailsStartDate {
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMediaStartDate(
         year: data["year"] as int?,
@@ -208,11 +208,11 @@ final class const DiscoverDataPulseActivitiesMessageActivity() implements Discov
 }
 
 final class const DiscoverDataPulseActivitiesTextActivity({
-  required final int id,
-  required final int createdAt,
-  required final int likeCount,
-  required final int replyCount,
-}) implements DiscoverDataPulseActivities {
+  @override required final int id,
+  @override required final int createdAt,
+  @override required final int likeCount,
+  @override required final int replyCount,
+}) implements DiscoverDataPulseActivities, FragmentPostStats {
   @override
   String get gqlTypeName => "TextActivity";
 
@@ -276,11 +276,11 @@ final class const DiscoverDataPostsActivitiesMessageActivity() implements Discov
 }
 
 final class const DiscoverDataPostsActivitiesTextActivity({
-  required final int id,
-  required final int createdAt,
-  required final int likeCount,
-  required final int replyCount,
-}) implements DiscoverDataPostsActivities {
+  @override required final int id,
+  @override required final int createdAt,
+  @override required final int likeCount,
+  @override required final int replyCount,
+}) implements DiscoverDataPostsActivities, FragmentPostStats {
   @override
   String get gqlTypeName => "TextActivity";
 
@@ -304,55 +304,116 @@ final class const DiscoverDataPostsActivitiesUnknown({
       );
 }
 
-enum MediaType(final String value) {
-  ANIME("ANIME"),
-  MANGA("MANGA");
+abstract interface class FragmentTitleDetails {
+  int get id;
+  FragmentTitleDetailsTitle? get title;
+  FragmentTitleDetailsCoverImage? get coverImage;
+  String? get bannerImage;
+  List<String?>? get genres;
+  FragmentTitleDetailsStartDate? get startDate;
+  MediaFormat? get format;
+  int? get episodes;
+  int? get chapters;
+  int? get score;
+  int? get popularity;
+  String? get synopsis;
+  String? get siteUrl;
+}
+
+abstract interface class FragmentPostStats {
+  int get id;
+  int get createdAt;
+  int get likeCount;
+  int get replyCount;
+}
+
+abstract interface class FragmentTitleDetailsTitle {
+  String? get english;
+  String? get romaji;
+  String? get native;
+}
+
+abstract interface class FragmentTitleDetailsCoverImage {
+  String? get large;
+}
+
+abstract interface class FragmentTitleDetailsStartDate {
+  int? get year;
+}
+
+sealed class MediaType {
+  String get value;
+  bool get isKnown;
+  static const values = MediaTypeKnown.values;
+  static const ANIME = MediaTypeKnown.ANIME;
+  static const MANGA = MediaTypeKnown.MANGA;
 
   static MediaType fromJson(Object? value) => switch (value) {
     "ANIME" => ANIME,
     "MANGA" => MANGA,
+    String raw when _validEnumName(raw) => MediaTypeUnknown._(raw),
     _ => throw FormatException('Unknown MediaType value: $value'),
   };
 }
 
-enum MediaSort(final String value) {
-  ID("ID"),
-  ID_DESC("ID_DESC"),
-  TITLE_ROMAJI("TITLE_ROMAJI"),
-  TITLE_ROMAJI_DESC("TITLE_ROMAJI_DESC"),
-  TITLE_ENGLISH("TITLE_ENGLISH"),
-  TITLE_ENGLISH_DESC("TITLE_ENGLISH_DESC"),
-  TITLE_NATIVE("TITLE_NATIVE"),
-  TITLE_NATIVE_DESC("TITLE_NATIVE_DESC"),
-  TYPE("TYPE"),
-  TYPE_DESC("TYPE_DESC"),
-  FORMAT("FORMAT"),
-  FORMAT_DESC("FORMAT_DESC"),
-  START_DATE("START_DATE"),
-  START_DATE_DESC("START_DATE_DESC"),
-  END_DATE("END_DATE"),
-  END_DATE_DESC("END_DATE_DESC"),
-  SCORE("SCORE"),
-  SCORE_DESC("SCORE_DESC"),
-  POPULARITY("POPULARITY"),
-  POPULARITY_DESC("POPULARITY_DESC"),
-  TRENDING("TRENDING"),
-  TRENDING_DESC("TRENDING_DESC"),
-  EPISODES("EPISODES"),
-  EPISODES_DESC("EPISODES_DESC"),
-  DURATION("DURATION"),
-  DURATION_DESC("DURATION_DESC"),
-  STATUS("STATUS"),
-  STATUS_DESC("STATUS_DESC"),
-  CHAPTERS("CHAPTERS"),
-  CHAPTERS_DESC("CHAPTERS_DESC"),
-  VOLUMES("VOLUMES"),
-  VOLUMES_DESC("VOLUMES_DESC"),
-  UPDATED_AT("UPDATED_AT"),
-  UPDATED_AT_DESC("UPDATED_AT_DESC"),
-  SEARCH_MATCH("SEARCH_MATCH"),
-  FAVOURITES("FAVOURITES"),
-  FAVOURITES_DESC("FAVOURITES_DESC");
+enum MediaTypeKnown(@override final String value) implements MediaType {
+  ANIME("ANIME"),
+  MANGA("MANGA");
+
+  @override
+  bool get isKnown => true;
+}
+
+final class const MediaTypeUnknown._(@override final String value) implements MediaType {
+  @override
+  bool get isKnown => false;
+  @override
+  bool operator ==(Object other) => other is MediaTypeUnknown && value == other.value;
+  @override
+  int get hashCode => value.hashCode;
+}
+
+sealed class MediaSort {
+  String get value;
+  bool get isKnown;
+  static const values = MediaSortKnown.values;
+  static const ID = MediaSortKnown.ID;
+  static const ID_DESC = MediaSortKnown.ID_DESC;
+  static const TITLE_ROMAJI = MediaSortKnown.TITLE_ROMAJI;
+  static const TITLE_ROMAJI_DESC = MediaSortKnown.TITLE_ROMAJI_DESC;
+  static const TITLE_ENGLISH = MediaSortKnown.TITLE_ENGLISH;
+  static const TITLE_ENGLISH_DESC = MediaSortKnown.TITLE_ENGLISH_DESC;
+  static const TITLE_NATIVE = MediaSortKnown.TITLE_NATIVE;
+  static const TITLE_NATIVE_DESC = MediaSortKnown.TITLE_NATIVE_DESC;
+  static const TYPE = MediaSortKnown.TYPE;
+  static const TYPE_DESC = MediaSortKnown.TYPE_DESC;
+  static const FORMAT = MediaSortKnown.FORMAT;
+  static const FORMAT_DESC = MediaSortKnown.FORMAT_DESC;
+  static const START_DATE = MediaSortKnown.START_DATE;
+  static const START_DATE_DESC = MediaSortKnown.START_DATE_DESC;
+  static const END_DATE = MediaSortKnown.END_DATE;
+  static const END_DATE_DESC = MediaSortKnown.END_DATE_DESC;
+  static const SCORE = MediaSortKnown.SCORE;
+  static const SCORE_DESC = MediaSortKnown.SCORE_DESC;
+  static const POPULARITY = MediaSortKnown.POPULARITY;
+  static const POPULARITY_DESC = MediaSortKnown.POPULARITY_DESC;
+  static const TRENDING = MediaSortKnown.TRENDING;
+  static const TRENDING_DESC = MediaSortKnown.TRENDING_DESC;
+  static const EPISODES = MediaSortKnown.EPISODES;
+  static const EPISODES_DESC = MediaSortKnown.EPISODES_DESC;
+  static const DURATION = MediaSortKnown.DURATION;
+  static const DURATION_DESC = MediaSortKnown.DURATION_DESC;
+  static const STATUS = MediaSortKnown.STATUS;
+  static const STATUS_DESC = MediaSortKnown.STATUS_DESC;
+  static const CHAPTERS = MediaSortKnown.CHAPTERS;
+  static const CHAPTERS_DESC = MediaSortKnown.CHAPTERS_DESC;
+  static const VOLUMES = MediaSortKnown.VOLUMES;
+  static const VOLUMES_DESC = MediaSortKnown.VOLUMES_DESC;
+  static const UPDATED_AT = MediaSortKnown.UPDATED_AT;
+  static const UPDATED_AT_DESC = MediaSortKnown.UPDATED_AT_DESC;
+  static const SEARCH_MATCH = MediaSortKnown.SEARCH_MATCH;
+  static const FAVOURITES = MediaSortKnown.FAVOURITES;
+  static const FAVOURITES_DESC = MediaSortKnown.FAVOURITES_DESC;
 
   static MediaSort fromJson(Object? value) => switch (value) {
     "ID" => ID,
@@ -392,21 +453,77 @@ enum MediaSort(final String value) {
     "SEARCH_MATCH" => SEARCH_MATCH,
     "FAVOURITES" => FAVOURITES,
     "FAVOURITES_DESC" => FAVOURITES_DESC,
+    String raw when _validEnumName(raw) => MediaSortUnknown._(raw),
     _ => throw FormatException('Unknown MediaSort value: $value'),
   };
 }
 
-enum MediaFormat(final String value) {
-  TV("TV"),
-  TV_SHORT("TV_SHORT"),
-  MOVIE("MOVIE"),
-  SPECIAL("SPECIAL"),
-  OVA("OVA"),
-  ONA("ONA"),
-  MUSIC("MUSIC"),
-  MANGA("MANGA"),
-  NOVEL("NOVEL"),
-  ONE_SHOT("ONE_SHOT");
+enum MediaSortKnown(@override final String value) implements MediaSort {
+  ID("ID"),
+  ID_DESC("ID_DESC"),
+  TITLE_ROMAJI("TITLE_ROMAJI"),
+  TITLE_ROMAJI_DESC("TITLE_ROMAJI_DESC"),
+  TITLE_ENGLISH("TITLE_ENGLISH"),
+  TITLE_ENGLISH_DESC("TITLE_ENGLISH_DESC"),
+  TITLE_NATIVE("TITLE_NATIVE"),
+  TITLE_NATIVE_DESC("TITLE_NATIVE_DESC"),
+  TYPE("TYPE"),
+  TYPE_DESC("TYPE_DESC"),
+  FORMAT("FORMAT"),
+  FORMAT_DESC("FORMAT_DESC"),
+  START_DATE("START_DATE"),
+  START_DATE_DESC("START_DATE_DESC"),
+  END_DATE("END_DATE"),
+  END_DATE_DESC("END_DATE_DESC"),
+  SCORE("SCORE"),
+  SCORE_DESC("SCORE_DESC"),
+  POPULARITY("POPULARITY"),
+  POPULARITY_DESC("POPULARITY_DESC"),
+  TRENDING("TRENDING"),
+  TRENDING_DESC("TRENDING_DESC"),
+  EPISODES("EPISODES"),
+  EPISODES_DESC("EPISODES_DESC"),
+  DURATION("DURATION"),
+  DURATION_DESC("DURATION_DESC"),
+  STATUS("STATUS"),
+  STATUS_DESC("STATUS_DESC"),
+  CHAPTERS("CHAPTERS"),
+  CHAPTERS_DESC("CHAPTERS_DESC"),
+  VOLUMES("VOLUMES"),
+  VOLUMES_DESC("VOLUMES_DESC"),
+  UPDATED_AT("UPDATED_AT"),
+  UPDATED_AT_DESC("UPDATED_AT_DESC"),
+  SEARCH_MATCH("SEARCH_MATCH"),
+  FAVOURITES("FAVOURITES"),
+  FAVOURITES_DESC("FAVOURITES_DESC");
+
+  @override
+  bool get isKnown => true;
+}
+
+final class const MediaSortUnknown._(@override final String value) implements MediaSort {
+  @override
+  bool get isKnown => false;
+  @override
+  bool operator ==(Object other) => other is MediaSortUnknown && value == other.value;
+  @override
+  int get hashCode => value.hashCode;
+}
+
+sealed class MediaFormat {
+  String get value;
+  bool get isKnown;
+  static const values = MediaFormatKnown.values;
+  static const TV = MediaFormatKnown.TV;
+  static const TV_SHORT = MediaFormatKnown.TV_SHORT;
+  static const MOVIE = MediaFormatKnown.MOVIE;
+  static const SPECIAL = MediaFormatKnown.SPECIAL;
+  static const OVA = MediaFormatKnown.OVA;
+  static const ONA = MediaFormatKnown.ONA;
+  static const MUSIC = MediaFormatKnown.MUSIC;
+  static const MANGA = MediaFormatKnown.MANGA;
+  static const NOVEL = MediaFormatKnown.NOVEL;
+  static const ONE_SHOT = MediaFormatKnown.ONE_SHOT;
 
   static MediaFormat fromJson(Object? value) => switch (value) {
     "TV" => TV,
@@ -419,16 +536,45 @@ enum MediaFormat(final String value) {
     "MANGA" => MANGA,
     "NOVEL" => NOVEL,
     "ONE_SHOT" => ONE_SHOT,
+    String raw when _validEnumName(raw) => MediaFormatUnknown._(raw),
     _ => throw FormatException('Unknown MediaFormat value: $value'),
   };
 }
 
-enum ActivityType(final String value) {
-  TEXT("TEXT"),
-  ANIME_LIST("ANIME_LIST"),
-  MANGA_LIST("MANGA_LIST"),
-  MESSAGE("MESSAGE"),
-  MEDIA_LIST("MEDIA_LIST");
+enum MediaFormatKnown(@override final String value) implements MediaFormat {
+  TV("TV"),
+  TV_SHORT("TV_SHORT"),
+  MOVIE("MOVIE"),
+  SPECIAL("SPECIAL"),
+  OVA("OVA"),
+  ONA("ONA"),
+  MUSIC("MUSIC"),
+  MANGA("MANGA"),
+  NOVEL("NOVEL"),
+  ONE_SHOT("ONE_SHOT");
+
+  @override
+  bool get isKnown => true;
+}
+
+final class const MediaFormatUnknown._(@override final String value) implements MediaFormat {
+  @override
+  bool get isKnown => false;
+  @override
+  bool operator ==(Object other) => other is MediaFormatUnknown && value == other.value;
+  @override
+  int get hashCode => value.hashCode;
+}
+
+sealed class ActivityType {
+  String get value;
+  bool get isKnown;
+  static const values = ActivityTypeKnown.values;
+  static const TEXT = ActivityTypeKnown.TEXT;
+  static const ANIME_LIST = ActivityTypeKnown.ANIME_LIST;
+  static const MANGA_LIST = ActivityTypeKnown.MANGA_LIST;
+  static const MESSAGE = ActivityTypeKnown.MESSAGE;
+  static const MEDIA_LIST = ActivityTypeKnown.MEDIA_LIST;
 
   static ActivityType fromJson(Object? value) => switch (value) {
     "TEXT" => TEXT,
@@ -436,9 +582,36 @@ enum ActivityType(final String value) {
     "MANGA_LIST" => MANGA_LIST,
     "MESSAGE" => MESSAGE,
     "MEDIA_LIST" => MEDIA_LIST,
+    String raw when _validEnumName(raw) => ActivityTypeUnknown._(raw),
     _ => throw FormatException('Unknown ActivityType value: $value'),
   };
 }
+
+enum ActivityTypeKnown(@override final String value) implements ActivityType {
+  TEXT("TEXT"),
+  ANIME_LIST("ANIME_LIST"),
+  MANGA_LIST("MANGA_LIST"),
+  MESSAGE("MESSAGE"),
+  MEDIA_LIST("MEDIA_LIST");
+
+  @override
+  bool get isKnown => true;
+}
+
+final class const ActivityTypeUnknown._(@override final String value) implements ActivityType {
+  @override
+  bool get isKnown => false;
+  @override
+  bool operator ==(Object other) => other is ActivityTypeUnknown && value == other.value;
+  @override
+  int get hashCode => value.hashCode;
+}
+
+final _enumName = RegExp(r'^[_A-Za-z][_0-9A-Za-z]*$');
+bool _validEnumName(String value) =>
+    !value.startsWith('__') &&
+    value != 'true' && value != 'false' && value != 'null' &&
+    _enumName.hasMatch(value);
 
 T? _decodeNullable<T>(
   Object? value,

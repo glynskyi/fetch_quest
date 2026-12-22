@@ -119,6 +119,7 @@ TitleInfo _title(DiscoverDataCatalogMedia item, Medium medium) {
       MediaFormat.NOVEL => 'Novel',
       MediaFormat.ONE_SHOT => 'One-shot',
       null => medium == Medium.anime ? 'Anime' : 'Manga',
+      MediaFormatUnknown(:final value) => value.replaceAll('_', ' '),
       final format => format.value,
     },
     episodes: item.episodes,
@@ -164,31 +165,33 @@ Activity _update(DiscoverDataPulseActivities item) => switch (item) {
     likes: item.likeCount,
     replies: item.replyCount,
   ),
-  DiscoverDataPulseActivitiesTextActivity() => Activity(
-    id: item.id,
-    kind: item.gqlTypeName,
-    label: 'Post',
-    time: _time(item.createdAt),
-    likes: item.likeCount,
-    replies: item.replyCount,
+  DiscoverDataPulseActivitiesTextActivity() => _postStats(
+    item,
+    item.gqlTypeName,
   ),
   DiscoverDataPulseActivitiesUnknown() ||
   DiscoverDataPulseActivitiesMessageActivity() => _other(item.gqlTypeName),
 };
 
 Activity _post(DiscoverDataPostsActivities item) => switch (item) {
-  DiscoverDataPostsActivitiesTextActivity() => Activity(
-    id: item.id,
-    kind: item.gqlTypeName,
-    label: 'Post',
-    time: _time(item.createdAt),
-    likes: item.likeCount,
-    replies: item.replyCount,
+  DiscoverDataPostsActivitiesTextActivity() => _postStats(
+    item,
+    item.gqlTypeName,
   ),
   DiscoverDataPostsActivitiesUnknown() ||
   DiscoverDataPostsActivitiesMessageActivity() ||
   DiscoverDataPostsActivitiesListActivity() => _other(item.gqlTypeName),
 };
+
+// Both TextActivity variants implement the same named fragment.
+Activity _postStats(FragmentPostStats item, String kind) => Activity(
+  id: item.id,
+  kind: kind,
+  label: 'Post',
+  time: _time(item.createdAt),
+  likes: item.likeCount,
+  replies: item.replyCount,
+);
 
 Activity _other(String kind) =>
     Activity(kind: kind, label: 'Other activity', likes: 0, replies: 0);
