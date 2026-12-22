@@ -1,0 +1,148 @@
+// Run with the Flutter SDK's Dart. Optionally pin build_runner, e.g.
+// dart run tool/check_builder.dart 2.16.2+1
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+void main(List<String> args) {
+  final runner = args.isEmpty ? '^2.16.2+1' : args.single;
+  final workspace = Directory.systemTemp.createTempSync('fetch_quest_builder-');
+  try {
+    _check(workspace, runner);
+  } finally {
+    workspace.deleteSync(recursive: true);
+  }
+}
+
+void _check(Directory workspace, String runner) {
+  File file(String path) => File(p.join(workspace.path, path));
+  final root = File.fromUri(Platform.script).parent.parent.path;
+  final builder = p.join(root, 'packages', 'fetch_quest_builder');
+  file('pubspec.yaml').writeAsStringSync('''
+name: builder_consumer
+publish_to: none
+environment:
+  sdk: ^3.14.0
+dependencies:
+  fetch_quest: any
+dev_dependencies:
+  fetch_quest_builder:
+    path: ${jsonEncode(builder)}
+  build_runner: ${jsonEncode(runner)}
+dependency_overrides:
+  fetch_quest:
+    path: ${jsonEncode(root)}
+''');
+  const manifest = 'lib/api.fetch_quest.yaml';
+  final output = file('lib/api.fetch_quest.dart');
+  final schema = file('lib/graphql/schema.graphql');
+  final fields = file('lib/graphql/parts/fields.graphql');
+  final extra = file('lib/graphql/extra.graphql');
+  final scalars = file('lib/scalars.yaml');
+  fields.parent.createSync(recursive: true);
+  file(manifest).writeAsStringSync('''
+schema: lib/graphql/schema.graphql
+operations: ['lib/graphql/**/*.graphql']
+scalars: lib/scalars.yaml
+unknown_enums: preserve
+''');
+  schema.writeAsStringSync('''
+scalar Timestamp
+enum Status { NEW }
+type Book { title: String!, updated: Timestamp!, status: Status! }
+type Query { book: Book! }
+''');
+  scalars.writeAsStringSync('''
+scalars:
+  Timestamp:
+    type: DateTime
+    import: package:builder_consumer/codecs.dart
+    fromJsonFunctionName: readDate
+    toJsonFunctionName: writeDate
+''');
+  file('lib/codecs.dart').writeAsStringSync('''
+DateTime readDate(Object? value) => DateTime.parse(value as String);
+DateTime readUtc(Object? value) => readDate(value).toUtc();
+String writeDate(DateTime value) => value.toIso8601String();
+''');
+  file('lib/graphql/read.graphql')
+      .writeAsStringSync('query Read { book { ...Fields } }');
+  fields.writeAsStringSync('fragment Fields on Book { title updated status }');
+
+  void run(List<String> command, {String? timing, String? failure}) {
+    final timer = Stopwatch()..start();
+    final result = Process.runSync(
+      command.first,
+      command.skip(1).toList(),
+      workingDirectory: workspace.path,
+    );
+    final log = '${result.stdout}\n${result.stderr}';
+    final success = result.exitCode == 0;
+    if (failure == null ? !success : success || !log.contains(failure)) {
+      throw StateError('${command.join(' ')} exited ${result.exitCode}\n$log');
+    }
+    if (timing != null) {
+      stdout.writeln('$timing: ${timer.elapsedMilliseconds} ms');
+    }
+  }
+
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+  final flutter = Platform.isWindows ? 'flutter.bat' : 'flutter';
+  run([
+    flutterRoot == null ? flutter : p.join(flutterRoot, 'bin', flutter),
+    'pub',
+    'get',
+  ]);
+  final dart = Platform.resolvedExecutable;
+  final build = [dart, 'run', 'build_runner', 'build'];
+  final check = [...build, '--only-check'];
+  final cli = [dart, 'run', 'fetch_quest', 'generate', '--config', manifest];
+  String generate({String? timing}) {
+    run(build, timing: timing);
+    run([...cli, '--check']);
+    return output.readAsStringSync();
+  }
+
+  final cold = generate(timing: 'Cold build');
+  if (generate(timing: 'No-op build') != cold) {
+    throw StateError('No-op build changed output');
+  }
+  run(check);
+  fields.writeAsStringSync(
+    'fragment Fields on Book { name: title updated status }',
+  );
+  final edited = generate(timing: 'Fragment edit');
+  if (edited == cold) throw StateError('Fragment edit ignored');
+
+  extra.writeAsStringSync('query Extra { book { ...Fields } }');
+  if (generate() == edited) throw StateError('New operation ignored');
+  extra.deleteSync();
+  if (generate() != edited) throw StateError('Deleted operation retained');
+
+  schema.writeAsStringSync(
+    schema.readAsStringSync().replaceFirst('NEW', 'NEW SOLD'),
+  );
+  run(check, failure: 'api.fetch_quest.dart');
+  if (output.readAsStringSync() != edited) {
+    throw StateError('--only-check wrote output');
+  }
+  if (!generate().contains('SOLD')) throw StateError('Schema edit ignored');
+  scalars.writeAsStringSync(
+    scalars.readAsStringSync().replaceFirst('readDate', 'readUtc'),
+  );
+  if (!generate().contains('readUtc')) throw StateError('Scalar edit ignored');
+  extra.writeAsStringSync('query Broken { invalidField }');
+  run(build, failure: 'invalidField');
+  extra.writeAsStringSync('query Recovered { book { title } }');
+  if (!generate().contains('Recovered')) throw StateError('Recovery failed');
+  run(check);
+  run([dart, 'analyze', '--fatal-infos', 'lib']);
+  final bytes = output.readAsBytesSync();
+  output.deleteSync();
+  run(cli);
+  if (base64Encode(output.readAsBytesSync()) != base64Encode(bytes)) {
+    throw StateError('CLI and builder produced different bytes');
+  }
+  stdout.writeln('Builder checks passed (build_runner $runner).');
+}

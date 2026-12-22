@@ -18,3 +18,5 @@ doc/brand/*
 .local/
 AGENTS.md
 example/showcase/
+packages/
+tool/

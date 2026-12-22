@@ -1,0 +1,208 @@
+/// Loading a Fetch Quest project from files or a build system's asset graph.
+library;
+
+import 'package:glob/glob.dart';
+import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
+
+import 'generator.dart';
+
+/// One schema and the complete set of documents for one Dart library.
+///
+/// Use [load] to resolve a package-relative manifest. This library performs
+/// no filesystem I/O itself.
+final class FetchQuestProject {
+  FetchQuestProject._(
+    this.outputPath,
+    this.inputPaths,
+    this._schemaName,
+    this._schema,
+    this._documents,
+    this._scalars,
+    this._policy,
+  );
+
+  /// The output beside the manifest, with suffix `.fetch_quest.dart`.
+  final String outputPath;
+
+  /// All input files, including the manifest, schema and scalar mapping.
+  final List<String> inputPaths;
+
+  final String _schemaName;
+  final String _schema;
+  final Map<String, String> _documents;
+  final Map<String, ScalarMapping> _scalars;
+  final UnknownEnumPolicy _policy;
+
+  /// The number of distinct document files, including shared fragments.
+  int get documentCount => _documents.length;
+
+  /// Reads a `*.fetch_quest.yaml` manifest and all the sources it names.
+  ///
+  /// [read] and [find] use package-relative paths with forward slashes.
+  /// Each operation pattern must match at least one document besides the
+  /// schema. Overlapping patterns load a file once, in filename order.
+  static Future<FetchQuestProject> load(
+    String manifest, {
+    required Future<String> Function(String path) read,
+    required Stream<String> Function(Glob pattern) find,
+  }) async {
+    Never fail(String message) => throw FormatException('$manifest: $message');
+    String path(Object? value, String key, {bool pattern = false}) {
+      if (value is! String ||
+          value.trim() != value ||
+          value.contains(RegExp(r'[:\\\x00-\x1f{}\[\]]')) ||
+          (!pattern && value.contains(RegExp(r'[*?]'))) ||
+          value.split('/').any((s) => s.isEmpty || s == '.' || s == '..')) {
+        fail(
+          'Expected a package-relative path for "$key" using forward slashes.',
+        );
+      }
+      return value;
+    }
+
+    const suffix = '.fetch_quest.yaml';
+    path(manifest, 'manifest');
+    if (!manifest.endsWith(suffix) || p.posix.basename(manifest) == suffix) {
+      fail('Use a manifest named <name>$suffix.');
+    }
+    final output = p.posix.setExtension(manifest, '.dart');
+    final root = _yaml(await read(manifest), manifest);
+    if (root is! YamlMap) fail('Expected a YAML map.');
+    const keys = {'schema', 'operations', 'scalars', 'unknown_enums'};
+    for (final key in root.keys) {
+      if (!keys.contains(key)) fail('Unknown option "$key".');
+    }
+    final schemaName = path(root['schema'], 'schema');
+    final mapping = root.containsKey('scalars')
+        ? path(root['scalars'], 'scalars')
+        : null;
+    final inputs = {manifest, schemaName, ?mapping};
+    if (inputs.length != (mapping == null ? 2 : 3) || inputs.contains(output)) {
+      fail('Manifest, schema, scalar mapping and output must be distinct.');
+    }
+    final policy = switch (root['unknown_enums']) {
+      null when !root.containsKey('unknown_enums') => UnknownEnumPolicy.reject,
+      'reject' => UnknownEnumPolicy.reject,
+      'preserve' => UnknownEnumPolicy.preserve,
+      _ => fail('Use "reject" or "preserve" for "unknown_enums".'),
+    };
+    final operations = root['operations'];
+    if (operations is! YamlList || operations.isEmpty) {
+      fail(
+        'Expected a non-empty list of operation paths or globs in "operations".',
+      );
+    }
+    final patterns = <String>{};
+    for (final value in operations) {
+      final pattern = path(value, 'operations', pattern: true);
+      if (!pattern.endsWith('.graphql') && !pattern.endsWith('.gql')) {
+        fail('Operation patterns must end in .graphql or .gql: $pattern');
+      }
+      patterns.add(pattern);
+    }
+
+    final schema = await read(schemaName);
+    final scalars = mapping == null
+        ? const <String, ScalarMapping>{}
+        : parseScalarMappings(await read(mapping), sourceName: mapping);
+    final paths = <String>{};
+    for (final pattern in patterns) {
+      var matched = false;
+      final glob = Glob(pattern, context: p.posix);
+      await for (final file in find(glob)) {
+        // Asset discovery can be case-insensitive on Windows.
+        if (inputs.contains(file) || !glob.matches(file)) continue;
+        matched = true;
+        paths.add(file);
+      }
+      if (!matched) fail('No operation files matched "$pattern".');
+    }
+    final documents = <String, String>{
+      for (final file in paths.toList()..sort()) file: await read(file),
+    };
+    return FetchQuestProject._(
+      output,
+      List.unmodifiable([...inputs, ...documents.keys]),
+      schemaName,
+      schema,
+      documents,
+      scalars,
+      policy,
+    );
+  }
+
+  /// Validates the schema, mapped scalars and all documents without emitting Dart.
+  void validate() => validateSources(
+    schema: _schema,
+    schemaName: _schemaName,
+    documents: _documents,
+    scalars: _scalars,
+  );
+
+  /// Validates the complete project and returns the generated Dart library.
+  String generate() => generateSources(
+    schema: _schema,
+    schemaName: _schemaName,
+    documents: _documents,
+    scalars: _scalars,
+    unknownEnums: _policy,
+  );
+}
+
+YamlNode _yaml(String source, String path) {
+  try {
+    return loadYamlNode(source, sourceUrl: Uri.file(path));
+  } on YamlException catch (error) {
+    throw FormatException('$path: $error');
+  }
+}
+
+/// Parses the scalar-mapping YAML shared by both generation workflows.
+Map<String, ScalarMapping> parseScalarMappings(
+  String source, {
+  String sourceName = 'scalars.yaml',
+}) {
+  final path = sourceName;
+  final root = _yaml(source, path);
+  if (root is! YamlMap || root['scalars'] is! YamlMap || root.length != 1) {
+    throw FormatException('$path: Expected a top-level "scalars" map.');
+  }
+  final mappings = <String, ScalarMapping>{};
+  for (final entry in (root['scalars'] as YamlMap).entries) {
+    final name = entry.key;
+    final props = entry.value;
+    if (name is! String || props is! YamlMap) {
+      throw FormatException('$path: Expected a scalar name and mapping.');
+    }
+    const keys = {
+      'type',
+      'import',
+      'typeImport',
+      'fromJsonFunctionName',
+      'toJsonFunctionName',
+    };
+    for (final key in props.keys) {
+      if (!keys.contains(key)) {
+        throw FormatException(
+          '$path: Unknown setting "$key" for scalar "$name".',
+        );
+      }
+    }
+
+    String read(String key) {
+      final value = props[key];
+      if (value is String && value.isNotEmpty) return value;
+      throw FormatException('$path: Expected a string for scalars.$name.$key.');
+    }
+
+    mappings[name] = ScalarMapping(
+      type: read('type'),
+      import: read('import'),
+      typeImport: props.containsKey('typeImport') ? read('typeImport') : null,
+      fromJsonFunctionName: read('fromJsonFunctionName'),
+      toJsonFunctionName: read('toJsonFunctionName'),
+    );
+  }
+  return mappings;
+}

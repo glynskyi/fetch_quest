@@ -1,3 +1,9 @@
+## 0.0.6
+
+- Configure a complete GraphQL library in one `*.fetch_quest.yaml` manifest. Both `validate` and `generate` accept `--config`. Use `generate --check` to verify committed output without changing it.
+- Use the optional [fetch_quest_builder](https://pub.dev/packages/fetch_quest_builder) development dependency to generate the same Dart library in a build or watch session. The CLI and runtime remain independent of `build_runner`.
+- Resolve overlapping operation globs in filename order, include shared fragments once and track the schema, custom scalar mapping and enum policy together.
+
 ## 0.0.5
 
 - Keep a subscription running through repeated transient disconnects with `repeatLastReconnectDelay`. Finite schedules remain the default. Resubscription does not replay missed events.

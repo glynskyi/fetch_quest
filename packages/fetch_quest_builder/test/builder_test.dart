@@ -1,0 +1,162 @@
+import 'package:build/build.dart';
+import 'package:build_test/build_test.dart';
+import 'package:fetch_quest/generator.dart';
+import 'package:fetch_quest_builder/builder.dart';
+import 'package:test/test.dart';
+
+const _schema = '''
+scalar Bytes
+enum Status { READY }
+type Query { book(cover: Bytes): Book! }
+type Subscription { changed: Book! }
+type Book { cover: Bytes! status: Status! }
+''';
+const _documents = {
+  'lib/books/watch.graphql': 'subscription Watch { changed { ...Details } }',
+  'lib/books/shared/details.gql': 'fragment Details on Book { cover status }',
+  'lib/books/read.graphql':
+      r'query Read($cover: Bytes) { book(cover: $cover) { ...Details } }',
+};
+const _manifest = '''
+schema: lib/schema.graphql
+operations: [lib/read.graphql]
+''';
+
+void main() {
+  final builder = fetchQuestBuilder(BuilderOptions.empty);
+
+  test('declares one sibling library per manifest and no other outputs', () {
+    Iterable<AssetId> outputs(String path) =>
+        expectedOutputs(builder, AssetId('app', path));
+
+    expect(outputs('lib/api/books.fetch_quest.yaml'), [
+      AssetId('app', 'lib/api/books.fetch_quest.dart'),
+    ]);
+    expect(outputs('lib/schema.graphql'), isEmpty);
+    expect(outputs('lib/scalars.yaml'), isEmpty);
+    expect(outputs('lib/api/books.fetch_quest.dart'), isEmpty);
+  });
+
+  test(
+    'isolates manifests and matches the core generator byte for byte',
+    () async {
+      const otherSchema = 'type Query { state: Status! } enum Status { OPEN }';
+      const otherQuery = 'query Read { state }';
+      final result = await testBuilder(
+        builder,
+        {
+          'app|lib/api/books.fetch_quest.yaml': '''
+schema: lib/books/schema.graphql
+operations:
+  - 'lib/books/**/*.graphql'
+  - lib/books/read.graphql
+  - 'lib/books/**/*.gql'
+scalars: lib/books/scalars.yaml
+unknown_enums: preserve
+''',
+          'app|lib/books/schema.graphql': _schema,
+          for (final entry in _documents.entries)
+            'app|${entry.key}': entry.value,
+          'app|lib/books/scalars.yaml': '''
+scalars:
+  Bytes:
+    type: Uint8List
+    typeImport: dart:typed_data
+    import: ../codecs.dart
+    fromJsonFunctionName: readBytes
+    toJsonFunctionName: writeBytes
+''',
+          'app|lib/shop.fetch_quest.yaml': _manifest,
+          'app|lib/schema.graphql': otherSchema,
+          'app|lib/read.graphql': otherQuery,
+          'app|lib/ignored.graphql': 'query Invalid { missing }',
+        },
+        outputs: {
+          'app|lib/api/books.fetch_quest.dart': generateSources(
+            schema: _schema,
+            documents: _documents,
+            scalars: const {
+              'Bytes': ScalarMapping(
+                type: 'Uint8List',
+                typeImport: 'dart:typed_data',
+                import: '../codecs.dart',
+                fromJsonFunctionName: 'readBytes',
+                toJsonFunctionName: 'writeBytes',
+              ),
+            },
+            unknownEnums: UnknownEnumPolicy.preserve,
+          ),
+          'app|lib/shop.fetch_quest.dart': generate(
+            schema: otherSchema,
+            document: otherQuery,
+          ),
+        },
+      );
+      expect(result.succeeded, isTrue, reason: result.errors.join('\n'));
+    },
+  );
+
+  test('directs builder options to the manifest', () {
+    expect(
+      () => fetchQuestBuilder(
+        const BuilderOptions({'schema': 'lib/api.graphql'}),
+      ),
+      throwsA(
+        isA<ArgumentError>().having(
+          (e) => e.message,
+          'message',
+          allOf(contains('.fetch_quest.yaml'), contains('schema')),
+        ),
+      ),
+    );
+  });
+
+  void fails(
+    String name,
+    List<String> diagnostics, {
+    String manifest = _manifest,
+    String? schema = 'type Query { title: String }',
+    String? document = 'query Read { title }',
+    String? scalars,
+  }) {
+    test(name, () async {
+      final result = await testBuilder(builder, {
+        'app|lib/api.fetch_quest.yaml': manifest,
+        'app|lib/schema.graphql': ?schema,
+        'app|lib/read.graphql': ?document,
+        'app|lib/scalars.yaml': ?scalars,
+      }, outputs: const {});
+      expect(result.succeeded, isFalse);
+      for (final text in diagnostics) {
+        expect(result.errors.join('\n'), contains(text));
+      }
+    });
+  }
+
+  fails('rejects output overrides', [
+    'api.fetch_quest.yaml',
+    'Unknown option "output"',
+  ], manifest: '${_manifest}output: lib/main.dart');
+  fails('reports a missing schema', [
+    'Cannot read',
+    'lib/schema.graphql',
+  ], schema: null);
+  fails('reports an unmatched operation', [
+    'No operation files matched',
+    'lib/read.graphql',
+  ], document: null);
+  fails('reports the schema location', [
+    'schema.graphql:1:',
+    'Duplicate type "Query"',
+  ], schema: 'type Query { title: String } type Query { count: Int }');
+  fails('reports the operation location', [
+    'read.graphql:1:',
+    'Unknown field "Query.missing"',
+  ], document: 'query Read { missing }');
+  fails(
+    'reports scalar mapping errors',
+    ['lib/scalars.yaml', 'Unknown setting "codec"'],
+    manifest: '${_manifest}scalars: lib/scalars.yaml',
+    scalars: 'scalars: {Bytes: {codec: bytes}}',
+  );
+}

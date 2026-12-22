@@ -1,0 +1,3 @@
+schema: lib/books/schema.graphql
+operations:
+  - 'lib/books/operations/**/*.graphql'

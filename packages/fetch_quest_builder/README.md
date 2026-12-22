@@ -1,0 +1,59 @@
+<img src="https://raw.githubusercontent.com/glynskyi/fetch_quest/main/doc/brand/fetch-quest.webp" alt="Fetch Quest retriever carrying a violet gem" width="116" align="right">
+
+# Fetch Quest Builder
+
+Use `fetch_quest_builder` to include Fetch Quest in an existing Dart or Flutter build. Each `*.fetch_quest.yaml` file generates one standalone Dart library beside it. The [Fetch Quest CLI](https://pub.dev/packages/fetch_quest) also reads the same configuration if you prefer a single command for one library.
+
+## First build
+
+From the app directory containing `pubspec.yaml`, run the following command with Flutter 3.50.0 or later and Dart 3.14 or later. If the app already has a compatible `build_runner`, omit `dev:build_runner` to keep its constraint.
+
+```sh
+flutter pub add 'fetch_quest:^0.0.6' 'dev:fetch_quest_builder:^0.0.1' 'dev:build_runner:^2.16.2+1'
+```
+
+Save the schema as `lib/books/schema.graphql`.
+
+```graphql
+type Query { book(id: ID!): Book }
+type Book { title: String! }
+```
+
+Save the operation as `lib/books/operations/get_book.graphql`.
+
+```graphql
+query GetBook($id: ID!) {
+  book(id: $id) { title }
+}
+```
+
+Create `lib/books/api.fetch_quest.yaml`. Paths start at the app directory, even when the configuration is nested. Use forward slashes on all platforms.
+
+```yaml
+schema: lib/books/schema.graphql
+operations:
+  - 'lib/books/operations/**/*.graphql'
+```
+
+Reserve `lib/books/api.fetch_quest.dart` for generated code. [build_runner can replace existing files at declared output paths](https://pub.dev/packages/build_runner/changelog#2160). Choose another configuration filename if the path is already in use.
+
+```sh
+dart run build_runner build
+dart analyze
+```
+
+Import the library in `lib/main.dart` with `import 'books/api.fetch_quest.dart';`. You can now call `client.execute(const GetBook(id: '42'))` on a Fetch Quest client. For continuous generation run `dart run build_runner watch`.
+
+Try the [complete offline example](https://github.com/glynskyi/fetch_quest/tree/main/packages/fetch_quest_builder/example) with `flutter pub get`, `dart run build_runner build` and `dart run example.dart` from its directory. The [builder guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/build_runner.md) covers target sources, filters and workspace builds. The adapter supports both `build` 4.0.11 and 5.x.
+
+## Configuration
+
+- Put shared fragments in files matched by the same `operations` list as their operations. For an independent API, add a second configuration with its own schema and globs. Keep the two sets of operations separate.
+- Add `scalars: lib/books/scalars.yaml` to point to a [scalar mapping file](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md). Dart imports inside the mapping resolve from the generated library. Use `package:` imports when sharing mappings across directories.
+- Set `unknown_enums: preserve` to retain unfamiliar response values. The default is `reject`.
+- No application `build.yaml` is needed for the layout above. For other source directories, merge them into [the target's sources](https://pub.dev/packages/build_config#how-can-i-include-additional-sources-in-my-build). Keep existing entries, including `lib/**`, `pubspec.*` and `$package$`. If you restrict `generate_for`, match the `*.fetch_quest.yaml` files.
+- To check committed output without rewriting it, run `dart run build_runner build --only-check` with build_runner 2.16 or later. For a single library run `dart run fetch_quest generate --config lib/books/api.fetch_quest.yaml --check`.
+
+## Instructions for a coding agent
+
+> Find the configuration whose operations include the query. Edit the GraphQL files, configuration or scalar codecs. Leave generated Dart files to the generator. Use the project's existing generation command. If a watcher is running, let it finish and check the result. Run analysis and the affected tests. If the output is missing, check the target's sources and the configuration's package-relative globs before changing build settings.

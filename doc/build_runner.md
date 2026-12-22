@@ -1,0 +1,126 @@
+# Generate GraphQL libraries with build_runner
+
+Use `fetch_quest_builder` to regenerate Dart alongside your other builders or
+watch GraphQL files as you edit. The standalone Fetch Quest CLI can read the
+same manifest without either development dependency.
+
+## Set up one library
+
+Use Flutter 3.50.0 or later with Dart 3.14 or later. Run these commands
+from the package root.
+
+```sh
+flutter pub add 'fetch_quest:^0.0.6'
+flutter pub add 'dev:fetch_quest_builder:^0.0.1' 'dev:build_runner:^2.16.2+1'
+```
+
+Create `lib/graphql/schema.graphql` with `type Query { title: String! }` and
+`lib/graphql/read.graphql` with `query ReadTitle { title }`. Save this manifest
+as `lib/api.fetch_quest.yaml`.
+
+```yaml
+schema: lib/graphql/schema.graphql
+operations:
+  - 'lib/graphql/**/*.graphql'
+unknown_enums: preserve
+```
+
+```sh
+dart run build_runner build
+dart analyze lib
+```
+
+Import `api.fetch_quest.dart` from another file in `lib/` to use `ReadTitle()`.
+Each manifest produces one sibling library. Reserve that path for generated
+code because the runner can replace manual edits.
+
+- Paths start at the package root and use forward slashes. Each operation
+  pattern must match at least one `.graphql` or `.gql` document. The schema
+  is skipped and overlapping matches are read once.
+- Include shared fragments in the same manifest as the operations using them.
+  Use a separate manifest for each independent schema.
+- `unknown_enums` defaults to `reject`. Choose [`preserve`](enums.md) to keep
+  unfamiliar values. Add `scalars: lib/scalars.yaml` for [custom codecs](scalars.md).
+  Relative Dart imports in that mapping resolve from the generated file.
+
+## Edit and verify
+
+For live updates to just this library, filter by **output** path. A second
+runner build can stop an active watcher in the same package.
+
+```sh
+dart run build_runner watch --build-filter='lib/api.fetch_quest.dart'
+```
+
+For a [pub workspace](https://dart.dev/tools/pub/workspaces), add `--workspace`
+to build or watch all member packages. Relative filters still select the
+current package. Use `--build-filter='package:books/api.fetch_quest.dart'` to
+select the output under `lib/` in package `books`.
+
+In CI, run `dart run build_runner build --only-check` to fail on differences
+without updating checked-in outputs. If outputs are absent from version
+control, run a normal build before analysis and tests. To validate or check
+one manifest while a watcher is running, use the CLI.
+
+```sh
+dart run fetch_quest validate --config lib/api.fetch_quest.yaml
+dart run fetch_quest generate --config lib/api.fetch_quest.yaml --check
+```
+
+For standalone generation, omit `--check` and let the CLI write the library.
+
+## Read files outside lib/
+
+If the GraphQL files live in `graphql/` at the package root, replace
+`lib/graphql/` with `graphql/` in both manifest paths. Add that folder to
+[target sources](https://pub.dev/packages/build_config) in `build.yaml`.
+An explicit list replaces the defaults, so keep any other folders your
+builders need. The optional `generate_for` list selects **input manifests**.
+Fetch Quest settings belong in each manifest.
+
+```yaml
+targets:
+  $default:
+    sources:
+      - lib/**
+      - test/**
+      - graphql/**
+      - pubspec.*
+      - $package$
+    builders:
+      fetch_quest_builder:
+        generate_for:
+          - lib/api.fetch_quest.yaml
+```
+
+## Runner versions
+
+The adapter accepts `build >=4.0.11 <6.0.0`. The runner constraint above
+allows both tested pairs, `2.16.2+1` with `build 4.0.11` and `2.17.2` with
+`build 5.0.0`. Let pub select a compatible pair with your other generators.
+
+[Recent releases](https://pub.dev/packages/build_runner/changelog) made
+ahead-of-time compilation the default for builds and watches in 2.14.
+The first compilation costs extra time and later runs reuse it. Version
+2.16 added `--only-check`. Version 2.17 skips watch events that cannot affect
+outputs, and 2.17.2 avoids formatting the internal build script on every run.
+The [Dart team's benchmarks](https://github.com/dart-lang/build/pull/4405)
+measure `built_value` builds. To time your project, compare a first build,
+an unchanged build and a fragment edit with `--verbose-durations`.
+
+## Instructions for coding agents
+
+Copy this block into your project instructions and adjust the paths.
+
+```text
+Run commands from the Flutter package root. Read lib/api.fetch_quest.yaml
+before editing GraphQL. Edit the inputs and leave *.fetch_quest.dart to
+the generator. Validate with
+dart run fetch_quest validate --config lib/api.fetch_quest.yaml
+If a watcher is active, wait for it to finish. Otherwise run
+dart run build_runner build --build-filter='lib/api.fetch_quest.dart'
+Verify with
+dart run fetch_quest generate --config lib/api.fetch_quest.yaml --check
+Run dart analyze lib and the affected tests. Report any failing command
+and its diagnostic. Keep schema contents and response data private.
+```

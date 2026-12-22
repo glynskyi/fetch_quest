@@ -1,0 +1,213 @@
+import 'dart:io';
+
+import 'package:fetch_quest/config.dart';
+import 'package:fetch_quest/generator.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+const _manifest = 'lib/books.fetch_quest.yaml';
+const _schema = 'enum Status { OPEN } type Query { status: Status! }';
+const _config = '''
+schema: lib/schema.graphql
+operations:
+  - 'lib/**/*.graphql'
+  - lib/nested/read.graphql
+unknown_enums: preserve
+''';
+
+void main() {
+  Future<FetchQuestProject> load(String config, {String name = _manifest}) {
+    final assets = {
+      name: config,
+      'lib/schema.graphql': _schema,
+      'lib/nested/read.graphql': 'query Read { status }',
+      'lib/another.graphql': 'query Another { status }',
+    };
+    return FetchQuestProject.load(
+      name,
+      read: (path) async => assets[path]!,
+      find: (pattern) =>
+          Stream.fromIterable(assets.keys.where(pattern.matches)),
+    );
+  }
+
+  test(
+    'one output per manifest, sorted unique documents, schema excluded',
+    () async {
+      final project = await load(_config);
+      expect(project.inputPaths, [
+        _manifest,
+        'lib/schema.graphql',
+        'lib/another.graphql',
+        'lib/nested/read.graphql',
+      ]);
+      expect(project.outputPath, 'lib/books.fetch_quest.dart');
+      expect(project.documentCount, 2);
+      project.validate();
+      expect(
+        project.generate(),
+        generateSources(
+          schema: _schema,
+          documents: {
+            'lib/nested/read.graphql': 'query Read { status }',
+            'lib/another.graphql': 'query Another { status }',
+          },
+          unknownEnums: UnknownEnumPolicy.preserve,
+        ),
+      );
+    },
+  );
+
+  test(
+    'rejects invalid manifests with the filename in the diagnostic',
+    () async {
+      for (final config in [
+        '',
+        '[]',
+        'schema: [',
+        'schema: lib/schema.graphql',
+        'schema: lib/schema.graphql\noperations: []',
+        'schema: lib/schema.graphql\noperations: [lib/schema.graphql]',
+        'schema: lib/schema.graphql\noperations: [lib/another.graphql, lib/missing.gql]',
+        '$_config\nunknown: true',
+        '$_config\nscalars: lib/schema.graphql',
+        '$_config\nscalars: lib/books.fetch_quest.dart',
+        _config.replaceAll('preserve', 'ignore'),
+        _config.replaceAll('preserve', 'null'),
+        for (final path in [
+          '../escape.graphql',
+          'lib/../query.gql',
+          '/abs.gql',
+          r'C:\work\query.gql',
+          'package:foo/query.gql',
+          'lib/*.dart',
+          'lib//*.graphql',
+          'lib/./*.graphql',
+          'lib/[abc].graphql',
+        ])
+          'schema: lib/schema.graphql\noperations: ["$path"]',
+      ]) {
+        await expectLater(
+          load(config),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              contains(_manifest),
+            ),
+          ),
+          reason: config,
+        );
+      }
+      for (final path in [
+        'books.yaml',
+        '.fetch_quest.yaml',
+        '../books.fetch_quest.yaml',
+      ]) {
+        await expectLater(load(_config, name: path), throwsFormatException);
+      }
+    },
+  );
+
+  group('CLI --config', () {
+    late Directory dir;
+    File file(String path) => File(p.join(dir.path, path));
+    Future<ProcessResult> run(List<String> args) =>
+        Process.run(Platform.resolvedExecutable, [
+          '--packages=$packageConfig',
+          p.absolute('bin', 'fetch_quest.dart'),
+          ...args,
+        ], workingDirectory: dir.path);
+    const generate = ['generate', '--config', _manifest];
+    const check = [...generate, '--check'];
+    const output = 'lib/books.fetch_quest.dart';
+
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('fetch_quest_manifest-');
+      file('lib/nested/read.graphql').createSync(recursive: true);
+      file('lib/nested/read.graphql')
+          .writeAsStringSync('query Read { status }');
+      file('lib/schema.graphql').writeAsStringSync(_schema);
+      file(_manifest).writeAsStringSync(_config);
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test(
+      'validate, generate and check share the same input set as explicit flags',
+      () async {
+        final result = await run(['validate', '--config', _manifest]);
+        expect(result.exitCode, 0, reason: result.stderr.toString());
+        expect(result.stdout, contains('Validated 1 operation'));
+        expect((await run(check)).exitCode, 1);
+        expect(file(output).existsSync(), isFalse);
+        expect((await run(generate)).exitCode, 0);
+        expect((await run(check)).exitCode, 0);
+        expect(
+          (await run([
+            'generate',
+            '--schema',
+            'lib/schema.graphql',
+            '--output',
+            output,
+            '--unknown-enums',
+            'preserve',
+            '--check',
+            'lib/nested/read.graphql',
+          ])).exitCode,
+          0,
+        );
+        final before = file(output).readAsStringSync();
+        file('lib/new.graphql').writeAsStringSync('query New { status }');
+        expect((await run(check)).exitCode, 1);
+        expect(file(output).readAsStringSync(), before);
+        file('lib/new.graphql').writeAsStringSync('query New { missing }');
+        final failed = await run(generate);
+        expect(failed.exitCode, 1);
+        expect(failed.stderr, contains('lib/new.graphql:1:'));
+        expect(file(output).readAsStringSync(), before);
+      },
+    );
+
+    test(
+      'refuses conflicting options and protects handwritten files',
+      () async {
+        for (final options in [
+          ['--schema', 'lib/schema.graphql'],
+          ['--output', output],
+          ['--unknown-enums', 'reject'],
+          ['lib/nested/read.graphql'],
+        ]) {
+          expect((await run([...generate, ...options])).exitCode, 64);
+        }
+        file(output).writeAsStringSync('void main() {}');
+        final result = await run(generate);
+        expect(result.exitCode, 1);
+        expect(result.stderr, contains('Refusing to overwrite'));
+        expect(file(output).readAsStringSync(), 'void main() {}');
+      },
+    );
+
+    test('rejects a symlinked manifest outside the app', () async {
+      final other = Directory.systemTemp.createTempSync(
+        'fetch_quest_external-',
+      );
+      addTearDown(() => other.deleteSync(recursive: true));
+      File(p.join(other.path, 'books.fetch_quest.yaml'))
+          .writeAsStringSync(_config);
+      Link(p.join(dir.path, 'other')).createSync(other.path);
+      final result = await run([
+        'generate',
+        '--config',
+        'other/books.fetch_quest.yaml',
+      ]);
+      expect(result.exitCode, 1);
+      expect(result.stderr, contains('outside the package'));
+      expect(
+        File(p.join(other.path, 'books.fetch_quest.dart')).existsSync(),
+        isFalse,
+      );
+    }, skip: Platform.isWindows);
+  });
+}
+
+final packageConfig = p.absolute('.dart_tool', 'package_config.json');

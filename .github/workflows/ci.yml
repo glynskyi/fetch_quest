@@ -8,6 +8,16 @@ permissions:
   contents: read
 
 jobs:
+  windows-cli:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: dart test test/config_test.dart
+
   check:
     runs-on: ubuntu-latest
     strategy:
@@ -22,6 +32,26 @@ jobs:
       - run: flutter pub get
       - run: flutter pub get
         working-directory: example/showcase
+      - name: Resolve the local builder and example against this checkout
+        working-directory: packages/fetch_quest_builder
+        run: |
+          printf 'dependency_overrides:\n  fetch_quest:\n    path: ../..\n' > pubspec_overrides.yaml
+          printf 'dependency_overrides:\n  fetch_quest:\n    path: ../../..\n' > example/pubspec_overrides.yaml
+          flutter pub get
+          cd example
+          flutter pub get
+      - name: Test the builder
+        working-directory: packages/fetch_quest_builder
+        run: |
+          dart analyze --fatal-infos
+          dart test
+          cd example
+          dart analyze --fatal-infos
+          dart run build_runner build --only-check
+          dart run fetch_quest generate --config lib/books/api.fetch_quest.yaml --check
+          dart run example.dart
+      - name: Check incremental generation against both build APIs
+        run: dart run tool/check_builder.dart ${{ matrix.sdk == 'stable' && '2.17.2' || '2.16.2+1' }}
       - run: dart format --output=none --set-exit-if-changed .
         if: matrix.sdk == 'stable'
       - run: dart analyze --fatal-infos

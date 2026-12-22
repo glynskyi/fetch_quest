@@ -10,3 +10,6 @@ coverage/
 doc/api/
 .fvm/
 .local/
+
+packages/fetch_quest_builder/pubspec_overrides.yaml
+packages/fetch_quest_builder/example/pubspec_overrides.yaml

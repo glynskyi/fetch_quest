@@ -1,0 +1,7 @@
+pubspec_overrides.yaml
+pubspec.lock
+.dart_tool/
+build/
+.DS_Store
+.pubignore
+example/pubspec_overrides.yaml

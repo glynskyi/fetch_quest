@@ -2,14 +2,14 @@
 
 # Fetch Quest
 
-Fetch Quest is a schema-first GraphQL code generator and typed client for Dart and Flutter. The CLI validates your operations against a local schema and generates typed variables and response models without `build_runner`. Requires Flutter 3.50.0 and Dart 3.14 or later.
+Fetch Quest is a schema-first GraphQL code generator and typed client for Dart and Flutter. Validate operations against a local schema and generate typed variables and response models with the standalone CLI or [build_runner](#generate-with-build_runner). Requires Flutter 3.50.0 and Dart 3.14 or later.
 
 ```dart
 final result = await client.execute(const GetBook(id: '42'));
 print(result.data?.book?.label);
 ```
 
-Version **0.0.5** lets you [map partial results](#partial-data) and [keep a subscription alive through repeated disconnects](#subscriptions). The generator now uses [ktx 2.0](https://pub.dev/packages/ktx) for collection processing. See the [supported features](#supported-features) and [side-by-side comparison with graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md).
+Version **0.0.6** adds a shared YAML configuration for both workflows. Use the CLI on its own or install [fetch_quest_builder](https://pub.dev/packages/fetch_quest_builder) to regenerate Dart as you edit GraphQL files. See the [supported features](#supported-features) and [side-by-side comparison with graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md).
 
 ## Live Flutter example
 
@@ -119,6 +119,38 @@ Use `--check` in CI to fail when the generated file is missing or stale. Run the
 Try removing `(id: $id)` from the `book` field above. Running `validate` reports `books.graphql:2:3: Missing required argument or input field "id" on book.` Validation stops at the first error and leaves existing output untouched. Invalid inputs and stale output exit with status 1. Invalid command usage exits with status 64.
 
 For tooling, import `package:fetch_quest/generator.dart`. The `validate` and `generate` functions take `schema` and `document` strings. Their `validateSources` and `generateSources` counterparts accept a map of filenames to document text, plus the schema string and optional schema filename. They throw `FormatException` on invalid or unsupported input.
+
+## Generate with build_runner
+
+To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
+
+```sh
+flutter pub add 'dev:fetch_quest_builder:^0.0.1' 'dev:build_runner:^2.16.2+1'
+```
+
+Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
+
+```yaml
+schema: lib/graphql/schema.graphql
+operations:
+  - 'lib/graphql/**/*.graphql'
+```
+
+Reserve `lib/books.fetch_quest.dart` for generated code. The runner can overwrite files at declared output paths. Import `books.fetch_quest.dart` from `lib/read_book.dart` and run a build, or use `dart run build_runner watch` during development.
+
+```sh
+dart run build_runner build
+dart run build_runner build --only-check
+```
+
+The CLI can also use this manifest without either development dependency. Omit `--check` to write the library.
+
+```sh
+dart run fetch_quest validate --config lib/books.fetch_quest.yaml
+dart run fetch_quest generate --config lib/books.fetch_quest.yaml --check
+```
+
+See the [builder guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/build_runner.md) for scalar mappings, enum policy, multiple schemas, custom source directories, watch filters and instructions for coding agents.
 
 ## Share a fragment across operations
 
@@ -270,8 +302,9 @@ for (final error in title.errors) {
 
 ## Supported features
 
-| Area | Available in 0.0.5 | Limits |
+| Area | Available in 0.0.6 | Limits |
 | --- | --- | --- |
+| Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
 | Schema | Local SDL with roots, type extensions, objects, interfaces, unions, enums, inputs and scalars | Supply one SDL file. No introspection downloads or OneOf inputs. |
 | Operations | Named queries, mutations and subscriptions, aliases, variables, defaults, `__typename`, `@skip` and `@include` | No other executable directives, conditional subscription roots or anonymous operations in generated code. |
 | Fragments | Named and inline fragments, merged fields and reusable Dart interfaces for guaranteed selections | Use every supplied fragment. A conditional spread alone cannot guarantee an interface. |

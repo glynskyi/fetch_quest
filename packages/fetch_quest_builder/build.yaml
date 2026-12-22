@@ -1,0 +1,7 @@
+builders:
+  fetch_quest_builder:
+    import: "package:fetch_quest_builder/builder.dart"
+    builder_factories: ["fetchQuestBuilder"]
+    build_extensions: {".fetch_quest.yaml": [".fetch_quest.dart"]}
+    auto_apply: dependents
+    build_to: source
