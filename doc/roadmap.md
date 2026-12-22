@@ -5,12 +5,12 @@ Fetch Quest starts with a local GraphQL schema and the operations an application
 | Milestone | Scope | Evidence before release |
 | --- | --- | --- |
 | 1 · 0.0.1 | Parse SDL and named queries and mutations, validate the supported subset, generate typed Dart operations and models, execute text and typed HTTP requests. | Compile a generated app for VM and web. Exercise defaulted and nullable inputs, merged fragments, errors alongside data and stale output. Record generation and decoding throughput. |
-| 2 · Operation coverage | Add interface and union selections, sealed response variants, conditional fields, schema extensions and configurable scalar codecs. | Verify possible spreads, unknown runtime types, omitted selections and custom scalar round trips against fixtures. |
-| 3 · Project integration | Add incremental multi-file generation, schema snapshots from introspection, persisted documents and a build integration if benchmarks justify it. | Compare cold generation and one-file rebuilds on the same corpus. Require reproducible output and dependency tracking across modules. |
-| 4 · Transport | Implement subscription streams with cancellation, reconnect and authentication. Evaluate HTTP/2 and HTTP/3 via platform clients. | Exercise a local protocol server, backpressure and cancellation. Publish a negotiated protocol matrix per client and platform. |
+| 2 · [0.0.2](release-0.0.2.md) | Add interface and union selections, sealed response variants, conditional fields, schema extensions, configurable scalar codecs and WebSocket subscriptions. | Verify possible spreads, future runtime types, omitted selections, scalar round trips and cancellation against a local protocol server. |
+| 3 · Project integration | Prioritize reusable fragment types and migration of call sites. Evaluate incremental generation, introspection snapshots and persisted documents. | Compile two operations sharing a fragment against one Dart helper. Compare cold generation and one-file rebuilds on the same corpus. |
+| 4 · Transport | Explore shared subscription sockets, reconnection and token refresh. Evaluate HTTP/2 and HTTP/3 via platform clients. | Exercise connection loss, backpressure and cancellation. Publish a negotiated protocol matrix per client and platform. |
 | 5 · 1.0 readiness | Close validation gaps, test interoperation with existing Dart clients, document compatibility and stabilize public APIs. | Check supported GraphQL rules against a published corpus, audit breaking changes, rerun migration examples and profile representative apps. |
 
-Release each increment only after its checks pass. Use semantic versions for compatibility changes, with a changelog and migration instructions at each step. The first publication target is 0.0.1.
+Release each increment after its checks pass. Include a changelog and migration instructions at each step. Test the exact hosted package in a clean consumer project and prioritize the next milestone by observed migration failures.
 
 ## Architecture
 

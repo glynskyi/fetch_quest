@@ -1,0 +1,14 @@
+query Search($details: Boolean!) {
+  search {
+    ... on Book { title @include(if: $details) }
+    ... on Author { name }
+  }
+}
+
+subscription WatchCatalog {
+  updated {
+    id
+    ... on Book { title }
+    ... on Author { name }
+  }
+}

@@ -11,8 +11,18 @@ Program compile(
   String schemaName,
   Map<String, String> documents, {
   bool includeDocuments = true,
+  Iterable<String> scalarNames = const [],
 }) {
   final schema = Schema(parseSource(sdl, schemaName));
+  for (final name in scalarNames) {
+    if (schema.types[name] is! ScalarTypeDefinitionNode ||
+        const {'Int', 'Float', 'String', 'ID', 'Boolean'}.contains(name)) {
+      fail(
+        'Expected a custom scalar declaration for "$name".',
+        path: schemaName,
+      );
+    }
+  }
   final defaults = Values(schema);
   for (final field in schema.defaults) {
     defaults.check(field.defaultValue!, field.type, field.name);
@@ -88,6 +98,15 @@ final class _Reachable {
   }
 }
 
+typedef _Source = ({SelectionSetNode set, String owner, bool conditional});
+typedef _Occurrence = ({
+  FieldNode node,
+  String owner,
+  bool conditional,
+  Set<String>? applies,
+});
+typedef _Group = Map<String, List<_Occurrence>>;
+
 final class _OperationCompiler {
   _OperationCompiler(this.schema, this.allFragments, this.reachable);
 
@@ -96,13 +115,11 @@ final class _OperationCompiler {
   final _Reachable reachable;
   final fragments = <String, FragmentDefinitionNode>{};
   final _visiting = <String>{};
+  final _validatedFragments = <(String, bool)>{};
   late final Values values;
   int _selectionCount = 0;
 
   OperationModel build(OperationDefinitionNode op, bool includeDocument) {
-    if (op.type == OperationType.subscription) {
-      fail('Subscriptions are unsupported.', at: op.name);
-    }
     final root = schema.roots[op.type];
     if (root == null) fail('Missing ${op.type.name} root.', at: op.name);
     _noDirectives(op.directives);
@@ -128,8 +145,20 @@ final class _OperationCompiler {
         hasDefault: defaultValue != null,
       ));
     }
-    _dependencies(op.selectionSet, 0);
-    final fields = _fields(root, [op.selectionSet], 0);
+    final subscription = op.type == OperationType.subscription;
+    _validate(root, op.selectionSet, 0, subscriptionRoot: subscription);
+    final grouped = _collect(root, [
+      (set: op.selectionSet, owner: root, conditional: false),
+    ]);
+    if (subscription &&
+        (grouped.length != 1 ||
+            grouped.values.single.first.node.name.value.startsWith('__'))) {
+      fail(
+        'A subscription requires exactly one non-introspection root field.',
+        at: op.name,
+      );
+    }
+    final fields = _project(grouped, root, 0);
     for (final entry in variables.entries) {
       if (!values.used.contains(entry.key)) {
         fail(
@@ -140,157 +169,397 @@ final class _OperationCompiler {
     }
     return OperationModel(
       op.name!.value,
-      includeDocument ? wireDocument(op, fragments.values) : '',
+      includeDocument ? wire.print(op, fragments.values) : '',
       parameters,
       fields,
+      kind: op.type,
     );
   }
 
-  // Check cycles independently from response-key grouping. A spread below a
-  // field can still recurse into an ancestor fragment.
-  void _dependencies(SelectionSetNode set, int depth) {
+  final wire = WireDocument();
+  final _definitions = Map<FieldNode, FieldDefinitionNode>.identity();
+  final _conditional = Set<SelectionNode>.identity();
+
+  bool _abstract(String name) => switch (schema.types[name]) {
+    InterfaceTypeDefinitionNode() || UnionTypeDefinitionNode() => true,
+    _ => false,
+  };
+
+  // Validate in the declared scope, before projecting into concrete objects.
+  // This prevents a field declared on every implementor leaking into an
+  // interface where the server would reject it.
+  void _validate(
+    String parent,
+    SelectionSetNode set,
+    int depth, {
+    bool subscriptionRoot = false,
+  }) {
     if (depth > 128) fail('Selection or fragment nesting exceeds 128.');
     if (set.selections.isEmpty) fail('Empty selection set.');
     for (final node in set.selections) {
+      final directives = switch (node) {
+        FieldNode(:final directives) ||
+        InlineFragmentNode(:final directives) ||
+        FragmentSpreadNode(:final directives) => directives,
+        _ => throw StateError('Unknown selection'),
+      };
+      if (subscriptionRoot && directives.isNotEmpty) {
+        fail(
+          'Conditional directives are invalid at the subscription root.',
+          at: directives.first.name,
+        );
+      }
+      _checkDirectives(node, directives);
       switch (node) {
         case FieldNode():
-          _noDirectives(node.directives);
-          if (node.selectionSet case final child?) {
-            _dependencies(child, depth + 1);
+          final name = node.name.value;
+          if (node.alias != null || name != '__typename') {
+            wire.alias((node.alias ?? node.name).value);
           }
+          final definition = name == '__typename'
+              ? const FieldDefinitionNode(
+                  name: NameNode(value: '__typename'),
+                  type: NamedTypeNode(
+                    name: NameNode(value: 'String'),
+                    isNonNull: true,
+                  ),
+                )
+              : schema.fields[parent]?[name];
+          if (definition == null) {
+            fail('Unknown field "$parent.$name".', at: node.name);
+          }
+          _definitions[node] = definition;
+          values.arguments(
+            definition.args,
+            node.arguments.map((a) => (name: a.name, value: a.value)),
+            node.name,
+          );
+          final child = baseType(definition.type);
+          final composite =
+              schema.fields.containsKey(child) || _abstract(child);
+          if (node.selectionSet case final nested?) {
+            if (!composite) {
+              fail(
+                'Leaf field "$parent.$name" cannot have a selection set.',
+                at: node.name,
+              );
+            }
+            if (_abstract(child)) wire.selectType(nested);
+            _validate(child, nested, depth + 1);
+          } else if (composite) {
+            fail(
+              'Field "$parent.$name" requires a selection set.',
+              at: node.name,
+            );
+          }
+          reachable.add(definition.type);
         case InlineFragmentNode():
-          _noDirectives(node.directives);
-          _dependencies(node.selectionSet, depth + 1);
+          final owner = _scope(parent, node.typeCondition);
+          _validate(
+            owner,
+            node.selectionSet,
+            depth + 1,
+            subscriptionRoot: subscriptionRoot,
+          );
         case FragmentSpreadNode():
-          _noDirectives(node.directives);
           final name = node.name.value;
           final fragment = allFragments[name];
           if (fragment == null) {
             fail('Unknown fragment "$name".', at: node.name);
           }
+          final owner = _scope(
+            parent,
+            fragment.typeCondition,
+            spread: node.name,
+          );
           if (_visiting.contains(name)) {
             fail(
               'Fragment cycle: ${_visiting.join(' -> ')} -> $name.',
               at: node.name,
             );
           }
-          if (fragments.containsKey(name)) continue;
+          if (!_validatedFragments.add((name, subscriptionRoot))) continue;
           fragments[name] = fragment;
           _visiting.add(name);
-          _dependencies(fragment.selectionSet, depth + 1);
+          _validate(
+            owner,
+            fragment.selectionSet,
+            depth + 1,
+            subscriptionRoot: subscriptionRoot,
+          );
           _visiting.remove(name);
       }
     }
   }
 
-  List<FieldModel> _fields(
+  String _scope(
     String parent,
-    List<SelectionSetNode> sets,
-    int depth,
-  ) {
-    if (depth > 128) fail('Selection nesting exceeds 128.');
-    final grouped = <String, List<FieldNode>>{};
-    final expanded = <String>{};
-    void collect(SelectionSetNode set, int level) {
-      if (level > 128) fail('Fragment nesting exceeds 128.');
-      for (final node in set.selections) {
-        if (++_selectionCount > 100000) {
-          fail('Operation exceeds 100000 expanded selections.');
+    TypeConditionNode? condition, {
+    NameNode? spread,
+  }) {
+    if (condition == null) return parent;
+    final type = condition.on.name;
+    final target = type.value;
+    if (!schema.fields.containsKey(target) && !_abstract(target)) {
+      fail('Expected a composite fragment type, got "$target".', at: type);
+    }
+    if (target != parent &&
+        !schema
+            .possibleTypes(parent)
+            .any(schema.possibleTypes(target).contains)) {
+      fail(
+        'Cannot spread fragment on "$target" in "$parent".',
+        at: spread ?? type,
+      );
+    }
+    return target;
+  }
+
+  void _checkDirectives(SelectionNode node, List<DirectiveNode> directives) {
+    if (directives.isEmpty) return;
+    final seen = <String>{};
+    for (final directive in directives) {
+      final name = directive.name.value;
+      if (name != 'include' && name != 'skip') _noDirectives([directive]);
+      if (!seen.add(name)) {
+        fail('Duplicate directive @$name.', at: directive.name);
+      }
+      values.arguments(
+        const [
+          InputValueDefinitionNode(
+            name: NameNode(value: 'if'),
+            type: NamedTypeNode(
+              name: NameNode(value: 'Boolean'),
+              isNonNull: true,
+            ),
+          ),
+        ],
+        directive.arguments.map((a) => (name: a.name, value: a.value)),
+        directive.name,
+      );
+      final condition = directive.arguments.single.value;
+      if (condition is! BooleanValueNode ||
+          condition.value != (name == 'include')) {
+        _conditional.add(node);
+      }
+    }
+  }
+
+  void _charge(int count) {
+    _selectionCount += count;
+    if (_selectionCount > 100000) {
+      fail('Operation exceeds 100000 expanded selections.');
+    }
+  }
+
+  _Group _collect(String parent, List<_Source> sources, {int shapeDepth = 0}) {
+    if (shapeDepth > 128) fail('Selection nesting exceeds 128.');
+    final grouped = <String, List<_Occurrence>>{};
+    final expanded = <(String, bool, String)>{};
+    void visit(_Source source, int depth, Set<String>? applies) {
+      if (depth > 128) fail('Fragment nesting exceeds 128.');
+      for (final node in source.set.selections) {
+        _charge(1);
+        final conditional = source.conditional || _conditional.contains(node);
+        if (node is FieldNode) {
+          final key = (node.alias ?? node.name).value;
+          (grouped[key] ??= []).add((
+            node: node,
+            owner: source.owner,
+            conditional: conditional,
+            applies: applies,
+          ));
+          continue;
         }
-        switch (node) {
-          case FieldNode():
-            final key = (node.alias ?? node.name).value;
-            (grouped[key] ??= []).add(node);
-          case FragmentSpreadNode():
-            if (!expanded.add(node.name.value)) continue;
-            final fragment = fragments[node.name.value]!;
-            _checkCondition(parent, fragment.typeCondition);
-            collect(fragment.selectionSet, level + 1);
-          case InlineFragmentNode():
-            _checkCondition(parent, node.typeCondition);
-            collect(node.selectionSet, level + 1);
+        final spread = node is FragmentSpreadNode
+            ? fragments[node.name.value]!
+            : null;
+        final inline = node is InlineFragmentNode ? node : null;
+        final owner =
+            (spread?.typeCondition ?? inline?.typeCondition)?.on.name.value ??
+            source.owner;
+        var narrowed = applies;
+        if (shapeDepth == 0 && owner != parent && owner != source.owner) {
+          narrowed = (applies ?? schema.possibleTypes(parent)).intersection(
+            schema.possibleTypes(owner),
+          );
+          if (narrowed.isEmpty) continue;
         }
+        if (spread != null &&
+            !expanded.add((
+              spread.name.value,
+              conditional,
+              narrowed?.join(',') ?? '*',
+            ))) {
+          continue;
+        }
+        visit(
+          (
+            set: spread?.selectionSet ?? inline!.selectionSet,
+            owner: owner,
+            conditional: conditional,
+          ),
+          depth + 1,
+          narrowed,
+        );
       }
     }
 
-    for (final set in sets) {
-      collect(set, 0);
+    for (final source in sources) {
+      visit(source, 0, null);
     }
-    return [
-      for (final entry in grouped.entries)
-        _field(parent, entry.key, entry.value, depth),
-    ];
+    for (final MapEntry(key: key, value: entries) in grouped.entries) {
+      if (entries.length > 1) _checkMerge(key, entries, shapeDepth);
+    }
+    return grouped;
   }
 
-  void _checkCondition(String parent, TypeConditionNode? condition) {
-    final type = condition?.on.name;
-    if (type != null && type.value != parent) {
-      fail(
-        'Cannot spread fragment on "${type.value}" in "$parent". '
-        'Only matching object types are supported.',
-        at: type,
-      );
-    }
-  }
-
-  FieldModel _field(
-    String parent,
-    String key,
-    List<FieldNode> occurrences,
-    int depth,
-  ) {
-    final first = occurrences.first;
-    final name = first.name.value;
-    final definition = name == '__typename'
-        ? const FieldDefinitionNode(
-            name: NameNode(value: '__typename'),
-            type: NamedTypeNode(
-              name: NameNode(value: 'String'),
-              isNonNull: true,
-            ),
-          )
-        : schema.fields[parent]?[name];
-    if (definition == null) {
-      fail('Unknown field "$parent.$name".', at: first.name);
-    }
-    final type = baseType(definition.type);
-    if (schema.types[type] is InterfaceTypeDefinitionNode ||
-        schema.types[type] is UnionTypeDefinitionNode) {
-      fail('Abstract type "$type" is unsupported.', at: first.name);
-    }
-    final composite = schema.fields.containsKey(type);
-    final children = <SelectionSetNode>[];
-    for (final field in occurrences) {
-      if (!identical(field, first) &&
-          (field.name.value != name || !_sameArguments(first, field))) {
+  void _checkMerge(String key, List<_Occurrence> entries, int shapeDepth) {
+    final firstType = _definitions[entries.first.node]!.type;
+    final owners = <String, FieldNode>{};
+    FieldNode? abstractField;
+    for (final entry in entries) {
+      final field = entry.node;
+      // Different concrete parents can name different fields, but even
+      // mutually exclusive response keys must have compatible shapes.
+      final other =
+          abstractField ??
+          (_abstract(entry.owner) ? entries.first.node : owners[entry.owner]);
+      if (!_sameShape(firstType, _definitions[field]!.type) ||
+          shapeDepth == 0 &&
+              other != null &&
+              (other.name.value != field.name.value ||
+                  !_sameArguments(other, field))) {
         fail(
           'Conflicting fields for response key "$key". Use distinct aliases.',
           at: field.name,
         );
       }
-      values.arguments(
-        definition.args,
-        field.arguments.map((a) => (name: a.name, value: a.value)),
-        field.name,
-      );
-      if (composite && field.selectionSet == null) {
-        fail('Field "$parent.$name" requires a selection set.', at: field.name);
+      if (shapeDepth == 0 && _abstract(entry.owner)) {
+        if (abstractField == null &&
+            owners.values.any(
+              (e) =>
+                  e.name.value != field.name.value || !_sameArguments(e, field),
+            )) {
+          fail('Conflicting fields for response key "$key".', at: field.name);
+        }
+        abstractField = field;
       }
-      if (!composite && field.selectionSet != null) {
-        fail(
-          'Leaf field "$parent.$name" cannot have a selection set.',
-          at: field.name,
+      owners[entry.owner] = field;
+    }
+    // Per-object projection splits branches below distinct type conditions.
+    // GraphQL still requires matching nested response shapes across them.
+    // They can refer to different fields with the same response name.
+    if (entries.first.node.selectionSet != null &&
+        (shapeDepth > 0 || entries.any((e) => e.applies != null))) {
+      _collect(baseType(firstType), [
+        for (final entry in entries)
+          (
+            set: entry.node.selectionSet!,
+            owner: baseType(_definitions[entry.node]!.type),
+            conditional: false,
+          ),
+      ], shapeDepth: shapeDepth + 1);
+    }
+  }
+
+  bool _sameShape(TypeNode a, TypeNode b) {
+    if (a.isNonNull != b.isNonNull) return false;
+    if (a is ListTypeNode && b is ListTypeNode) {
+      return _sameShape(a.type, b.type);
+    }
+    if (a is! NamedTypeNode || b is! NamedTypeNode) return false;
+    bool composite(String type) =>
+        schema.fields.containsKey(type) || _abstract(type);
+    return a.name.value == b.name.value ||
+        composite(a.name.value) && composite(b.name.value);
+  }
+
+  List<FieldModel> _project(_Group groups, String concrete, int depth) {
+    if (depth > 128) fail('Selection nesting exceeds 128.');
+    final fields = <FieldModel>[];
+    for (final entry in groups.entries) {
+      final occurrences = entry.value
+          .where((f) => f.applies?.contains(concrete) ?? true)
+          .toList();
+      if (occurrences.isEmpty) continue;
+      final first = occurrences.first.node;
+      final declared =
+          occurrences
+              .where((f) => f.owner == concrete)
+              .map((f) => _definitions[f.node]!.type)
+              .firstOrNull ??
+          _definitions[first]!.type;
+      final type = occurrences.every((f) => f.conditional)
+          ? _nullable(declared)
+          : declared;
+      final name = baseType(type);
+      if (first.selectionSet == null) {
+        fields.add(FieldModel(entry.key, type, const []));
+        continue;
+      }
+      final grouped = _collect(name, [
+        for (final f in occurrences)
+          (
+            set: f.node.selectionSet!,
+            owner: baseType(_definitions[f.node]!.type),
+            conditional: occurrences.length > 1 && f.conditional,
+          ),
+      ]);
+      if (_abstract(name)) {
+        for (final occurrence in occurrences) {
+          wire.selectType(occurrence.node.selectionSet!);
+        }
+        final possible = schema.possibleTypes(name).toList()..sort();
+        // Every variant walks the group, including fields that only apply to
+        // other variants. Bound that product before allocating the models.
+        final width = grouped.values.fold(
+          1,
+          (size, group) => size + group.length,
+        );
+        _charge(possible.length * width);
+        final cases = {
+          for (final member in possible)
+            member: _project(grouped, member, depth + 1),
+        };
+        // Only fields selected outside of type-specific branches are safe on
+        // a future, unrecognized implementation. Preserve scalar accessors.
+        final common = _project(
+          {
+            for (final entry in grouped.entries)
+              if (entry.value.first.node.selectionSet == null)
+                entry.key: entry.value,
+          },
+          '',
+          depth + 1,
+        );
+        fields.add(
+          FieldModel(
+            entry.key,
+            type,
+            common,
+            variants: Variants(wire.discriminator, cases),
+          ),
+        );
+      } else {
+        fields.add(
+          FieldModel(
+            entry.key,
+            type,
+            _project(grouped, name, depth + 1),
+            composite: true,
+          ),
         );
       }
-      if (field.selectionSet case final child?) children.add(child);
     }
-    reachable.add(definition.type);
-    return FieldModel(
-      key,
-      definition.type,
-      composite ? _fields(type, children, depth + 1) : const [],
-    );
+    return fields;
   }
+
+  TypeNode _nullable(TypeNode type) => switch (type) {
+    NamedTypeNode(:final name) => NamedTypeNode(name: name),
+    ListTypeNode(:final type) => ListTypeNode(type: type, isNonNull: false),
+    _ => throw StateError('Unknown type'),
+  };
 
   bool _sameArguments(FieldNode a, FieldNode b) {
     if (a.arguments.length != b.arguments.length) return false;

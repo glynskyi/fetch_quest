@@ -7,11 +7,11 @@ final result = await client.execute(const GetBook(id: '42'));
 print(result.data?.book?.label);
 ```
 
-Version **0.0.1** supports named queries and mutations over HTTP. The generator runs directly from the Dart CLI without a build configuration. See the [supported features](#supported-features) and [migration guide for graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md) before moving an existing app.
+Version **0.0.2** adds GraphQL subscriptions over WebSockets, sealed Dart models for unions and interfaces, custom scalar codecs and conditional selections. The code generator runs directly from the Dart CLI without `build_runner`. See the [supported features](#supported-features) and [migration guide for graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md) before moving an existing app.
 
 ## Quickstart
 
-Use **Flutter 3.50.4 or later** with **Dart 3.14 or later**. Resolve dependencies through Flutter. The generated library and client use Dart and have no widget dependencies. Add Fetch Quest as a regular dependency so generated code can import the runtime.
+Use **Flutter 3.50.0 or later** with **Dart 3.14 or later**. Resolve dependencies through Flutter. The generated library and client use Dart and have no widget dependencies. Add Fetch Quest as a regular dependency so generated code can import the runtime.
 
 ```sh
 flutter pub add fetch_quest
@@ -102,7 +102,7 @@ dart run fetch_quest generate --schema schema.graphql --output lib/books.g.dart 
 
 Use `--check` in CI to fail when the generated file is missing or stale. Run the same command without `--check` to update it. The CLI sorts the input paths and skips writes when the output matches. It refuses to overwrite a file without the Fetch Quest header.
 
-For example, selecting `titlle` on `Book` produces a diagnostic like `books.graphql:3:5: Unknown field "Book.titlle".` Validation stops at the first error. Invalid inputs and stale output exit with status 1. Invalid command usage exits with status 64.
+Try removing `(id: $id)` from the `book` field above. Running `validate` reports `books.graphql:2:3: Missing required argument or input field "id" on book.` Validation stops at the first error and leaves existing output untouched. Invalid inputs and stale output exit with status 1. Invalid command usage exits with status 64.
 
 For tooling, import `package:fetch_quest/generator.dart`. The `validate` and `generate` functions take `schema` and `document` strings. Their `validateSources` and `generateSources` counterparts accept a map of filenames to document text, plus the schema string and optional schema filename. They throw `FormatException` on invalid or unsupported input.
 
@@ -128,6 +128,51 @@ final result = await client.execute(
 
 Required variables and input fields are named constructor arguments. An omittable value uses `Optional<T>` and defaults to `Optional.absent()`. A non-null field with a default uses a non-null `T`, so callers can omit it but cannot pass null.
 
+## Interfaces, unions and conditional fields
+
+The [catalog example](https://github.com/glynskyi/fetch_quest/blob/main/example/catalog.dart) searches for books and authors. Its [operations](https://github.com/glynskyi/fetch_quest/blob/main/example/catalog.graphql) use a union for search results and an interface for subscription events. The generator adds a type discriminator to the outgoing GraphQL document. Dart checks that the switch covers every generated case.
+
+```dart
+String label(SearchDataSearch item) => switch (item) {
+  SearchDataSearchBook(:final title) => title ?? 'Book',
+  SearchDataSearchAuthor(:final name) => name,
+  SearchDataSearchUnknown(:final gqlTypeName) => 'New kind: $gqlTypeName',
+};
+```
+
+In this example, `title @include(if: $details)` can be absent, so the generated field is nullable. If the server introduces a new union member, the unknown case retains its type name and a read-only copy of its top-level JSON map. The model exposes shared scalar fields selected on an interface, such as `item.id`.
+
+```sh
+dart run fetch_quest generate --schema example/catalog.graphqls --output example/catalog.g.dart example/catalog.graphql
+dart run example/catalog.dart
+```
+
+## Custom scalars
+
+Map API types such as `Instant` to `DateTime` or to a Dart extension type. Put the type, import and two conversion function names in a [scalar mapping file](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md). Pass `--scalars scalars.yaml` to `validate` and `generate`. The generator handles missing keys, nulls and list elements around each codec. Unmapped scalars use JSON-compatible values.
+
+## Subscriptions
+
+Use the [catalog operations](https://github.com/glynskyi/fetch_quest/blob/main/example/catalog.graphql) with a server that supports `graphql-transport-ws`. Queries and mutations use `execute`. Subscriptions use `subscribe` and return a stream.
+
+```dart
+final client = GraphQLClient.http(
+  httpEndpoint,
+  subscriptionTransport: WebSocketSubscriptionTransport(socketEndpoint),
+);
+try {
+  await for (final event in client.subscribe(const WatchCatalog())) {
+    if (event.data?.updated case final item?) {
+      print('Updated ${item.gqlTypeName} #${item.id}');
+    }
+  }
+} finally {
+  client.close();
+}
+```
+
+Each listener opens its own socket. Cancel the listener or leave the loop to release it. The [subscription guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md) covers authentication, timeouts, `subscribeRaw`, errors and using an existing streaming transport.
+
 ## HTTP, errors and raw documents
 
 Reuse a `GraphQLClient` across requests and close it when finished. `GraphQLClient.http` sends UTF-8 JSON POST requests. Set `headers` for static headers, or inject a [package:http](https://pub.dev/packages/http) client to control authentication, timeouts and platform behavior. The caller owns an injected client. To replace the entire request transport, implement `GraphQLTransport.send` and pass it to `GraphQLClient(transport)`.
@@ -149,14 +194,14 @@ print(result.data?['book']);
 
 ## Supported features
 
-| Area | Available in 0.0.1 | Limits |
+| Area | Available in 0.0.2 | Limits |
 | --- | --- | --- |
-| Schema | Local SDL, explicit or conventional roots, objects, enums and input objects | Supply merged SDL. No introspection downloads, schema extensions or OneOf inputs. |
-| Operations | Named queries and mutations, aliases, arguments, variables, defaults and `__typename` | No subscriptions, executable directives or anonymous operations in generated code. |
-| Fragments | Shared named fragments and inline fragments on the same concrete object, with merged selections | Interface and union selections are unsupported. Each supplied fragment must be used. |
-| Types | Nested lists, independent list and element nullability, typed enums and variable serialization | Unknown response enum values fail decoding. Custom scalars use JSON-compatible `Object` or `Object?`. Supply structured custom scalar inputs as variables. |
-| Validation | Type references, input coercion, required arguments, variable positions, selection shapes, conflicts and fragment cycles | The validator covers a subset of GraphQL. Schema directive semantics and full schema conformance are outside this release. |
-| Execution | Generated operations, raw text, a replaceable request transport and HTTP POST | No normalized cache, streaming or built-in HTTP/2 or HTTP/3 negotiation controls. |
+| Schema | Local SDL with roots, type extensions, objects, interfaces, unions, enums, inputs and scalars | Supply one SDL file. No introspection downloads or OneOf inputs. |
+| Operations | Named queries, mutations and subscriptions, aliases, variables, defaults, `__typename`, `@skip` and `@include` | No other executable directives, conditional subscription roots or anonymous operations in generated code. |
+| Fragments | Named fragments across files, inline fragments, possible type checks and merged fields | Use every supplied fragment. Models belong to each operation. No shared Dart fragment interfaces yet. |
+| Types | Sealed variants, nested list nullability, typed enums and scalar codecs | Unknown enum values fail decoding. Use variables for structured custom scalar inputs. |
+| Validation | Interface contracts, input coercion, required arguments, variable positions, selection shapes, conflicts and fragment cycles | Partial specification coverage. Schema directive semantics are outside this release. The compiler limits nesting and selection expansion. |
+| Execution | Generated and raw operations, HTTP POST, WebSocket streams and replaceable transports | No normalized cache, automatic reconnect or built-in HTTP/2 or HTTP/3 negotiation controls. |
 
 `ID` and `String` map to `String`, `Int` to `int`, `Float` to `double`, and `Boolean` to `bool`. Generated identifiers retain GraphQL spelling when possible. A leading underscore gains a `gql` prefix. Reserved names and collisions gain numeric suffixes. JSON keys and operation names keep their wire spelling.
 

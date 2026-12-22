@@ -110,7 +110,11 @@ final class Values {
       'ID' => value is IntValueNode || value is StringValueNode,
       'Boolean' => value is BooleanValueNode,
       'String' => value is StringValueNode,
-      'Float' => value is IntValueNode || value is FloatValueNode,
+      'Float' => switch (value) {
+        IntValueNode(:final value) || FloatValueNode(:final value) =>
+          double.tryParse(value)?.isFinite ?? false,
+        _ => false,
+      },
       _ when schema.enums.containsKey(name) =>
         value is EnumValueNode &&
             schema.enums[name]!.contains(value.name.value),

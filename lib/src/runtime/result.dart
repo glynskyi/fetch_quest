@@ -55,16 +55,24 @@ final class GraphQLErrorLocation {
   final int column;
 }
 
-/// A failure to send a request or receive an HTTP GraphQL response.
+/// A failure to send a request or receive a GraphQL response.
 final class GraphQLTransportException implements Exception {
-  /// Creates a transport failure with an optional HTTP status and cause.
-  const GraphQLTransportException(this.message, {this.statusCode, this.cause});
+  /// Creates a transport failure with an optional status and cause.
+  const GraphQLTransportException(
+    this.message, {
+    this.statusCode,
+    this.closeCode,
+    this.cause,
+  });
 
   /// A description of the failure.
   final String message;
 
   /// The HTTP response status code, if available.
   final int? statusCode;
+
+  /// The WebSocket close code if a socket closed unexpectedly.
+  final int? closeCode;
 
   /// The underlying error, if available. It may contain request details.
   final Object? cause;

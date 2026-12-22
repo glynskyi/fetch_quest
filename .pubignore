@@ -13,3 +13,5 @@ coverage/
 doc/api/
 .fvm/
 .fvmrc
+.local/
+AGENTS.md

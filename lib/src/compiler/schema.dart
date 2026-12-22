@@ -1,28 +1,34 @@
 import 'package:gql/ast.dart';
+import 'package:gql/language.dart';
 
 import 'diagnostics.dart';
 import 'model.dart';
+import 'schema_extensions.dart';
 
 const _builtins = {'String', 'ID', 'Int', 'Float', 'Boolean'};
 
 final class Schema {
   Schema(DocumentNode document) {
     SchemaDefinitionNode? definition;
+    final directives = <DirectiveDefinitionNode>[];
+    final extensions = <String, List<TypeExtensionNode>>{};
+    final extraRoots = <OperationTypeDefinitionNode>[];
     for (final node in document.definitions) {
       switch (node) {
         case SchemaDefinitionNode():
-          if (definition != null) fail('Duplicate schema definition.');
-          definition = node;
-          for (final entry in node.operationTypes) {
-            if (roots.containsKey(entry.operation)) {
-              fail(
-                'Duplicate ${entry.operation.name} root.',
-                at: entry.type.name,
-              );
-            }
-            roots[entry.operation] = entry.type.name.value;
+          if (definition != null) {
+            fail(
+              'Duplicate schema definition.',
+              at: node.operationTypes.firstOrNull?.type.name,
+            );
           }
+          definition = node;
+        case SchemaExtensionNode():
+          extraRoots.addAll(node.operationTypes);
+        case TypeExtensionNode(:final name):
+          (extensions[name.value] ??= []).add(node);
         case TypeDefinitionNode(:final name):
+          _checkName(name);
           if (types.containsKey(name.value)) {
             fail('Duplicate type "${name.value}".', at: name);
           }
@@ -32,37 +38,41 @@ final class Schema {
           }
           types[name.value] = node;
         case DirectiveDefinitionNode():
-          // SDL metadata is not used to compute response shapes.
-          continue;
-        case TypeSystemExtensionNode():
-          fail('Schema extensions are unsupported. Supply merged SDL.');
+          _checkName(node.name);
+          directives.add(node);
         default:
           fail('Expected type definitions in the schema.');
       }
     }
-    if (definition == null) {
-      roots[OperationType.query] = 'Query';
-      if (types.containsKey('Mutation')) {
-        roots[OperationType.mutation] = 'Mutation';
-      }
-      if (types.containsKey('Subscription')) {
-        roots[OperationType.subscription] = 'Subscription';
-      }
+    for (final MapEntry(key: name, value: additions) in extensions.entries) {
+      types[name] = mergeExtensions(types[name], additions);
     }
-    if (!roots.containsKey(OperationType.query)) fail('Missing query root.');
-    for (final entry in roots.entries) {
-      if (types[entry.value] is! ObjectTypeDefinitionNode) {
-        fail(
-          'Expected object type "${entry.value}" for the ${entry.key.name} root.',
-        );
-      }
-    }
+    _indexRoots(definition, extraRoots);
     for (final node in types.values) {
       _index(node);
     }
+    for (final directive in indexByName(
+      directives,
+      (d) => d.name,
+      'directive',
+    ).values) {
+      _parameters(directive.args, '@${directive.name.value}');
+    }
+    for (final name in _interfaces.keys) {
+      for (final interface in _interfaces[name]!.values) {
+        _checkImplementation(name, interface.name);
+      }
+    }
     final checked = <String>{};
+    final checkedDefaults = <String>{};
     for (final name in inputs.keys) {
       _checkRequiredCycle(name, {}, checked);
+      _checkDefaultCycles(
+        name,
+        const ObjectValueNode(fields: []),
+        {},
+        checkedDefaults,
+      );
     }
   }
 
@@ -72,6 +82,65 @@ final class Schema {
   final inputs = <String, Map<String, InputValueDefinitionNode>>{};
   final enums = <String, List<String>>{};
   final defaults = <InputValueDefinitionNode>[];
+
+  final _interfaces = <String, Map<String, NamedTypeNode>>{};
+  final _possibleTypes = <String, Set<String>>{};
+
+  /// Concrete runtime objects that can appear in a selection on [name].
+  Set<String> possibleTypes(String name) => _possibleTypes[name] ?? const {};
+
+  void _indexRoots(
+    SchemaDefinitionNode? definition,
+    List<OperationTypeDefinitionNode> extraRoots,
+  ) {
+    if (definition == null) {
+      const conventional = {
+        OperationType.query: 'Query',
+        OperationType.mutation: 'Mutation',
+        OperationType.subscription: 'Subscription',
+      };
+      for (final entry in conventional.entries) {
+        final type = types[entry.value];
+        if (type != null) _addRoot(entry.key, type.name);
+      }
+    }
+    for (final entry in [...?definition?.operationTypes, ...extraRoots]) {
+      _addRoot(entry.operation, entry.type.name);
+    }
+    if (!roots.containsKey(OperationType.query)) {
+      fail(
+        'Missing query root.',
+        at:
+            definition?.operationTypes.firstOrNull?.type.name ??
+            types.values.firstOrNull?.name,
+      );
+    }
+  }
+
+  void _addRoot(OperationType operation, NameNode name) {
+    if (roots.containsKey(operation)) {
+      fail('Duplicate ${operation.name} root.', at: name);
+    }
+    if (types[name.value] is! ObjectTypeDefinitionNode) {
+      fail(
+        'Expected object type "${name.value}" for the ${operation.name} root.',
+        at: name,
+      );
+    }
+    if (roots.containsValue(name.value)) {
+      fail(
+        'Root type "${name.value}" is already used by another operation.',
+        at: name,
+      );
+    }
+    roots[operation] = name.value;
+  }
+
+  void _checkName(NameNode name) {
+    if (name.value.startsWith('__')) {
+      fail('Reserved introspection name "${name.value}".', at: name);
+    }
+  }
 
   bool isScalar(String name) =>
       _builtins.contains(name) || types[name] is ScalarTypeDefinitionNode;
@@ -91,8 +160,17 @@ final class Schema {
     String context,
   ) {
     for (final parameter in parameters) {
+      _checkName(parameter.name);
       checkInput(parameter.type, parameter.name);
-      if (parameter.defaultValue != null) defaults.add(parameter);
+      if (parameter.defaultValue != null) {
+        defaults.add(parameter);
+      } else if (parameter.type.isNonNull &&
+          _deprecated(parameter.directives)) {
+        fail(
+          'Required input "${parameter.name.value}" in $context cannot be deprecated.',
+          at: parameter.name,
+        );
+      }
     }
     return indexByName(parameters, (p) => p.name, 'input in $context');
   }
@@ -102,12 +180,21 @@ final class Schema {
     switch (node) {
       case ObjectTypeDefinitionNode(:final fields, :final interfaces) ||
           InterfaceTypeDefinitionNode(:final fields, :final interfaces):
+        if (node is ObjectTypeDefinitionNode) _possibleTypes[name] = {name};
+        _interfaces[name] = indexByName(
+          interfaces,
+          (i) => i.name,
+          'interface on $name',
+        );
         for (final interface in interfaces) {
           if (types[interface.name.value] is! InterfaceTypeDefinitionNode) {
             fail(
               'Unknown or invalid interface "${interface.name.value}" on $name.',
               at: interface.name,
             );
+          }
+          if (node is ObjectTypeDefinitionNode) {
+            (_possibleTypes[interface.name.value] ??= {}).add(name);
           }
         }
         if (fields.isEmpty) fail('Type "$name" has no fields.', at: node.name);
@@ -117,6 +204,7 @@ final class Schema {
           'field on $name',
         );
         for (final field in fields) {
+          _checkName(field.name);
           final type = baseType(field.type);
           if (!isScalar(type) &&
               (!types.containsKey(type) ||
@@ -130,8 +218,10 @@ final class Schema {
         }
       case InputObjectTypeDefinitionNode(:final fields):
         if (fields.isEmpty) fail('Input "$name" has no fields.', at: node.name);
-        if (node.directives.any((d) => d.name.value == 'oneOf')) {
-          fail('OneOf inputs are unsupported.', at: node.name);
+        for (final directive in node.directives) {
+          if (directive.name.value == 'oneOf') {
+            fail('OneOf inputs are unsupported.', at: directive.name);
+          }
         }
         inputs[name] = _parameters(fields, name);
       case EnumTypeDefinitionNode(:final values):
@@ -142,27 +232,159 @@ final class Schema {
           'enum value on $name',
         ).keys.toList();
         for (final value in values) {
+          _checkName(value.name);
           if (const {'true', 'false', 'null'}.contains(value.name.value)) {
             fail('Reserved enum value on $name.', at: value.name);
           }
         }
       case UnionTypeDefinitionNode(types: final members):
+        if (members.isEmpty) {
+          fail('Union "$name" has no members.', at: node.name);
+        }
+        final possible = _possibleTypes[name] = {};
         for (final member in members) {
           if (types[member.name.value] is! ObjectTypeDefinitionNode) {
-            fail('Invalid union member on $name.', at: member.name);
+            fail(
+              'Invalid union member "${member.name.value}" on $name. Expected an object.',
+              at: member.name,
+            );
+          }
+          if (!possible.add(member.name.value)) {
+            fail(
+              'Duplicate union member "${member.name.value}" on $name.',
+              at: member.name,
+            );
           }
         }
+    }
+  }
+
+  bool _deprecated(List<DirectiveNode> directives) =>
+      directives.any((directive) => directive.name.value == 'deprecated');
+
+  // All types must be indexed first. Return types may narrow to a union
+  // member or an interface implementation declared later in the document.
+  void _checkImplementation(String name, NameNode interface) {
+    final parent = interface.value;
+    if (name == parent || _interfaces[parent]!.containsKey(name)) {
+      fail('Interface cycle involving "$name" and "$parent".', at: interface);
+    }
+    for (final ancestor in _interfaces[parent]!.keys) {
+      if (!_interfaces[name]!.containsKey(ancestor)) {
+        fail(
+          '"$name" must also implement "$ancestor" because it implements "$parent".',
+          at: interface,
+        );
+      }
+    }
+    for (final required in fields[parent]!.values) {
+      final key = required.name.value;
+      final field = fields[name]![key];
+      if (field == null) {
+        fail('"$name" must implement field "$parent.$key".', at: interface);
+      }
+      if (!_isSubtype(field.type, required.type)) {
+        fail(
+          'Invalid return type for "$name.$key". '
+          'Expected a subtype of ${printNode(required.type)} from "$parent.$key", '
+          'got ${printNode(field.type)}.',
+          at: field.name,
+        );
+      }
+      if (_deprecated(field.directives) && !_deprecated(required.directives)) {
+        fail(
+          'Cannot deprecate "$name.$key" while "$parent.$key" is active.',
+          at: field.name,
+        );
+      }
+      final arguments = {for (final arg in field.args) arg.name.value: arg};
+      for (final arg in required.args) {
+        final actual = arguments.remove(arg.name.value);
+        if (actual?.type != arg.type) {
+          fail(
+            '"$name.$key" must accept "${arg.name.value}" '
+            'of type ${printNode(arg.type)} from "$parent.$key".',
+            at: actual?.name ?? field.name,
+          );
+        }
+      }
+      for (final arg in arguments.values) {
+        if (arg.type.isNonNull && arg.defaultValue == null) {
+          fail(
+            '"$name.$key" adds required argument "${arg.name.value}" to "$parent.$key".',
+            at: arg.name,
+          );
+        }
+      }
+    }
+  }
+
+  bool _isSubtype(TypeNode actual, TypeNode expected) {
+    if (expected.isNonNull && !actual.isNonNull) return false;
+    return switch ((actual, expected)) {
+      (ListTypeNode(type: final a), ListTypeNode(type: final b)) => _isSubtype(
+        a,
+        b,
+      ),
+      (NamedTypeNode(name: final a), NamedTypeNode(name: final b)) =>
+        a.value == b.value ||
+            possibleTypes(b.value).contains(a.value) ||
+            (_interfaces[a.value]?.containsKey(b.value) ?? false),
+      _ => false,
+    };
+  }
+
+  // Track only defaults we actually apply. An explicit value (including
+  // null) overrides the default and may terminate a recursive chain.
+  void _checkDefaultCycles(
+    String name,
+    ValueNode value,
+    Set<String> path,
+    Set<String> checked,
+  ) {
+    if (value is ListValueNode) {
+      for (final item in value.values) {
+        _checkDefaultCycles(name, item, path, checked);
+      }
+    } else if (value is ObjectValueNode) {
+      final supplied = {
+        for (final field in value.fields) field.name.value: field.value,
+      };
+      for (final field in inputs[name]!.values) {
+        final child = baseType(field.type);
+        if (!inputs.containsKey(child)) continue;
+        final key = field.name.value;
+        if (supplied[key] case final nested?) {
+          _checkDefaultCycles(child, nested, path, checked);
+        } else if (field.defaultValue case final fallback?) {
+          final id = '$name.$key';
+          if (checked.contains(id)) continue;
+          if (!path.add(id)) {
+            fail(
+              'Input default cycle: ${path.join(' -> ')} -> $id.',
+              at: field.name,
+            );
+          }
+          _checkDefaultCycles(child, fallback, path, checked);
+          path.remove(id);
+          checked.add(id);
+        }
+      }
     }
   }
 
   // A nullable field or a list breaks an otherwise unconstructable input cycle.
   void _checkRequiredCycle(String name, Set<String> path, Set<String> checked) {
     if (checked.contains(name)) return;
-    if (!path.add(name)) {
-      fail('Required input cycle: ${path.join(' -> ')} -> $name.');
-    }
+    path.add(name);
     for (final field in inputs[name]!.values) {
       if (field.type case NamedTypeNode(isNonNull: true, name: final child)) {
+        if (path.contains(child.value)) {
+          fail(
+            'Required input cycle: ${path.join(' -> ')} -> ${child.value}.',
+            at: child,
+          );
+        }
         if (inputs.containsKey(child.value)) {
           _checkRequiredCycle(child.value, path, checked);
         }

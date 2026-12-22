@@ -1,0 +1,27 @@
+interface Item {
+  id: ID!
+}
+
+type Book implements Item {
+  id: ID!
+  title: String!
+}
+
+type Author implements Item {
+  id: ID!
+  name: String!
+}
+
+union SearchResult = Book | Author
+
+type Query {
+  item(id: ID!): Item
+}
+
+extend type Query {
+  search: [SearchResult!]!
+}
+
+type Subscription {
+  updated: Item!
+}

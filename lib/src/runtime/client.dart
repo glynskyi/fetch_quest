@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -40,32 +41,53 @@ abstract interface class GraphQLTransport {
   Future<Map<String, Object?>> send(GraphQLRequest request);
 }
 
+/// A transport that returns a sequence of GraphQL response objects.
+abstract interface class GraphQLSubscriptionTransport {
+  /// Starts [request]. Canceling the returned stream must stop the operation.
+  ///
+  /// Yield GraphQL errors inside response objects. Use stream errors for
+  /// transport and protocol failures, which terminate the subscription.
+  Stream<Map<String, Object?>> subscribe(GraphQLRequest request);
+}
+
 /// Executes GraphQL documents and typed operations.
 final class GraphQLClient {
-  /// Creates a client using a caller-managed [transport].
-  GraphQLClient(GraphQLTransport transport) : this._(transport, null);
+  /// Creates a client with caller-managed transports.
+  GraphQLClient(
+    GraphQLTransport transport, {
+    GraphQLSubscriptionTransport? subscriptionTransport,
+  }) : this._(transport, null, subscriptionTransport);
 
-  GraphQLClient._(this._transport, this._closeTransport);
+  GraphQLClient._(
+    this._transport,
+    this._closeTransport,
+    this._subscriptionTransport,
+  );
 
   /// Creates a client that sends JSON POST requests to [endpoint].
   ///
   /// Supply [headers] to add or override request headers. A supplied [client]
   /// remains caller-managed. If omitted, this instance creates an HTTP client
-  /// and closes it when [close] is called.
+  /// and closes it when [close] is called. Subscriptions use the separate,
+  /// caller-managed [subscriptionTransport] and do not inherit HTTP headers.
   factory GraphQLClient.http(
     Uri endpoint, {
     http.Client? client,
+    GraphQLSubscriptionTransport? subscriptionTransport,
     Map<String, String> headers = const {},
   }) {
     final httpClient = client ?? http.Client();
     return GraphQLClient._(
       _HttpTransport(endpoint, httpClient, headers),
       client == null ? httpClient.close : null,
+      subscriptionTransport,
     );
   }
 
   final GraphQLTransport _transport;
   final void Function()? _closeTransport;
+  final GraphQLSubscriptionTransport? _subscriptionTransport;
+  final _active = <Future<void> Function()>{};
   bool _closed = false;
 
   /// Executes [operation] and decodes each non-null response data object.
@@ -78,11 +100,18 @@ final class GraphQLClient {
       operationName: operation.operationName,
       variables: operation.variables,
     );
+    return _decode(response, operation.decode);
+  }
+
+  GraphQLResult<T> _decode<T>(
+    GraphQLResult<Map<String, Object?>> response,
+    T Function(Map<String, Object?>) decode,
+  ) {
     final data = response.data;
     T? decoded;
     if (data != null) {
       try {
-        decoded = operation.decode(data);
+        decoded = decode(data);
       } catch (error, stackTrace) {
         Error.throwWithStackTrace(
           GraphQLProtocolException(
@@ -136,10 +165,110 @@ final class GraphQLClient {
     return _parseResponse(response);
   }
 
-  /// Stops this client and closes any HTTP client it created.
+  /// Decodes each event from [operation] into a typed result.
+  ///
+  /// For stream ownership and error behavior, see [subscribeRaw].
+  Stream<GraphQLResult<T>> subscribe<T>(Subscription<T> operation) =>
+      _subscribe(
+        GraphQLRequest(
+          operation.document,
+          operationName: operation.operationName,
+          variables: operation.variables,
+        ),
+        (event) => _decode(_parseResponse(event), operation.decode),
+      );
+
+  /// Returns a single-subscription stream of GraphQL results for [document].
+  ///
+  /// Listening starts the operation. Cancel the listener to stop it. A closed
+  /// client or missing subscription transport produces a [StateError] on the
+  /// stream. GraphQL errors are part of each result. A transport, protocol or
+  /// decoding failure emits a stream error and terminates the operation.
+  Stream<GraphQLResult<Map<String, Object?>>> subscribeRaw(
+    String document, {
+    String? operationName,
+    Map<String, Object?> variables = const {},
+  }) => _subscribe(
+    GraphQLRequest(
+      document,
+      operationName: operationName,
+      variables: variables,
+    ),
+    _parseResponse,
+  );
+
+  Stream<GraphQLResult<T>> _subscribe<T>(
+    GraphQLRequest request,
+    GraphQLResult<T> Function(Map<String, Object?>) parse,
+  ) {
+    final output = StreamController<GraphQLResult<T>>();
+    StreamSubscription<GraphQLResult<T>>? input;
+
+    // Cancel directly even when the consumer is paused or no events arrive.
+    // Waiting for output.done here would deadlock an onCancel callback.
+    Future<void> stop() async {
+      if (output.isClosed) return;
+      _active.remove(stop);
+      unawaited(output.close());
+      await input?.cancel();
+    }
+
+    void fail(Object error, StackTrace trace) {
+      if (output.isClosed) return;
+      output.addError(
+        error is GraphQLProtocolException || error is GraphQLTransportException
+            ? error
+            : GraphQLTransportException(
+                'The GraphQL subscription failed.',
+                cause: error,
+              ),
+        trace,
+      );
+      stop().ignore();
+    }
+
+    output.onListen = () {
+      final transport = _subscriptionTransport;
+      if (_closed || transport == null) {
+        output.addError(
+          StateError(
+            _closed
+                ? 'The GraphQL client is closed.'
+                : 'No GraphQL subscription transport was supplied.',
+          ),
+        );
+        unawaited(output.close());
+        return;
+      }
+      _active.add(stop);
+      try {
+        final events = transport.subscribe(request).map(parse);
+        input = events.listen(
+          output.add,
+          onError: fail,
+          onDone: () => stop().ignore(),
+        );
+        // A custom transport may close the client during setup.
+        if (output.isClosed) input!.cancel().ignore();
+      } catch (error, trace) {
+        fail(error, trace);
+      }
+    };
+    output.onPause = () => input?.pause();
+    output.onResume = () => input?.resume();
+    output.onCancel = stop;
+    return output.stream;
+  }
+
+  /// Cancels this client's subscriptions and closes any HTTP client it created.
+  ///
+  /// Caller-supplied transports and HTTP clients remain available to others.
   void close() {
     if (_closed) return;
     _closed = true;
+    for (final stop in _active.toList()) {
+      stop().ignore();
+    }
     _closeTransport?.call();
   }
 }

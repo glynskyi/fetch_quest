@@ -86,9 +86,9 @@ type Query { item(filter: Filter = {limit: "wide"}): String }
         detail: 'root',
       ),
       (
-        name: 'schema extension',
-        schema: 'type Query { id: ID } extend type Query { name: String }',
-        detail: 'extension',
+        name: 'unknown type in an extension',
+        schema: 'type Query { id: ID } extend type Missing { name: String }',
+        detail: 'Missing',
       ),
     ];
 
@@ -398,19 +398,19 @@ type CatalogItem implements Item { id: ID! }
 
     const cases = [
       (
-        name: 'abstract selection',
-        query: 'query Read { thing { id } }',
+        name: 'unknown interface member',
+        query: 'query Read { thing { unknown } }',
         detail: 'Item',
       ),
       (
-        name: 'directive',
-        query: 'query Read { item @skip(if: true) { id } }',
-        detail: 'skip',
+        name: 'custom executable directive',
+        query: 'query Read { item @custom(if: true) { id } }',
+        detail: 'custom',
       ),
       (name: 'unnamed operation', query: '{ item { id } }', detail: 'nam'),
       (
-        name: 'subscription',
-        query: 'subscription Changed { changed { id } }',
+        name: 'subscription with multiple root keys',
+        query: 'subscription Changed { changed { id } other: changed { id } }',
         detail: 'ubscription',
       ),
     ];

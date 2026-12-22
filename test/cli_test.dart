@@ -85,6 +85,30 @@ void main() {
     expect(invalid.stderr, contains('missing'));
   });
 
+  test('failed argument and spread checks preserve previous output', () async {
+    file('schema.graphql').writeAsStringSync('''
+      type Query { book(id: ID!): Book }
+      type Book { title: String }
+      type Author { name: String }
+    ''');
+    file('a.graphql').writeAsStringSync('query Read { book(id: 1) { ...B } }');
+    file('b.graphql').writeAsStringSync('fragment B on Book { title }');
+    final success = await run(generate());
+    expect(success.exitCode, 0, reason: '${success.stderr}');
+    final original = file('lib/generated.dart').readAsStringSync();
+    for (final (source, fragment, message) in [
+      ('book', 'Book { title }', 'Missing required argument'),
+      ('book(id: 1)', 'Author { name }', 'Cannot spread fragment'),
+    ]) {
+      file('a.graphql').writeAsStringSync('query Read { $source { ...B } }');
+      file('b.graphql').writeAsStringSync('fragment B on $fragment');
+      final result = await run(generate());
+      expect(result.exitCode, 1);
+      expect(result.stderr, allOf(contains('a.graphql:1:'), contains(message)));
+      expect(file('lib/generated.dart').readAsStringSync(), original);
+    }
+  });
+
   test('refuses to overwrite source and hand-written files', () async {
     file('hand_written.dart').writeAsStringSync(
       '// GENERATED CODE - DO NOT MODIFY BY HAND\nvoid main() {}\n',

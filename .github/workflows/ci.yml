@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        sdk: ['3.50.4', stable]
+        sdk: ['3.50.0', stable]
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: subosito/flutter-action@v2
@@ -25,8 +25,11 @@ jobs:
       - run: dart analyze --fatal-infos
       - run: dart test
       - run: dart run fetch_quest generate --schema example/schema.graphql --output example/books.g.dart --check example/books.graphql
+      - run: dart run fetch_quest generate --schema example/catalog.graphqls --output example/catalog.g.dart --check example/catalog.graphql
       - run: dart run example/example.dart
+      - run: dart run example/catalog.dart
       - run: dart compile js -O2 example/example.dart -o .dart_tool/example.js
+      - run: dart compile js -O2 example/catalog.dart -o .dart_tool/catalog.js
       - run: dart run benchmark/benchmark.dart
         if: matrix.sdk == 'stable'
       - run: flutter pub publish --dry-run

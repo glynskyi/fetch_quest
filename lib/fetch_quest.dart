@@ -2,7 +2,11 @@
 library;
 
 export 'src/runtime/client.dart'
-    show GraphQLClient, GraphQLRequest, GraphQLTransport;
+    show
+        GraphQLClient,
+        GraphQLRequest,
+        GraphQLSubscriptionTransport,
+        GraphQLTransport;
 export 'src/runtime/operation.dart';
 export 'src/runtime/optional.dart';
 export 'src/runtime/result.dart'
@@ -12,3 +16,4 @@ export 'src/runtime/result.dart'
         GraphQLProtocolException,
         GraphQLResult,
         GraphQLTransportException;
+export 'src/runtime/web_socket.dart' show WebSocketSubscriptionTransport;

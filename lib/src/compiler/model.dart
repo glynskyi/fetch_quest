@@ -12,21 +12,45 @@ final class Program {
 typedef Parameter = ({String name, TypeNode type, bool hasDefault});
 
 final class OperationModel {
-  const OperationModel(this.name, this.document, this.variables, this.fields);
+  const OperationModel(
+    this.name,
+    this.document,
+    this.variables,
+    this.fields, {
+    this.kind = OperationType.query,
+  });
 
   final String name;
   final String document;
   final List<Parameter> variables;
   final List<FieldModel> fields;
+  final OperationType kind;
 }
 
 final class FieldModel {
-  const FieldModel(this.key, this.type, this.children);
+  const FieldModel(
+    this.key,
+    this.type,
+    this.children, {
+    this.variants,
+    this._composite = false,
+  });
 
   final String key;
   final TypeNode type;
   final List<FieldModel> children;
+  final Variants? variants;
+
+  final bool _composite;
+  bool get composite => _composite || variants != null || children.isNotEmpty;
 }
+
+/// A selection on an abstract field, grouped by the concrete wire typename.
+/// The discriminator is selected unconditionally, even under aliases.
+final class const Variants(
+  final String discriminator,
+  final Map<String, List<FieldModel>> cases,
+);
 
 String baseType(TypeNode type) => switch (type) {
   ListTypeNode(:final type) => baseType(type),

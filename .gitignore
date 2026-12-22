@@ -9,3 +9,4 @@ coverage/
 
 doc/api/
 .fvm/
+.local/

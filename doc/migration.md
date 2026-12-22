@@ -47,6 +47,12 @@ A field alias like `label: title` appears as `label` in the model. Named fragmen
 
 - Compare operation names, response keys, server defaults and JSON variables. Use `Optional.value(null)` for explicit null and omit keys that should use defaults.
 - Test partial responses, authorization headers and transport failures. GraphQL errors arrive on the result, while transport and protocol failures throw exceptions.
-- Keep existing custom scalar conversions at your application boundary. Custom scalars are represented as JSON-compatible objects in 0.0.1.
-- Keep the existing stack for normalized caching, Flutter hooks, subscriptions, abstract selections or directives. See the [support table](../README.md#supported-features).
+- Copy your scalar conversion settings into a [mapping file](scalars.md). Run generation with `--scalars scalars.yaml`, then analyze the result with your existing codecs. Test nullable values and lists in both directions.
+- For interfaces and unions, inspect the generated `__typename` selection. Compare concrete cases and test an unfamiliar type name. A field guarded by `@include` or `@skip` can be nullable in Dart even when required by the schema.
+- Configure a [subscription transport](subscriptions.md) separately from HTTP. Check your server's subprotocol, how it expects authentication and whether your app depends on reconnect or shared connections.
+- Keep existing code for normalized caching, Flutter hooks and pagination helpers until you have replacements. See the [support table](../README.md#supported-features).
 - Add `--check` to the generation command in CI. Remove previous dependencies and build configuration only after the remaining app no longer uses them.
+
+## Upgrade from Fetch Quest 0.0.1
+
+Pin `fetch_quest: ^0.0.2` and run `flutter pub get`. Regenerate and analyze your library. Flutter 3.50.0 and Dart 3.14.0 are the minimum versions. The validator now checks interface contracts and schema extensions even for types outside your operations. Repair invalid SDL before regenerating. Existing raw and typed HTTP calls keep their signatures.

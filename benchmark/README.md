@@ -1,16 +1,44 @@
 # Benchmark
 
-Run from the repository root with `dart run benchmark/benchmark.dart`.
+Run `dart run benchmark/benchmark.dart` from the repository root after
+`flutter pub get`. The inputs are synthetic and built before timing starts.
 
-- Validation and generation each process 16 queries and 16 mutations in three
-  GraphQL files, including a shared fragment. Both use the example schema and
-  include parsing and validation. Generation also emits Dart source.
-- Decoding calls the generated `GetBook` operation on an in-memory data object
-  with eight nested authors. It measures conversion to Dart models. HTTP and JSON
-  parsing are outside the measured workload.
+## Workloads
 
-Each measurement discards three warmup batches and reports the median and range
-across nine timed batches, in microseconds per iteration. Batch checksums verify
-that each run produces the expected result. The separate source checksum helps
-identify changes to the generated benchmark output. Compare timings on the same
-machine and Dart version. The benchmark has no timing thresholds.
+One compiler iteration processes **all 32 operations** in three GraphQL files.
+
+- **Books** uses the example schema, 16 queries, 16 mutations and a shared
+  fragment. This retains the original workload for comparisons with 0.0.1.
+- **Catalog** extends the example schema. Its 16 queries return a list of
+  `SearchHit` union members and its 16 subscriptions return a `Node` interface.
+  Both use shared fragments, inline type conditions and aliases. The compiler
+  also handles a variable default and merges nested selections guarded by
+  `@include` and `@skip`.
+
+| Measurement | Timed work |
+| --- | --- |
+| Validate documents | `validateSources` parses the schema and documents, validates them and builds the operation models. |
+| Generate Dart source | `generateSources` performs a fresh compilation, including validation, wire document printing and Dart emission. |
+| Emit Dart source | The internal `emitDart` generates a complete library from a program compiled once outside the timer. |
+| Decode book data | One generated `GetBook` decoder converts an in-memory object with eight authors to Dart models. |
+
+The compiler measurements overlap. Use generation for the full in-memory cost
+and emission to isolate the Dart writer. Subtracting validation from generation
+would also include wire document printing. The benchmark excludes CLI startup,
+file I/O, network traffic, subscription delivery and JSON parsing.
+
+## Comparing revisions
+
+Each row reports the median and range of nine batch averages in microseconds
+per iteration after three warmup batches. Each batch runs 20 compiler iterations
+or 20,000 decodes. Before timing, the harness checks for each operation class
+and compares the complete source from two independent compilations. Timed
+batches check validation completion, generated lengths or decoded field values.
+
+Run each revision several times on the same idle machine with the same SDK,
+dependencies and execution mode. Alternate revisions to reduce the effect of
+machine load. Compare the same row and workload across runs, recording the Dart
+version, generated size and source checksum. Investigate checksum changes before
+attributing a timing difference to compiler speed. If the change is small
+relative to run-to-run variation, report it as inconclusive. CI has no timing
+thresholds.

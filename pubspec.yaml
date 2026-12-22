@@ -1,8 +1,8 @@
 name: fetch_quest
 description: >-
-  Schema-first GraphQL code generator and typed client for Dart and Flutter.
-  Validate operations, generate Dart models and run queries and mutations over HTTP.
-version: 0.0.1
+  GraphQL code generator and typed client for Dart and Flutter. Validate operations
+  against a schema and generate models for queries, mutations and subscriptions.
+version: 0.0.2
 repository: https://github.com/glynskyi/fetch_quest
 issue_tracker: https://github.com/glynskyi/fetch_quest/issues
 topics:
@@ -10,11 +10,11 @@ topics:
   - codegen
   - graphql-client
   - schema
-  - http
+  - gql
 
 environment:
   sdk: ^3.14.0
-  flutter: ">=3.50.4"
+  flutter: ">=3.50.0"
 
 dependencies:
   args: ^2.7.0
@@ -22,6 +22,8 @@ dependencies:
   http: ^1.6.0
   path: ^1.9.1
   source_span: ^1.10.1
+  web_socket_channel: ^3.0.3
+  yaml: ^3.1.3
 
 dev_dependencies:
   lints: ^6.0.0

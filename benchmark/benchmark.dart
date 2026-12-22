@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:fetch_quest/generator.dart';
+import 'package:fetch_quest/src/compiler/compiler.dart';
+import 'package:fetch_quest/src/compiler/emitter.dart';
 
 import '../example/books.g.dart';
 
@@ -13,7 +15,69 @@ void main() {
   final schema = File.fromUri(
     Platform.script.resolve('../example/schema.graphql'),
   ).readAsStringSync();
-  final documents = _documents();
+  stdout.writeln('Dart ${Platform.version}');
+  stdout.writeln(
+    '$_warmupBatches warmup batches, $_measuredBatches timed batches',
+  );
+  _measureCompiler('Books', schema, _documents());
+  _measureCompiler(
+    'Catalog',
+    '$schema\n$_catalogExtensions',
+    _catalogDocuments(),
+  );
+  _measureDecoding();
+}
+
+void _measureCompiler(
+  String label,
+  String schema,
+  Map<String, String> documents,
+) {
+  // Keep parsing, validation and wire document printing out of the emit timer.
+  final program = compile(schema, 'schema.graphql', documents);
+  final source = generateSources(schema: schema, documents: documents);
+  if (program.operations.length != _operationsPerKind * 2 ||
+      program.operations.any(
+        (op) => !source.contains('final class const ${op.name}('),
+      )) {
+    throw StateError('$label is missing benchmark operations.');
+  }
+  if (emitDart(program) != source) {
+    throw StateError('$label emitted different source across compilations.');
+  }
+  final sourceChecksum = source.codeUnits.fold(
+    0,
+    (checksum, unit) => (checksum * 31 + unit) & 0x7fffffff,
+  );
+  stdout.writeln(
+    '\n$label: ${program.operations.length} operations across ${documents.length} files, '
+    '${source.length} generated code units, source checksum $sourceChecksum',
+  );
+
+  _measure(
+    'Validate documents',
+    iterations: 20,
+    expected: 1,
+    run: () {
+      validateSources(schema: schema, documents: documents);
+      return 1;
+    },
+  );
+  _measure(
+    'Generate Dart source (end to end)',
+    iterations: 20,
+    expected: source.length,
+    run: () => generateSources(schema: schema, documents: documents).length,
+  );
+  _measure(
+    'Emit Dart source (precompiled)',
+    iterations: 20,
+    expected: source.length,
+    run: () => emitDart(program).length,
+  );
+}
+
+void _measureDecoding() {
   const operation = GetBook(id: '1');
   final response = <String, Object?>{
     'book': <String, Object?>{
@@ -27,39 +91,7 @@ void main() {
       ],
     },
   };
-  final source = generateSources(schema: schema, documents: documents);
-  if (!source.contains('final class const GetBook15(') ||
-      !source.contains('final class const EditBook15(')) {
-    throw StateError('Generated source is missing benchmark operations.');
-  }
-  final sourceChecksum = source.codeUnits.fold(
-    0,
-    (checksum, unit) => (checksum * 31 + unit) & 0x7fffffff,
-  );
-  stdout.writeln('Dart ${Platform.version}');
-  stdout.writeln(
-    '${_operationsPerKind * 2} operations across ${documents.length} files, '
-    '${source.length} generated code units, source checksum $sourceChecksum',
-  );
-  stdout.writeln(
-    '$_warmupBatches warmup batches, $_measuredBatches timed batches',
-  );
-
-  _measure(
-    'Validate documents',
-    iterations: 20,
-    expected: 1,
-    run: () {
-      validateSources(schema: schema, documents: documents);
-      return 1;
-    },
-  );
-  _measure(
-    'Generate Dart source',
-    iterations: 20,
-    expected: source.length,
-    run: () => generateSources(schema: schema, documents: documents).length,
-  );
+  stdout.writeln('\nRuntime');
   _measure(
     'Decode book data',
     iterations: 20000,
@@ -102,6 +134,52 @@ fragment BookSummary on Book {
   label: title
   subtitle
   status
+}
+''',
+};
+
+const _catalogExtensions = '''
+interface Node { id: ID! }
+extend type Book implements Node { pages: Int! }
+extend type Author implements Node { id: ID! }
+union SearchHit = Book | Author
+extend type Query { search(term: String!): [SearchHit!]! }
+type Subscription { updated(id: ID!): Node! }
+''';
+
+Map<String, String> _catalogDocuments() => {
+  'queries.graphql': [
+    for (var index = 0; index < _operationsPerKind; index++)
+      '''
+query Search$index(\$term: String!, \$details: Boolean = true) {
+  search(term: \$term) { ...CatalogCard }
+}
+''',
+  ].join('\n'),
+  'subscriptions.graphql': [
+    for (var index = 0; index < _operationsPerKind; index++)
+      '''
+subscription WatchEntry$index(\$id: ID!, \$details: Boolean!) {
+  updated(id: \$id) {
+    ...CatalogCard
+    ... on Book { authors @skip(if: \$details) { name } }
+  }
+}
+''',
+  ].join('\n'),
+  'fragments.graphql': r'''
+fragment CatalogCard on Node {
+  id
+  ... on Author { label: name }
+  ... on Book {
+    label: title
+    ...BookDetails @include(if: $details)
+  }
+}
+fragment BookDetails on Book {
+  status
+  pages
+  authors { id name }
 }
 ''',
 };

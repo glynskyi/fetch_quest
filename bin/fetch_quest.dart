@@ -3,11 +3,12 @@ import 'dart:io';
 import 'package:args/args.dart';
 import 'package:fetch_quest/generator.dart';
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 const _usage = '''
 Usage:
-  dart run fetch_quest generate --schema <file> --output <file> [--check] <operations...>
-  dart run fetch_quest validate --schema <file> <operations...>
+  dart run fetch_quest generate --schema <file> --output <file> [--scalars <yaml>] [--check] <operations...>
+  dart run fetch_quest validate --schema <file> [--scalars <yaml>] <operations...>
 ''';
 
 const _generatedHeader =
@@ -21,6 +22,7 @@ void main(List<String> arguments) {
       ArgParser()
         ..addOption('schema', help: 'GraphQL schema file.')
         ..addOption('output', help: 'Generated Dart file.')
+        ..addOption('scalars', help: 'Custom scalar mapping YAML file.')
         ..addFlag(
           'check',
           negatable: false,
@@ -32,6 +34,7 @@ void main(List<String> arguments) {
       'validate',
       ArgParser()
         ..addOption('schema', help: 'GraphQL schema file.')
+        ..addOption('scalars', help: 'Custom scalar mapping YAML file.')
         ..addFlag('help', abbr: 'h', negatable: false),
     );
 
@@ -51,6 +54,9 @@ void main(List<String> arguments) {
     }
     if (command.rest.isEmpty) {
       throw const FormatException('Pass at least one operation file.');
+    }
+    if (command.option('scalars') == '') {
+      throw const FormatException('Pass a YAML file with --scalars.');
     }
     if (command.name == 'generate' &&
         (command.option('output') ?? '').isEmpty) {
@@ -80,6 +86,10 @@ void _run(ArgResults command) {
   final schemaPath = p.normalize(command.option('schema')!);
   final schemaFile = File(schemaPath);
   final schema = schemaFile.readAsStringSync();
+  final config = command.option('scalars');
+  final scalars = config == null
+      ? const <String, ScalarMapping>{}
+      : _readScalars(config);
   final paths = command.rest.map(p.normalize).toSet().toList()..sort();
   final documents = <String, String>{
     for (final path in paths) path: File(path).readAsStringSync(),
@@ -90,6 +100,7 @@ void _run(ArgResults command) {
       schema: schema,
       documents: documents,
       schemaName: schemaPath,
+      scalars: scalars,
     );
     stdout.writeln('Validated ${documents.length} operation file(s).');
     return;
@@ -98,6 +109,7 @@ void _run(ArgResults command) {
   final output = File(p.normalize(command.option('output')!));
   final inputPaths = [
     schemaFile.resolveSymbolicLinksSync(),
+    if (config != null) File(config).resolveSymbolicLinksSync(),
     for (final path in paths) File(path).resolveSymbolicLinksSync(),
   ];
   final current = _readOutput(output, inputPaths);
@@ -105,6 +117,7 @@ void _run(ArgResults command) {
     schema: schema,
     documents: documents,
     schemaName: schemaPath,
+    scalars: scalars,
   );
   if (command.flag('check')) {
     if (current != generated) {
@@ -120,6 +133,58 @@ void _run(ArgResults command) {
     _writeOutput(output, generated, inputPaths);
   }
   stdout.writeln('Generated ${output.path}.');
+}
+
+Map<String, ScalarMapping> _readScalars(String path) {
+  final YamlNode root;
+  try {
+    root = loadYamlNode(
+      File(path).readAsStringSync(),
+      sourceUrl: Uri.file(path),
+    );
+  } on YamlException catch (error) {
+    throw FormatException('$path: $error');
+  }
+  if (root is! YamlMap || root['scalars'] is! YamlMap || root.length != 1) {
+    throw FormatException('$path: Expected a top-level "scalars" map.');
+  }
+  final mappings = <String, ScalarMapping>{};
+  for (final entry in (root['scalars'] as YamlMap).entries) {
+    final name = entry.key;
+    final props = entry.value;
+    if (name is! String || props is! YamlMap) {
+      throw FormatException('$path: Expected a scalar name and mapping.');
+    }
+    const keys = {
+      'type',
+      'import',
+      'typeImport',
+      'fromJsonFunctionName',
+      'toJsonFunctionName',
+    };
+    for (final key in props.keys) {
+      if (!keys.contains(key)) {
+        throw FormatException(
+          '$path: Unknown setting "$key" for scalar "$name".',
+        );
+      }
+    }
+
+    String read(String key) {
+      final value = props[key];
+      if (value is String && value.isNotEmpty) return value;
+      throw FormatException('$path: Expected a string for scalars.$name.$key.');
+    }
+
+    mappings[name] = ScalarMapping(
+      type: read('type'),
+      import: read('import'),
+      typeImport: props.containsKey('typeImport') ? read('typeImport') : null,
+      fromJsonFunctionName: read('fromJsonFunctionName'),
+      toJsonFunctionName: read('toJsonFunctionName'),
+    );
+  }
+  return mappings;
 }
 
 String? _readOutput(File output, List<String> inputPaths) {

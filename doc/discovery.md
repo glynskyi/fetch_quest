@@ -1,54 +1,34 @@
-# Fetch Quest discovery on pub.dev
+# Finding Fetch Quest on pub.dev
 
-Lead with **GraphQL code generator and typed client for Dart and Flutter**. Make the schema-first workflow visible in the first example. The example should show what developers provide, what Fetch Quest generates, and how the app selects fields and executes a request. Several competitors take a GraphQL schema as input, and GraphLink also markets schema-first client generation.
+## Baseline for 0.0.2
 
-## Package metadata
+The [package API](https://pub.dev/api/packages/fetch_quest) recorded **0.0.1** on 22 December 2026 at 00:05 UTC. The [score API](https://pub.dev/api/packages/fetch_quest/score) initially returned 0 of 0 points while analysis was pending. At 00:23 UTC it reported 160 of 160 points, zero likes and no 30-day download figure. Record the version with each measurement because these links show the current release.
 
-Metadata selected for version 0.0.1 reflects the tested workflow.
+The [package prefix search](https://pub.dev/api/search?q=package%3Afetch_quest) returned no packages during that check. The first three results for [graphql codegen](https://pub.dev/api/search?q=graphql%20codegen) were graphql_codegen, gql_build and ferry_generator. Fetch Quest was absent from the first ten. Recheck indexing before drawing conclusions about the description.
 
-```yaml
-description: >-
-  Schema-first GraphQL code generator and typed client for Dart and Flutter.
-  Validate operations, generate Dart models and run queries and mutations over HTTP.
-topics:
-  - graphql
-  - codegen
-  - graphql-client
-  - schema
-  - http
-```
+## Metadata and first example
 
-Dart recommends an English description of 60–180 characters and allows up to five topics. The graphql and codegen topics are already used by published GraphQL tooling. Add the source repository and issue tracker when their URLs are live, and link a documentation site if one exists. [Dart pubspec reference](https://dart.dev/tools/pub/pubspec) · [gql_build listing](https://pub.dev/packages/gql_build)
+[Pub.dev search](https://pub.dev/help/search) applies filters first. Text relevance weighs the package name, description, README, then documentation comments and identifiers. Downloads and likes follow, then pub points. The name gives little indication of the category, so make the first sentence useful in isolation.
 
-Use **Fetch Quest** as the README title and open with “Fetch Quest is a schema-first GraphQL code generator and typed client for Dart and Flutter.” Put installation, schema input, the generation command, and a complete typed request before the longer reference material. Use the same runnable example to explain which files change when the schema changes.
+The 0.0.2 description follows [Dart’s length guidance](https://dart.dev/tools/pub/pubspec#description).
 
-## Competitors and substitutes
+> GraphQL code generator and typed client for Dart and Flutter. Validate operations against a schema and generate models for queries, mutations and subscriptions.
 
-| Package | Documented workflow | What Fetch Quest should demonstrate |
-| --- | --- | --- |
-| [graphql_codegen](https://pub.dev/packages/graphql_codegen) | Takes a schema and operation documents through `build_runner`. Generates Dart types, serialization and optional client integrations for `graphql` and `graphql_flutter`. | Port one operation and show changes to source files, generated code and client calls. Explain the approach to fragments, variables and custom scalars where supported. |
-| [Ferry](https://pub.dev/packages/ferry) and [ferry_generator](https://pub.dev/packages/ferry_generator) | Typed GraphQL client with generated immutable operation and fragment models, a configurable link layer and typed cache access. | Show the generator/client setup and list the transport and cache behaviors developers can rely on in the current release. |
-| [GraphLink](https://pub.dev/packages/graphlink) | Generates typed client and server code from the schema across languages, including Dart. | Show how developers select fields and what the resulting Dart types look like. Explain schema updates and runtime dependencies using the same example. |
-| [flutter_graphql_codegen](https://pub.dev/packages/flutter_graphql_codegen) | Reads a schema and operation files through `build_runner`, generates models and extensions for `package:graphql`, and uses `json_serializable`. | Spell out the build commands and runtime dependencies needed to regenerate code from a clean checkout. |
-| [gql_build](https://pub.dev/packages/gql_build) | Provides builders for typed GraphQL requests and response data in the GQL ecosystem. | Show the full path from schema to executed request so readers can evaluate the generator and runtime together. |
-| [graphql_flutter](https://pub.dev/packages/graphql_flutter) | Runtime client with Flutter widgets and hooks. Its README points readers to `graphql_codegen` for generation. | Explain the integration boundary and show how Flutter code calls the generated client. |
-| [Artemis](https://pub.dev/documentation/artemis/latest/) | Discontinued generator that points readers to Ferry and the Dart GraphQL ecosystem. | Include Artemis-specific migration guidance if it adds concrete steps beyond the main quickstart. |
+Use [up to five topics](https://dart.dev/tools/pub/pubspec#topics). Keep `graphql`, `codegen`, `graphql-client` and `schema`. Version 0.0.2 replaces `http` with `gql` to join the same filtered results as [gql_build](https://pub.dev/packages/gql_build) and [ferry_generator](https://pub.dev/packages/ferry_generator). Its effect on discovery needs measurement.
 
-## Launch priorities
+Keep the generated constructor and aliased response field above installation. Follow the working example with a missing required argument and the actual CLI diagnostic. Link the [migration guide](migration.md) and show how to regenerate and check generated files in CI.
 
-1. **Make the quickstart the proof.** Use a small schema and a typed request with variables and a nested field. Include a mutation only if the release supports it. Show the actual generated API and use the exact command verified on a clean checkout.
-2. **Document migration from `graphql_codegen`.** Give one equivalent example before and after the migration, the dependencies and config the example needs, and release-specific coverage for fragments, custom scalars, error handling, caching and subscriptions. State any changes required at call sites. Link the guide near the quickstart.
-3. **Check package quality.** Run `flutter pub publish --dry-run` when the package is ready and inspect the files and warnings. Review the rendered README, example, API docs, declared SDK/platform support and score report when the listing is available. [Publishing packages](https://dart.dev/tools/pub/publishing) · [Package scoring](https://pub.dev/help/scoring)
-4. **Record discovery after release.** Record the release version, date, and position or absence in the first 20 results for each query below. Check weekly for the first month and record the score report, likes and weekly downloads at each check. Downloads measure package activity and cannot attribute installs to a search query. [Package scoring](https://pub.dev/help/scoring)
+## What readers will compare
 
-| Search intent | Queries to track |
+| Alternative | Decision to illustrate |
 | --- | --- |
-| Find Fetch Quest | `package:fetch_quest`, `fetch quest` |
-| Generate types or a client | `graphql code generator`, `graphql codegen`, `schema first graphql` |
-| Choose a runtime client | `graphql client`, `graphql client sdk:flutter` |
-| Switch tooling | `graphql_codegen alternative` |
-| Browse the category | `topic:graphql topic:codegen` |
+| [graphql_codegen](https://pub.dev/packages/graphql_codegen) generates serializers and client helpers through build_runner. | Use the same SDL and operation to show the direct CLI command, imports and client call. Explain which validation failures prevent generation. |
+| [Ferry](https://pub.dev/packages/ferry) offers typed requests and cache access. | Show the HTTP payload and partial errors. State the cache and subscription limits before someone attempts migration. |
+| [GraphLink](https://pub.dev/packages/graphlink) generates clients and servers across languages from a schema. | Show why the operation document matters. An alias becomes a Dart field and unselected fields disappear. |
+| [sling_gql](https://pub.dev/packages/sling_gql) builds queries from widget field access. | Show the checked-in operation and an executable example that runs without a widget tree. |
 
-Pub.dev weighs matches in the package name, description, README, documentation comments and identifiers, followed by download and like counts and pub points in its published order of importance. Use category language in metadata and substantive sections of the README. A competitor name belongs where the guide describes a migration or comparison. [Pub.dev search help](https://pub.dev/help/search)
+## Release checks
 
-Research snapshot, 22 December 2026. Package comparisons come from indexed package pages and documentation. Live pub.dev query results and availability of the `fetch_quest` name could not be verified in this environment. The query list is a measurement plan.
+1. Inspect the archive with `flutter pub publish --dry-run`. Check the example, license, changelog and public API docs against [pub scoring criteria](https://pub.dev/help/scoring). Review the SDK filters against the platforms actually tested.
+2. After analysis, open the rendered [example](https://pub.dev/packages/fetch_quest/example), [API reference](https://pub.dev/documentation/fetch_quest/latest/) and score report. Record version and UTC time alongside points, likes and the 30-day download count.
+3. At release and weekly for four weeks, record the position or absence in the first 20 results for `package:fetch_quest`, `fetch quest`, `graphql codegen`, `graphql code generator`, `graphql client sdk:flutter` and `topic:graphql topic:codegen`. Keep the same filters and sort. Downloads alone cannot identify the query that led to an install.
