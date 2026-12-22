@@ -1,0 +1,4 @@
+schema: graphql/schema.graphql
+operations:
+  - graphql/operations.graphql
+unknown_enums: preserve

@@ -3,7 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:framecast/data/operations.g.dart';
+import 'package:framecast/data/operations.fetch_quest.dart';
 import 'package:framecast/inspector.dart';
 import 'package:material_ui/material_ui.dart';
 

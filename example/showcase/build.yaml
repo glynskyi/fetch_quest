@@ -1,0 +1,10 @@
+targets:
+  $default:
+    sources:
+      - lib/**
+      - test/**
+      - web/**
+      - tool/**
+      - graphql/**
+      - pubspec.*
+      - $package$

@@ -1,6 +1,6 @@
 # Framecast
 
-A Flutter example for [Fetch Quest](https://pub.dev/packages/fetch_quest/versions/0.0.5) that explores the public [AniList GraphQL API](https://docs.anilist.co/guide/graphql/). Select an anime or manga poster to compare audience scores, open its synopsis and inspect the request that populated the screen.
+A Flutter example for [Fetch Quest](https://pub.dev/packages/fetch_quest/versions/0.0.6) that explores the public [AniList GraphQL API](https://docs.anilist.co/guide/graphql/). Select an anime or manga poster to compare audience scores, open its synopsis and inspect the request that populated the screen.
 
 ![Framecast showing live titles and a score histogram](screenshots/catalog.jpg)
 
@@ -8,7 +8,7 @@ A Flutter example for [Fetch Quest](https://pub.dev/packages/fetch_quest/version
 
 ## Run
 
-Use Flutter 3.50.0 or later with Dart 3.14 or later. This standalone app pins the hosted `fetch_quest` 0.0.5 package. Generated Dart is checked in, so you can run it straight away.
+Use Flutter 3.50.0 or later with Dart 3.14 or later. This standalone app uses hosted `fetch_quest` 0.0.6 and [fetch_quest_builder 0.0.1](https://pub.dev/packages/fetch_quest_builder/versions/0.0.1). Generated Dart is checked in, so you can run it straight away.
 
 ```sh
 cd example/showcase
@@ -33,9 +33,9 @@ No API key or account is required. The app contacts `https://graphql.anilist.co`
 ## How the example works
 
 - [Schema](graphql/schema.graphql) is an excerpt of the public SDL. [Discover](graphql/operations.graphql) uses aliases, a shared fragment, variables, `@include` and inline type conditions. The compiler selects `__typename` on abstract lists.
-- [Generated Dart](lib/data/operations.g.dart) supplies the typed constructor, request document and sealed response cases. [Catalog](lib/data/catalog.dart) switches over the variants. It samples posts separately because list updates dominate the public feed, and deduplicates entries by ID. Unknown variants get a fallback row.
+- [Generated Dart](lib/data/operations.fetch_quest.dart) supplies the typed constructor, request document and sealed response cases. [Catalog](lib/data/catalog.dart) switches over the variants. It samples posts separately because list updates dominate the public feed, and deduplicates entries by ID. Unknown variants get a fallback row.
 - The same `PostStats` fragment appears in two activity lists. Both generated text post classes implement `FragmentPostStats`, so one `_postStats` function maps them to a row.
-- With `--unknown-enums preserve`, a new format from AniList reaches the `MediaFormatUnknown` branch. The app displays its wire name with spaces in place of underscores. The [data tests](test/data_test.dart) simulate this case.
+- With `unknown_enums: preserve`, a new format from AniList reaches the `MediaFormatUnknown` branch. The app displays its wire name with spaces in place of underscores. The [data tests](test/data_test.dart) simulate this case.
 - [ktx 2.0.1](https://pub.dev/packages/ktx/versions/2.0.1) indexes sparse score buckets with `associateBy`, counts activities per union type with `groupingBy(...).eachCount()` and totals votes and activities with `sum`. [plot_twist](https://pub.dev/packages/plot_twist) renders the [interactive chart](lib/score_chart.dart).
 - [vicodin 2.0.0](https://pub.dev/packages/vicodin/versions/2.0.0) provides one GraphQL client and catalog per component in [main.dart](lib/main.dart). When the screen unmounts or the component changes, Framecast disposes the old component and closes the client it created. [Widget tests](test/app_test.dart) override the client with a borrowed value and close it themselves.
 - The app and smoke test share an 18-second `requestTimeout`. If a query times out, the UI offers a manual retry. The app ignores responses superseded by later searches.
@@ -43,12 +43,20 @@ No API key or account is required. The app contacts `https://graphql.anilist.co`
 
 ## Regenerate and test
 
-Run these commands from this directory after changing the schema or operation.
+The CLI and builder read [one manifest](lib/data/operations.fetch_quest.yaml). [build.yaml](build.yaml) makes the top-level `graphql/` directory visible to the runner. After editing the schema or operation, run either generation command from this directory.
 
 ```sh
-dart run fetch_quest validate --schema graphql/schema.graphql graphql/operations.graphql
-dart run fetch_quest generate --schema graphql/schema.graphql --output lib/data/operations.g.dart --unknown-enums preserve graphql/operations.graphql
-dart run fetch_quest generate --schema graphql/schema.graphql --output lib/data/operations.g.dart --unknown-enums preserve --check graphql/operations.graphql
+dart run fetch_quest generate --config lib/data/operations.fetch_quest.yaml
+# Or run all builders
+dart run build_runner build
+```
+
+For continuous generation use `dart run build_runner watch`. With the watcher stopped, verify both workflows without writing generated files.
+
+```sh
+dart run fetch_quest validate --config lib/data/operations.fetch_quest.yaml
+dart run fetch_quest generate --config lib/data/operations.fetch_quest.yaml --check
+dart run build_runner build --only-check
 dart analyze --fatal-infos
 flutter test
 ```

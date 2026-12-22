@@ -57,3 +57,34 @@ Both paths read the mapped title, two errors and the request ID. They
 alternate order for three warmup and nine timed batches of 100,000 mappings.
 The reported median and range exclude JSON parsing, network I/O and model
 decoding. This measures mapping cost only.
+
+## CLI and build_runner
+
+Run `dart run tool/check_builder.dart 2.17.2` from a repository checkout to
+time a cold build, an unchanged build and a fragment edit in a small temporary
+consumer. Repeat with `2.16.2+1` for the previous build API. The check also
+verifies incremental updates and compares the generated library with the CLI.
+
+The following separate measurement used a larger fixture on macOS arm64,
+Flutter 3.50.4, Dart 3.14.4, build_runner 2.17.2 and build 5.0.0. Two fresh
+packages used the same dependency versions and local sources from
+[4c3dc10](https://github.com/glynskyi/fetch_quest/commit/4c3dc10ebf7eccd864ea927eadeddd8d732509bd).
+Each had a schema, a shared fragment and 32 single-query files. The 34
+GraphQL files totaled 1,954 bytes. Each manifest used one custom scalar and
+`unknown_enums: preserve`. Both workflows generated an identical 38,495-byte
+library.
+
+| Command | First run | Unchanged | Shared fragment edit |
+| --- | ---: | ---: | ---: |
+| `dart run fetch_quest generate --config …` | 456 ms | 144 ms | 163 ms |
+| `dart run build_runner build` | 11,315 ms | 487 ms | 448 ms |
+
+Measure process start to exit after resolving dependencies. The first run
+includes tool compilation. For warm runs, alternate commands and take the
+median of five samples for each case. Change a field alias in the shared
+fragment for each edit and compare output bytes. A resident
+`dart run build_runner watch` process took a median of 533 ms from save to
+completed output, including file watcher latency. This used five edits after
+one warm-up, polling every 5 ms. These numbers describe this fixture only.
+An app that already runs other builders can measure the additional cost of
+Fetch Quest by comparing the same build with and without its manifest.

@@ -1,7 +1,7 @@
 import 'package:fetch_quest/fetch_quest.dart';
 import 'package:ktx/ktx.dart';
 
-import 'operations.g.dart';
+import 'operations.fetch_quest.dart';
 
 /// Share the same HTTP deadline between the app and the live smoke test.
 GraphQLClient createAniListClient() => GraphQLClient.http(
