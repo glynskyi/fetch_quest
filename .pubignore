@@ -11,7 +11,8 @@ coverage/
 .gitignore
 .pubignore
 doc/api/
-doc/brand/
+doc/brand/*
+!doc/brand/fetch-quest.webp
 .fvm/
 .fvmrc
 .local/

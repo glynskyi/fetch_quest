@@ -3,9 +3,9 @@
 The retriever brings back a gem. Its six sides echo the shape of the GraphQL graph.
 
 - [Transparent PNG](fetch-quest.png) is the original 1254 × 1254 artwork.
-- [WebP](fetch-quest.webp) is the 384 × 384 version for the package README. Use the PNG for larger sizes.
+- [WebP](fetch-quest.webp) is the 384 × 384 version used in the README and listed first in the package screenshot gallery. Use the PNG for larger sizes.
 
-The full-size artwork stays on GitHub to keep package downloads small. The [pub.dev screenshot field](https://dart.dev/tools/pub/pubspec#screenshots) is reserved for the running example.
+Only the WebP is included in the package. The full-size artwork stays on GitHub to keep downloads small.
 
 ## Artwork source
 

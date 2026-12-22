@@ -17,11 +17,11 @@ Keep both “GraphQL code generator” and “codegen without build_runner” in
 
 Developers migrating from [graphql’s SocketClientConfig](https://pub.dev/documentation/graphql/latest/graphql/SocketClientConfig-class.html) may look for an inactivity timeout and a reconnect delay. Show how a quiet subscription can stay connected while [Dart’s native WebSocket](https://api.dart.dev/dart-io/WebSocket/pingInterval.html) receives pongs. Explain separately when `resetRetriesAfter` restores the retry budget and how to recover missed events after reconnecting.
 
-## Search preview for 0.0.4
+## Search preview
 
-The narrow 0.0.3 screenshot made code hard to read at search-result size. [Pub.dev uses the first screenshot as its thumbnail](https://dart.dev/tools/pub/pubspec#screenshots) and asks authors to keep logos out of the screenshot list. The [retriever logo](https://github.com/glynskyi/fetch_quest/tree/main/doc/brand) appears in the README.
+[Pub.dev uses the first screenshot as its thumbnail](https://dart.dev/tools/pub/pubspec#screenshots). The narrow inspector in 0.0.3 was hard to read at search-result size. Version 0.0.4 showed [the activity chart](activity-union.webp), which was difficult to interpret without the rest of the inspector.
 
-The first screenshot shows [the activity chart](activity-union.webp) from the running Flutter example. The second shows [the full inspector](inspector.webp), including variables and the generated document. Each captures a live response, so the counts can change. Preview the first image at 96 pixels before release and check its appearance on pub.dev after indexing.
+The next release lists the [retriever logo](brand/fetch-quest.webp) first, followed by the chart and [full inspector](inspector.webp) from Framecast. The logo is also in the README. Dart's screenshot guidance asks authors to exclude branding. Check the search result at 100 × 100 and the package sidebar at 190 × 190 after indexing.
 
 ## Discovery plan for 0.0.3
 
