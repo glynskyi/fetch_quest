@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +33,10 @@ Future<void> _open(
 }
 
 void main() {
+  Finder ringAround(String total) => find
+      .ancestor(of: find.text(total), matching: find.byType(CustomPaint))
+      .first;
+
   testWidgets('shows variants and formats the selection and fragment', (
     tester,
   ) async {
@@ -41,6 +46,14 @@ void main() {
     });
     expect(find.text('TextActivity  7'), findsOneWidget);
     expect(find.text('ListActivity  2'), findsOneWidget);
+    expect(find.text('activities'), findsOneWidget);
+    const gap = .05;
+    expect(
+      ringAround('9'),
+      paints
+        ..arc(sweepAngle: 14 * math.pi / 9 - gap)
+        ..arc(sweepAngle: 4 * math.pi / 9 - gap),
+    );
     final code = tester.widgetList<SelectableText>(find.byType(SelectableText));
     expect(code.first.textSpan!.toPlainText(), '{"page":3}');
     final query = code.last.textSpan!.toPlainText();
@@ -50,6 +63,29 @@ void main() {
     await tester.tap(find.byTooltip('Close inspector'));
     await tester.pumpAndSettle();
     expect(find.text('Query inspector'), findsNothing);
+  });
+
+  testWidgets('a single activity fills the ring on a narrow screen', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 480);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _open(tester, _query, {'MessageActivity': 1});
+    expect(find.text('MessageActivity  1'), findsOneWidget);
+    expect(find.text('activity'), findsOneWidget);
+    expect(ringAround('1'), paints..arc(sweepAngle: 2 * math.pi));
+    await tester.ensureVisible(find.byTooltip('Copy query'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Copy query').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('an empty response shows a message without a chart', (
+    tester,
+  ) async {
+    await _open(tester, _query, {});
+    expect(find.text('No activities in this response.'), findsOneWidget);
+    expect(find.text('activities'), findsNothing);
   });
 
   testWidgets('copies exact request data on a narrow screen', (tester) async {
@@ -74,6 +110,7 @@ void main() {
     );
     await _open(tester, request.document, {}, variables: request.variables);
     expect(find.textContaining('withPulse is false'), findsOneWidget);
+    expect(find.text('activities'), findsNothing);
     for (final (label, value) in [
       ('variables', jsonEncode(request.variables)),
       ('query', request.document),

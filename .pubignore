@@ -11,6 +11,7 @@ coverage/
 .gitignore
 .pubignore
 doc/api/
+doc/brand/
 .fvm/
 .fvmrc
 .local/

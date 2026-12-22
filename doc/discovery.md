@@ -1,5 +1,11 @@
 # Finding Fetch Quest on pub.dev
 
+## Search preview for the next release
+
+The narrow 0.0.3 screenshot made code hard to read at search-result size. [Pub.dev uses the first screenshot as its thumbnail](https://dart.dev/tools/pub/pubspec#screenshots) and asks authors to keep logos out of the screenshot list. The [retriever logo](https://github.com/glynskyi/fetch_quest/tree/main/doc/brand) appears in the README.
+
+The first screenshot shows [the activity chart](activity-union.webp) from the running Flutter example. The second shows [the full inspector](inspector.webp), including variables and the generated document. Each captures a live response, so the counts can change. Preview the first image at 96 pixels before release and check its appearance on pub.dev after indexing.
+
 ## Discovery plan for 0.0.3
 
 On 22 December 2026 at 00:56 UTC, [pub.dev](https://pub.dev/api/packages/fetch_quest) served 0.0.2 with [160/160 points](https://pub.dev/api/packages/fetch_quest/score), zero likes and no 30-day download figure. The six default search positions matched the 00:28 UTC check of 0.0.1. A dash means absent from the first 20 results.
@@ -15,7 +21,7 @@ On 22 December 2026 at 00:56 UTC, [pub.dev](https://pub.dev/api/packages/fetch_q
 
 Keep “GraphQL code generator” in the description and explain how to run codegen without build_runner. Keep the five topics stable. Over the next four weekly checks, watch for entry into the top 20 for `graphql codegen` and track whether `graphql code generator` holds position 13 or improves. These observations cannot isolate the effect of a wording change.
 
-Link the [Framecast query inspector](https://github.com/glynskyi/fetch_quest/tree/main/example/showcase) beside the first example. Ask readers to search for a title and compare the generated variables before and after. Because [pub.dev screenshots](https://dart.dev/tools/pub/pubspec#screenshots) ship with every download, include only [the generated query and union results](inspector.png). The larger gallery stays on GitHub.
+Link the [Framecast query inspector](https://github.com/glynskyi/fetch_quest/tree/main/example/showcase) beside the first example. Ask readers to search for a title and compare the generated variables before and after. Version 0.0.3 included [one screenshot](https://github.com/glynskyi/fetch_quest/blob/v0.0.3/doc/inspector.png). The larger gallery stays on GitHub.
 
 State the Flutter 3.50.0 minimum near installation. For teams evaluating migration, show how two operations share a named fragment interface, how an unknown enum value retains its wire name, and how native clients authenticate the WebSocket upgrade on reconnect.
 

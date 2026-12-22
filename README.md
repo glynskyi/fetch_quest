@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/glynskyi/fetch_quest/main/doc/brand/fetch-quest.webp" alt="Fetch Quest retriever carrying a violet gem" width="116" align="right">
+
 # Fetch Quest
 
 Fetch Quest is a schema-first GraphQL code generator and typed client for Dart and Flutter. Give it a local schema and your GraphQL operations. It checks them together and generates Dart constructors for your variables and response models for the fields you selected.
@@ -11,7 +13,7 @@ Version **0.0.3** adds reusable Dart interfaces for GraphQL fragments, optional 
 
 ## Live Flutter example
 
-[Framecast](https://github.com/glynskyi/fetch_quest/tree/main/example/showcase) uses the public AniList GraphQL API. Browse anime and manga, select a poster to chart its audience scores, then open **Query** to see the generated document, variables and GraphQL union types in the response. No API key is required.
+[Framecast](https://github.com/glynskyi/fetch_quest/tree/main/example/showcase) uses the public AniList GraphQL API. Browse anime and manga, select a poster to chart its audience scores, then open **Query** to see the generated document and variables. The chart in the inspector shows how many activities matched each GraphQL union type. No API key is required.
 
 From a clone of this repository, run the following commands.
 

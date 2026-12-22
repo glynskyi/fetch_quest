@@ -24,7 +24,7 @@ No API key or account is required. The app contacts `https://graphql.anilist.co`
 
 1. Switch between **Anime** and **Manga**, pick a ranking and try the next page. Each request asks for up to 12 titles.
 2. Select a poster. The featured title and score histogram change together using data already in the response. Hover over a bar or tap it to see its vote count.
-3. Open **Query**. The drawer formats the actual generated operation and shows the variables and counts of observed union variants. The copy buttons preserve the wire query and variable JSON.
+3. Open **Query**. The chart counts the activity types in the response. Compare the slices with the GraphQL types listed in **Community pulse**. Below the chart you can inspect the variables and formatted operation. The copy buttons preserve the wire query and variable JSON.
 4. On the first page, scroll to **Community pulse**. List updates and posts come from the same GraphQL union. The example requests timestamps and engagement counts without retrieving names, messages or post text.
 5. Search for a title and press Enter. Open **Query** again. The optional search variable is now present and `withPulse: false` skips the two activity selections.
 

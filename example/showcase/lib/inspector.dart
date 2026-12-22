@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:gql/language.dart';
@@ -37,6 +38,7 @@ class QueryInspector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final json = jsonEncode(variables);
+    final total = types.values.fold(0, (sum, count) => sum + count);
     return Drawer(
       semanticLabel: 'Query inspector',
       backgroundColor: const Color(0xFF19191F),
@@ -72,8 +74,19 @@ class QueryInspector extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text('ActivityUnion', style: _heading),
-                    const SizedBox(height: 8),
+                    if (total > 0)
+                      _ActivityChart(types: types, total: total)
+                    else ...[
+                      const Text('ActivityUnion', style: _heading),
+                      const SizedBox(height: 8),
+                      Text(
+                        variables['withPulse'] == false
+                            ? 'withPulse is false, so @include skipped both activity lists.'
+                            : 'No activities in this response.',
+                        style: const TextStyle(color: _muted),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
                     const Text(
                       'Fetch Quest reads __typename to choose a Dart subtype. '
                       'The sealed class lets the compiler check that a switch handles every case.',
@@ -83,23 +96,6 @@ class QueryInspector extends StatelessWidget {
                         height: 1.5,
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    if (types.isEmpty)
-                      Text(
-                        variables['withPulse'] == false
-                            ? 'withPulse is false, so @include skipped both activity lists.'
-                            : 'No activities in this response.',
-                        style: const TextStyle(color: _muted),
-                      )
-                    else
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final entry in types.entries)
-                            _Variant(name: entry.key, count: entry.value),
-                        ],
-                      ),
                     const Divider(height: 36, color: _border),
                     _CodeBlock(label: 'Variables', source: json, display: json),
                     const SizedBox(height: 12),
@@ -119,41 +115,173 @@ class QueryInspector extends StatelessWidget {
   }
 }
 
+const _chartInk = Color(0xFF171440);
+
+LinearGradient _variantGradient(String name) => LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: switch (name) {
+    'ListActivity' => const [Color(0xFF00E3BA), Color(0xFF0072FF)],
+    'TextActivity' => const [Color(0xFFFF398D), Color(0xFF6524FF)],
+    _ => const [Color(0xFFFFC400), Color(0xFFFF622E)],
+  },
+);
+
+class _ActivityChart extends StatelessWidget {
+  const _ActivityChart({required this.types, required this.total});
+
+  final Map<String, int> types;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      final side = width * .68;
+      return Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF9BEEFF), Color(0xFFE9FFEF), Color(0xFFFFEE96)],
+          ),
+        ),
+        padding: EdgeInsets.all(width * .04),
+        child: Column(
+          children: [
+            Text(
+              'ActivityUnion',
+              style: TextStyle(
+                color: _chartInk,
+                fontSize: width * .08,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -1,
+              ),
+            ),
+            SizedBox(height: width * .03),
+            CustomPaint(
+              painter: _ActivityRing(types, total),
+              child: SizedBox.square(
+                dimension: side,
+                child: Padding(
+                  padding: EdgeInsets.all(side * .285),
+                  child: FittedBox(child: _ActivityTotal(total)),
+                ),
+              ),
+            ),
+            SizedBox(height: width * .04),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 20,
+              runSpacing: 6,
+              children: [
+                for (final entry in types.entries)
+                  _Variant(entry.key, entry.value, math.max(14, width * .045)),
+              ],
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class _ActivityTotal extends StatelessWidget {
+  const _ActivityTotal(this.total);
+
+  final int total;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Column(
+      children: [
+        Text(
+          '$total',
+          style: const TextStyle(
+            color: _chartInk,
+            fontSize: 88,
+            fontWeight: FontWeight.w800,
+            height: 1.1,
+          ),
+        ),
+        Text(
+          total == 1 ? 'activity' : 'activities',
+          style: const TextStyle(
+            color: _chartInk,
+            fontSize: 21,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _Variant extends StatelessWidget {
-  const _Variant({required this.name, required this.count});
+  const _Variant(this.name, this.count, this.size);
 
   final String name;
   final int count;
+  final double size;
 
   @override
-  Widget build(BuildContext context) {
-    final color = switch (name) {
-      'ListActivity' => _lime,
-      'TextActivity' => _lavender,
-      _ => _white,
-    };
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        color: color.withValues(alpha: .08),
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: _variantGradient(name),
+        ),
+        child: SizedBox.square(dimension: size),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: Text.rich(
-          TextSpan(
-            text: '$name  ',
-            children: [
-              TextSpan(
-                text: '$count',
-                style: TextStyle(color: color, fontWeight: FontWeight.bold),
-              ),
-            ],
+      const SizedBox(width: 6),
+      Flexible(
+        child: Text(
+          '$name  $count',
+          style: TextStyle(
+            color: _chartInk,
+            fontSize: size,
+            fontWeight: FontWeight.w800,
           ),
-          style: _mono,
         ),
       ),
-    );
+    ],
+  );
+}
+
+class _ActivityRing extends CustomPainter {
+  const _ActivityRing(this.types, this.total);
+
+  final Map<String, int> types;
+  final int total;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    final stroke = size.width * .21;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+    var start = -.38 * math.pi;
+    for (final entry in types.entries) {
+      final sweep = 2 * math.pi * entry.value / total;
+      final gap = types.length == 1 ? 0.0 : math.min(.05, sweep / 4);
+      paint.shader = _variantGradient(entry.key).createShader(bounds);
+      canvas.drawArc(
+        bounds.deflate(stroke / 2),
+        start + gap / 2,
+        sweep - gap,
+        false,
+        paint,
+      );
+      start += sweep;
+    }
   }
+
+  @override
+  bool shouldRepaint(_ActivityRing oldDelegate) => oldDelegate.types != types;
 }
 
 class _CodeBlock extends StatefulWidget {
