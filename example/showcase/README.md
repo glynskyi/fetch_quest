@@ -1,6 +1,6 @@
 # Framecast
 
-A Flutter example for [Fetch Quest](https://pub.dev/packages/fetch_quest/versions/0.0.3) that explores the public [AniList GraphQL API](https://docs.anilist.co/guide/graphql/). Select an anime or manga poster to compare audience scores, open its synopsis and inspect the request that populated the screen.
+A Flutter example for [Fetch Quest](https://pub.dev/packages/fetch_quest/versions/0.0.4) that explores the public [AniList GraphQL API](https://docs.anilist.co/guide/graphql/). Select an anime or manga poster to compare audience scores, open its synopsis and inspect the request that populated the screen.
 
 ![Framecast showing live titles and a score histogram](screenshots/catalog.jpg)
 
@@ -8,7 +8,7 @@ A Flutter example for [Fetch Quest](https://pub.dev/packages/fetch_quest/version
 
 ## Run
 
-Use Flutter 3.50.0 or later with Dart 3.14 or later. This standalone app pins the hosted `fetch_quest` 0.0.3 package. Generated Dart is checked in, so you can run it straight away.
+Use Flutter 3.50.0 or later with Dart 3.14 or later. This standalone app pins the hosted `fetch_quest` 0.0.4 package. Generated Dart is checked in, so you can run it straight away.
 
 ```sh
 cd example/showcase
@@ -37,7 +37,7 @@ No API key or account is required. The app contacts `https://graphql.anilist.co`
 - The same `PostStats` fragment appears in two activity lists. Both generated text post classes implement `FragmentPostStats`, so one `_postStats` function maps them to a row.
 - With `--unknown-enums preserve`, a new format from AniList reaches the `MediaFormatUnknown` branch. The app displays its wire name with spaces in place of underscores. The [data tests](test/data_test.dart) simulate this case.
 - [ktx 2.0](https://pub.dev/packages/ktx) indexes sparse score buckets with `associateBy` and counts the unique activities per union type with `groupingBy(...).eachCount()`. [plot_twist](https://pub.dev/packages/plot_twist) renders the [interactive chart](lib/score_chart.dart). [vicodin](https://pub.dev/packages/vicodin) registers a shared GraphQL client and catalog in [main.dart](lib/main.dart).
-- The UI displays partial data with an error message, handles empty results and retries failed requests. It ignores responses superseded by later searches.
+- The app and smoke test share an 18-second `requestTimeout`. If a query times out, the UI offers a manual retry. It also displays partial data with an error message, handles empty results and ignores responses superseded by later searches.
 
 ## Regenerate and test
 

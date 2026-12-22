@@ -1,28 +1,29 @@
 import 'dart:io';
 
-import 'package:fetch_quest/fetch_quest.dart';
 import 'package:framecast/data/catalog.dart';
 
 /// One live request. Run with `dart run tool/smoke.dart` from the showcase.
 Future<void> main() async {
-  final client = GraphQLClient.http(Uri.https('graphql.anilist.co'));
+  final client = createAniListClient();
   try {
     final page = await Catalog(client)
-        .load(medium: Medium.anime, ranking: Ranking.trending, page: 1)
-        .timeout(const Duration(seconds: 20));
+        .load(medium: Medium.anime, ranking: Ranking.trending, page: 1);
     if (page.warnings.isNotEmpty) throw StateError(page.warnings.join('\n'));
-    final kinds = page.activities.map((item) => item.kind).toSet();
+    final counts = page.activityCounts;
     final chart = page.titles.any((item) => item.counts.any((n) => n > 0));
     if (page.titles.length != 12 ||
         !chart ||
-        !kinds.containsAll({'ListActivity', 'TextActivity'})) {
+        !counts.containsKey('ListActivity') ||
+        !counts.containsKey('TextActivity') ||
+        counts.values.fold(0, (total, count) => total + count) !=
+            page.activities.length) {
       throw StateError(
         'Expected 12 titles, score data, list updates and posts. '
-        'Received ${page.titles.length} titles, chart=$chart, types=$kinds.',
+        'Received ${page.titles.length} titles, chart=$chart, types=$counts.',
       );
     }
     stdout.writeln(
-      'AniList returned 12 titles, score data and ${kinds.join(' + ')}.',
+      'AniList returned 12 titles, score data and activity counts $counts.',
     );
   } finally {
     client.close();

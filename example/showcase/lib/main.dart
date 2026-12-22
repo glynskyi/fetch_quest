@@ -15,10 +15,7 @@ void main() => runApp(Framecast(services: services()));
 Component services({GraphQLClient? client}) => componentOf(
   import: [
     moduleOf((r) {
-      r.singleton<GraphQLClient>(
-        (_) =>
-            client ?? GraphQLClient.http(Uri.https('graphql.anilist.co', '/')),
-      );
+      r.singleton<GraphQLClient>((_) => client ?? createAniListClient());
       r.singleton<Catalog>((c) => Catalog(c.resolve<GraphQLClient>()));
     }),
   ],
@@ -79,10 +76,12 @@ class _HomeState extends State<_Home> {
       _fault = null;
     });
     try {
-      final result = await widget.services
-          .resolve<Catalog>()
-          .load(medium: _medium, ranking: _ranking, search: _term, page: _page)
-          .timeout(const Duration(seconds: 18));
+      final result = await widget.services.resolve<Catalog>().load(
+        medium: _medium,
+        ranking: _ranking,
+        search: _term,
+        page: _page,
+      );
       // A slow response must not replace a more recent search.
       if (!mounted || ticket != _serial) return;
       setState(() {
@@ -96,7 +95,8 @@ class _HomeState extends State<_Home> {
         _fault = switch (error) {
           GraphQLTransportException(statusCode: 429) =>
             'AniList is rate limiting requests. Wait a minute and try again.',
-          TimeoutException() => 'AniList took too long to respond. Try again.',
+          GraphQLTransportException(timeoutPhase: != null) =>
+            'AniList took too long to respond. Try again.',
           GraphQLProtocolException() =>
             'The response did not match the GraphQL schema.',
           _ => 'Could not load data from AniList. Check your connection and retry.',

@@ -13,10 +13,15 @@ const _longTitle =
 final class _Transport implements GraphQLTransport {
   final requests = <GraphQLRequest>[];
   bool failNext = false;
+  bool stallNext = false;
 
   @override
   Future<Map<String, Object?>> send(GraphQLRequest request) async {
     requests.add(request);
+    if (stallNext) {
+      stallNext = false;
+      await request.abortTrigger!;
+    }
     if (failNext) {
       failNext = false;
       throw Exception('Offline');
@@ -77,6 +82,22 @@ void main() {
     final font = FontLoader('Manrope')
       ..addFont(rootBundle.load('assets/Manrope.ttf'));
     await font.load();
+  });
+
+  testWidgets('a timed-out query waits for a manual retry', (tester) async {
+    final transport = _Transport()..stallNext = true;
+    final client = GraphQLClient(
+      transport,
+      requestTimeout: const Duration(seconds: 1),
+    );
+    await tester.pumpWidget(Framecast(services: services(client: client)));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(transport.requests.single.isAborted, isTrue);
+    expect(find.textContaining('AniList took too long'), findsOneWidget);
+    await _tap(tester, find.text('Retry'));
+    expect(transport.requests, hasLength(2));
+    expect(find.text('Explore anime'), findsOneWidget);
   });
 
   for (final size in [const Size(320, 640), const Size(1440, 900)]) {

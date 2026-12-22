@@ -3,6 +3,12 @@ import 'package:ktx/ktx.dart';
 
 import 'operations.g.dart';
 
+/// Share the same HTTP deadline between the app and the live smoke test.
+GraphQLClient createAniListClient() => GraphQLClient.http(
+  Uri.https('graphql.anilist.co', '/'),
+  requestTimeout: const Duration(seconds: 18),
+);
+
 enum Ranking { trending, popular, rated }
 
 enum Medium { anime, manga }
