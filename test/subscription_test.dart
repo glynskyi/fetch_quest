@@ -44,6 +44,11 @@ void main() {
       final events = await stream.toList();
       expect(transport.starts, 1);
       expect(events.map((event) => event.data), [1, 2, null]);
+      expect(events.map((event) => event.isPartial), [true, false, false]);
+      final mapped = events.first.mapData((value) => 'Item $value');
+      expect(mapped.data, 'Item 1');
+      expect(mapped.errors.single.message, 'Partial');
+      expect(mapped.extensions, {'version': 3});
       expect(events.first.errors.single.path, ['value']);
       expect(events.first.extensions, {'version': 3});
       expect(events.last.errors.single.message, 'Unavailable');

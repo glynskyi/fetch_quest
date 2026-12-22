@@ -11,13 +11,19 @@ import 'theme.dart';
 
 void main() => runApp(Framecast(services: services()));
 
-/// The widget tree owns this component and closes its client on disposal.
-Component services({GraphQLClient? client}) => componentOf(
-  import: [
-    moduleOf((r) {
-      r.singleton<GraphQLClient>((_) => client ?? createAniListClient());
-      r.singleton<Catalog>((c) => Catalog(c.resolve<GraphQLClient>()));
-    }),
+final _catalogModule = Module((r) {
+  r.singleton<GraphQLClient>(
+    (_) => createAniListClient(),
+    dispose: (client) => client.close(),
+  );
+  r.singleton<Catalog>((c) => Catalog(c()));
+});
+
+/// Framecast owns this component. An injected [client] stays caller-owned.
+Component services({GraphQLClient? client}) => Component(
+  [_catalogModule],
+  overrides: [
+    if (client != null) Module((r) => r.value<GraphQLClient>(client)),
   ],
 );
 
@@ -30,12 +36,12 @@ class Framecast extends StatelessWidget {
     title: 'Framecast',
     debugShowCheckedModeBanner: false,
     theme: frameTheme(),
-    home: _Home(services),
+    home: _Home(services, key: ObjectKey(services)),
   );
 }
 
 class _Home extends StatefulWidget {
-  const _Home(this.services);
+  const _Home(this.services, {super.key});
   final Component services;
 
   @override
@@ -65,7 +71,7 @@ class _HomeState extends State<_Home> {
   void dispose() {
     _search.dispose();
     _scroll.dispose();
-    widget.services.resolve<GraphQLClient>().close();
+    unawaited(widget.services.dispose());
     super.dispose();
   }
 
@@ -76,7 +82,7 @@ class _HomeState extends State<_Home> {
       _fault = null;
     });
     try {
-      final result = await widget.services.resolve<Catalog>().load(
+      final result = await widget.services<Catalog>().load(
         medium: _medium,
         ranking: _ranking,
         search: _term,

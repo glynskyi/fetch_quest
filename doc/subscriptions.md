@@ -103,13 +103,11 @@ final transport = WebSocketSubscriptionTransport(
 
 Pass `transport` as the client's `subscriptionTransport`. Each attempt calls `upgradeHeaders` first, then `connectionParams`. Both callbacks can be asynchronous. Browser WebSockets cannot set custom upgrade headers. Supplying `upgradeHeaders` there raises a `GraphQLTransportException` on the stream before either callback runs. Use `connectionParams` on the web if your server accepts it.
 
-The default retry schedule is empty. Each listener gets its own copy of the schedule. The example waits one second after the first transient failure, two after the second and four after the third. By default a successful connection leaves the remaining budget unchanged. Retries resubmit the same operation and variables. Intermediate failures stay off the stream. Once the budget runs out, the next failure ends the stream with a single error.
+The default retry schedule is empty. Each listener gets its own copy of the schedule. The example waits one second after the first transient failure, two after the second and four after the third. By default a successful connection leaves the remaining budget unchanged. Retries resubmit the same operation and variables. Intermediate failures stay off the stream. With the default `repeatLastReconnectDelay: false`, the next failure after the budget runs out ends the stream with a single error.
 
 - A missing close code or code 1001, 1005, 1006, 1011, 1012, 1013 or 1014 allows a retry. Other close codes, including 1000 and 4403, end the stream.
 - An upgrade timeout allows a retry. Native socket failures and HTTP 502, 503 or 504 during upgrade also qualify. Browsers can hide the reason for a rejected upgrade, so opaque handshake failures are terminal.
 - Credential failures, acknowledgement timeouts, protocol errors, GraphQL `error` frames and server `complete` messages never trigger a retry.
-
-A reconnect can miss events or deliver duplicates. Fetch Quest does not replay events or advance a cursor. If continuity matters, refresh your data or start a new subscription with a server-supported cursor.
 
 ## Long-running subscriptions
 
@@ -129,6 +127,34 @@ On native platforms, `pingInterval` enables WebSocket control frames after the h
 On both web and native platforms, `resetRetriesAfter` counts uninterrupted time on one socket from the moment the client sends `subscribe`. Paused delivery and periods without events count. Fetching credentials, connecting, waiting for `connection_ack` and waiting between attempts do not count. In this example, after five minutes subscribed, the next transient loss starts again with the one-second delay. Repeated short connections still exhaust the two retries. Choose a threshold longer than the time it takes to detect a silent peer. If every connection reaches the threshold, retries can continue indefinitely.
 
 Supply at least one millisecond for `pingInterval` and a positive duration for `resetRetriesAfter`. Omit `pingInterval` in browsers, where the application cannot send control pings. Invalid durations and unsupported browser options produce a `GraphQLTransportException` on the stream before any credential callback runs.
+
+### Keep retrying through short disconnects
+
+If the connection often drops before the reset threshold, set `repeatLastReconnectDelay` to `true` to keep the listener alive through successive transient failures.
+
+```dart
+final transport = WebSocketSubscriptionTransport(
+  socketEndpoint,
+  connectionParams: () async => {
+    'Authorization': 'Bearer ${await readToken()}',
+  },
+  reconnectDelays: const [
+    Duration(seconds: 1),
+    Duration(seconds: 5),
+    Duration(seconds: 30),
+  ],
+  repeatLastReconnectDelay: true,
+  resetRetriesAfter: const Duration(minutes: 5),
+);
+```
+
+This waits one second, then five, then 30 seconds for every subsequent retry. After five minutes continuously subscribed, the next transient failure again waits one second. Omit `resetRetriesAfter` to keep using the final delay once reached. Repeating requires a non-empty schedule with a final delay of at least one millisecond. An invalid schedule raises a `GraphQLTransportException` on the stream before either credential callback runs.
+
+Terminal errors and completion still end the stream. During a prolonged outage, transient failures can keep triggering credential refreshes and connection attempts indefinitely. Choose a final delay that limits load on your service and cancel the listener when you no longer need it.
+
+### Reconcile after reconnecting
+
+A reconnect can miss events or deliver duplicates. Fetch Quest does not replay events or advance a cursor. Make updates idempotent. For example, store each book by ID and replace its state only when an incoming revision is newer. If you detect a gap in a server-provided sequence, fetch the latest snapshot and reconcile it with any newer events. If your server supports replay, start a new subscription with the last processed cursor to recover missing events.
 
 ## Lifecycle and errors
 

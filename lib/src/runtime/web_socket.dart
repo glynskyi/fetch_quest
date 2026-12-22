@@ -23,6 +23,7 @@ final class WebSocketSubscriptionTransport
     this.connectionParams,
     this.upgradeHeaders,
     this.reconnectDelays = const [],
+    this.repeatLastReconnectDelay = false,
     this.resetRetriesAfter,
     this.pingInterval,
     this.ackTimeout = const Duration(seconds: 10),
@@ -41,12 +42,20 @@ final class WebSocketSubscriptionTransport
   /// calling either callback. Use [connectionParams] for browser credentials.
   final FutureOr<Map<String, String>> Function()? upgradeHeaders;
 
-  /// One delay per retry after a transient connection failure.
+  /// Delays before successive retries after transient connection failures.
   ///
   /// The default empty list disables reconnects. Each subscription snapshots
   /// this schedule once. By default the budget lasts for the whole stream.
   /// Resubscribing can skip or repeat events. There is no replay or deduplication.
   final List<Duration> reconnectDelays;
+
+  /// Keeps retrying transient failures at the last [reconnectDelays] interval.
+  ///
+  /// Defaults to false. When enabled, the schedule must be non-empty and its
+  /// final delay must be at least one millisecond. [resetRetriesAfter] can
+  /// still restart the schedule. Cancellation, completion and terminal errors
+  /// stop retries.
+  final bool repeatLastReconnectDelay;
 
   /// Restores the full [reconnectDelays] schedule after this much uninterrupted
   /// time subscribed on one socket. Must be positive when supplied.
@@ -69,7 +78,14 @@ final class WebSocketSubscriptionTransport
   /// The maximum wait for the WebSocket handshake.
   final Duration connectTimeout;
 
-  void _validateOptions() {
+  void _validateOptions(List<Duration> delays) {
+    if (repeatLastReconnectDelay &&
+        (delays.isEmpty || delays.last.inMilliseconds < 1)) {
+      throw const GraphQLTransportException(
+        'WebSocket repeatLastReconnectDelay requires a final delay '
+        'of at least one millisecond in reconnectDelays.',
+      );
+    }
     final interval = pingInterval;
     if (interval != null && !SocketConnector.supportsPingInterval) {
       throw const GraphQLTransportException(
@@ -142,9 +158,11 @@ final class _SocketOperation {
     if (resetAfter != null && elapsed != null && elapsed >= resetAfter) {
       _nextDelay = 0;
     }
-    if (_nextDelay == _delays.length) return false;
+    final exhausted = _nextDelay == _delays.length;
+    if (exhausted && !transport.repeatLastReconnectDelay) return false;
+    final delay = exhausted ? _delays.last : _delays[_nextDelay++];
     unawaited(_attempt.close());
-    _backoff = Timer(_delays[_nextDelay++], () {
+    _backoff = Timer(delay, () {
       if (_output.isPaused) {
         _output.onResume = () {
           _output.onResume = null;
@@ -183,7 +201,7 @@ final class _SocketAttempt {
 
   Future<void> connect() async {
     try {
-      transport._validateOptions();
+      transport._validateOptions(operation._delays);
       final getHeaders = transport.upgradeHeaders;
       final headers = getHeaders == null
           ? null

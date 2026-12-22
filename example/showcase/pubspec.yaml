@@ -12,11 +12,11 @@ dependencies:
   flutter:
     sdk: flutter
   gql: ^1.0.1
-  ktx: ^2.0.0
+  ktx: ^2.0.1
   material_ui: ^1.1.0
   plot_twist: ^1.0.0
   url_launcher: ^6.3.2
-  vicodin: ^1.0.5
+  vicodin: ^2.0.0
 
 dev_dependencies:
   flutter_test:

@@ -5,7 +5,7 @@ Run `dart run benchmark/benchmark.dart` from the repository root after
 
 ## Workloads
 
-One compiler iteration processes **all 32 operations** in three GraphQL files.
+One compiler iteration processes **all 32 operations** in each workload.
 
 - **Books** uses the example schema, 16 queries, 16 mutations and a shared
   fragment. This retains the original workload for comparisons with 0.0.1.
@@ -14,6 +14,10 @@ One compiler iteration processes **all 32 operations** in three GraphQL files.
   Both use shared fragments, inline type conditions and aliases. The compiler
   also handles a variable default and merges nested selections guarded by
   `@include` and `@skip`.
+- **Wide inputs** validates one document with four aliased calls per operation.
+  The field has 100 optional arguments and a required filter with 100 optional
+  fields. Each call supplies a single optional argument and a single optional
+  filter field, alongside the required values. This exercises repeated lookups.
 
 | Measurement | Timed work |
 | --- | --- |
@@ -42,3 +46,14 @@ version, generated size and source checksum. Investigate checksum changes before
 attributing a timing difference to compiler speed. If the change is small
 relative to run-to-run variation, report it as inconclusive. CI has no timing
 thresholds.
+
+## Partial results
+
+Run `dart run benchmark/partial_data.dart` to compare two ways of mapping a
+decoded response to a book title. The first reconstructs a result using
+the public constructor, which copies the error list and extensions map.
+The second uses `mapData` to share their existing unmodifiable snapshots.
+Both paths read the mapped title, two errors and the request ID. They
+alternate order for three warmup and nine timed batches of 100,000 mappings.
+The reported median and range exclude JSON parsing, network I/O and model
+decoding. This measures mapping cost only.

@@ -21,7 +21,7 @@ Developers migrating from [graphql’s SocketClientConfig](https://pub.dev/docum
 
 [Pub.dev uses the first screenshot as its thumbnail](https://dart.dev/tools/pub/pubspec#screenshots). The narrow inspector in 0.0.3 was hard to read at search-result size. Version 0.0.4 showed [the activity chart](activity-union.webp), which was difficult to interpret without the rest of the inspector.
 
-The next release lists the [retriever logo](brand/fetch-quest.webp) first, followed by the chart and [full inspector](inspector.webp) from Framecast. The logo is also in the README. Dart's screenshot guidance asks authors to exclude branding. Check the search result at 100 × 100 and the package sidebar at 190 × 190 after indexing.
+Version 0.0.5 lists the [retriever logo](brand/fetch-quest.webp) first, followed by the chart and [full inspector](inspector.webp) from Framecast. The logo is also in the README. Dart's screenshot guidance asks authors to exclude branding. Check the search result at 100 × 100 and the package sidebar at 190 × 190 after indexing.
 
 ## Discovery plan for 0.0.3
 
@@ -58,7 +58,7 @@ The 0.0.2 description follows [Dart’s length guidance](https://dart.dev/tools/
 
 Use [up to five topics](https://dart.dev/tools/pub/pubspec#topics). Keep `graphql`, `codegen`, `graphql-client` and `schema`. Version 0.0.2 replaces `http` with `gql` to join the same filtered results as [gql_build](https://pub.dev/packages/gql_build) and [ferry_generator](https://pub.dev/packages/ferry_generator). Its effect on discovery needs measurement.
 
-Keep the generated constructor and aliased response field above installation. Follow the working example with a missing required argument and the actual CLI diagnostic. Link the [migration guide](migration.md) and show how to regenerate and check generated files in CI.
+Keep the generated constructor and aliased response field above installation. Follow the working example with a missing required argument and the actual CLI diagnostic. Link the [client comparison](migration.md) and show how to regenerate and check generated files in CI.
 
 ## What readers will compare
 

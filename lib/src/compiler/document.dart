@@ -37,17 +37,17 @@ final class WireDocument {
         .join(', ');
     final out = StringBuffer('${op.type.name} ${op.name!.value}');
     if (variables.isNotEmpty) out.write('($variables)');
-    out.write(' ${_selection(op.selectionSet)}');
+    _selection(out, op.selectionSet);
     for (final fragment in fragments) {
       out.write(
-        '\nfragment ${fragment.name.value} on ${fragment.typeCondition.on.name.value} '
-        '${_selection(fragment.selectionSet)}',
+        '\nfragment ${fragment.name.value} on ${fragment.typeCondition.on.name.value}',
       );
+      _selection(out, fragment.selectionSet);
     }
     return out.toString();
   }
 
-  String _selection(SelectionSetNode set) {
+  void _selection(StringBuffer out, SelectionSetNode set) {
     final selectType =
         _abstractSelections.contains(set) &&
         !set.selections.whereType<FieldNode>().any(
@@ -57,42 +57,43 @@ final class WireDocument {
               f.directives.isEmpty &&
               discriminator == '__typename',
         );
-    final fields = [
-      if (selectType)
-        discriminator == '__typename'
-            ? '__typename'
-            : '$discriminator: __typename',
-      ...set.selections.map(_field),
-    ];
-    return '{ ${fields.join(' ')} }';
-  }
-
-  String _field(SelectionNode node) {
-    switch (node) {
-      case FragmentSpreadNode():
-        return '...${node.name.value}${_directives(node.directives)}';
-      case InlineFragmentNode():
-        final type = node.typeCondition?.on.name.value;
-        return '...${type == null ? '' : ' on $type'}${_directives(node.directives)} ${_selection(node.selectionSet)}';
-      case FieldNode():
-        final alias = node.alias;
-        final result = StringBuffer();
-        if (alias != null) result.write('${alias.value}: ');
-        result.write(node.name.value);
-        result.write(_arguments(node.arguments));
-        result.write(_directives(node.directives));
-        if (node.selectionSet case final child?) {
-          result.write(' ${_selection(child)}');
-        }
-        return result.toString();
-      default:
-        throw StateError('Unknown selection');
+    out.write(' { ');
+    if (selectType) {
+      if (discriminator != '__typename') out.write('$discriminator: ');
+      out.write('__typename ');
     }
+    for (final node in set.selections) {
+      switch (node) {
+        case FragmentSpreadNode():
+          out.write('...${node.name.value}');
+          _directives(out, node.directives);
+        case InlineFragmentNode():
+          out.write('...');
+          if (node.typeCondition case final type?) {
+            out.write(' on ${type.on.name.value}');
+          }
+          _directives(out, node.directives);
+          _selection(out, node.selectionSet);
+        case FieldNode():
+          if (node.alias case final alias?) out.write('${alias.value}: ');
+          out.write(node.name.value);
+          if (node.arguments.isNotEmpty) out.write(_arguments(node.arguments));
+          _directives(out, node.directives);
+          if (node.selectionSet case final child?) _selection(out, child);
+        default:
+          throw StateError('Unknown selection');
+      }
+      out.write(' ');
+    }
+    out.write('}');
   }
 }
 
-String _directives(List<DirectiveNode> directives) =>
-    directives.map((d) => ' @${d.name.value}${_arguments(d.arguments)}').join();
+void _directives(StringBuffer out, List<DirectiveNode> directives) {
+  for (final directive in directives) {
+    out.write(' @${directive.name.value}${_arguments(directive.arguments)}');
+  }
+}
 
 String _arguments(List<ArgumentNode> args) => args.isEmpty
     ? ''

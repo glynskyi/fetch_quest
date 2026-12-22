@@ -7,6 +7,13 @@ import 'schema_extensions.dart';
 
 const _builtins = {'String', 'ID', 'Int', 'Float', 'Boolean'};
 
+/// Shared by all uses of a field or input object. Keep required arguments
+/// in declaration order so missing-argument diagnostics stay deterministic.
+typedef InputDefinitions = ({
+  Map<String, InputValueDefinitionNode> byName,
+  List<String> requiredNames,
+});
+
 final class Schema {
   Schema(DocumentNode document) {
     SchemaDefinitionNode? definition;
@@ -81,15 +88,23 @@ final class Schema {
   final roots = <OperationType, String>{};
   final types = <String, TypeDefinitionNode>{};
   final fields = <String, Map<String, FieldDefinitionNode>>{};
-  final inputs = <String, Map<String, InputValueDefinitionNode>>{};
+  final inputs = <String, InputDefinitions>{};
   final enums = <String, List<String>>{};
   final defaults = <InputValueDefinitionNode>[];
 
+  final _arguments = Map<FieldDefinitionNode, InputDefinitions>.identity();
   final _interfaces = <String, Map<String, NamedTypeNode>>{};
   final _possibleTypes = <String, Set<String>>{};
+  final _sortedTypes = <String, List<String>>{};
+
+  InputDefinitions argumentsOf(FieldDefinitionNode field) =>
+      _arguments[field] ?? const (byName: {}, requiredNames: []);
 
   /// Concrete runtime objects that can appear in a selection on [name].
   Set<String> possibleTypes(String name) => _possibleTypes[name] ?? const {};
+
+  List<String> sortedPossibleTypes(String name) =>
+      _sortedTypes[name] ??= (possibleTypes(name).toList()..sort());
 
   void _indexRoots(
     SchemaDefinitionNode? definition,
@@ -205,25 +220,31 @@ final class Schema {
     }
   }
 
-  Map<String, InputValueDefinitionNode> _parameters(
+  InputDefinitions _parameters(
     List<InputValueDefinitionNode> parameters,
     String context,
   ) {
+    final requiredNames = <String>[];
     for (final parameter in parameters) {
       _checkName(parameter.name);
       _checkBuiltinDirectives(parameter, parameter.directives);
       checkInput(parameter.type, parameter.name);
       if (parameter.defaultValue != null) {
         defaults.add(parameter);
-      } else if (parameter.type.isNonNull &&
-          _deprecated(parameter.directives)) {
-        fail(
-          'Required input "${parameter.name.value}" in $context cannot be deprecated.',
-          at: parameter.name,
-        );
+      } else if (parameter.type.isNonNull) {
+        if (_deprecated(parameter.directives)) {
+          fail(
+            'Required input "${parameter.name.value}" in $context cannot be deprecated.',
+            at: parameter.name,
+          );
+        }
+        requiredNames.add(parameter.name.value);
       }
     }
-    return indexByName(parameters, (p) => p.name, 'input in $context');
+    return (
+      byName: indexByName(parameters, (p) => p.name, 'input in $context'),
+      requiredNames: requiredNames,
+    );
   }
 
   void _index(TypeDefinitionNode node) {
@@ -267,7 +288,12 @@ final class Schema {
               at: field.name,
             );
           }
-          _parameters(field.args, '$name.${field.name.value}');
+          if (field.args.isNotEmpty) {
+            _arguments[field] = _parameters(
+              field.args,
+              '$name.${field.name.value}',
+            );
+          }
         }
       case InputObjectTypeDefinitionNode(:final fields):
         if (fields.isEmpty) fail('Input "$name" has no fields.', at: node.name);
@@ -346,9 +372,9 @@ final class Schema {
           at: field.name,
         );
       }
-      final arguments = {for (final arg in field.args) arg.name.value: arg};
+      final arguments = argumentsOf(field);
       for (final arg in required.args) {
-        final actual = arguments.remove(arg.name.value);
+        final actual = arguments.byName[arg.name.value];
         if (actual?.type != arg.type) {
           fail(
             '"$name.$key" must accept "${arg.name.value}" '
@@ -357,11 +383,12 @@ final class Schema {
           );
         }
       }
-      for (final arg in arguments.values) {
-        if (arg.type.isNonNull && arg.defaultValue == null) {
+      final declared = argumentsOf(required).byName;
+      for (final argument in arguments.requiredNames) {
+        if (!declared.containsKey(argument)) {
           fail(
-            '"$name.$key" adds required argument "${arg.name.value}" to "$parent.$key".',
-            at: arg.name,
+            '"$name.$key" adds required argument "$argument" to "$parent.$key".',
+            at: arguments.byName[argument]!.name,
           );
         }
       }
@@ -399,7 +426,7 @@ final class Schema {
       final supplied = {
         for (final field in value.fields) field.name.value: field.value,
       };
-      for (final field in inputs[name]!.values) {
+      for (final field in inputs[name]!.byName.values) {
         final child = baseType(field.type);
         if (!inputs.containsKey(child)) continue;
         final key = field.name.value;
@@ -426,7 +453,7 @@ final class Schema {
   void _checkRequiredCycle(String name, Set<String> path, Set<String> checked) {
     if (checked.contains(name)) return;
     path.add(name);
-    for (final field in inputs[name]!.values) {
+    for (final field in inputs[name]!.byName.values) {
       if (field.type case NamedTypeNode(isNonNull: true, name: final child)) {
         if (path.contains(child.value)) {
           fail(

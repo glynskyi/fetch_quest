@@ -180,7 +180,7 @@ final class _Emitter {
     _output.writeln();
     _output.writeln('  @override');
     _output.writeln(
-      '  String get operationName => ${_literal(operation.name)};',
+      '  String get operationName => ${_nameLiteral(operation.name)};',
     );
     _output.writeln();
     _output.writeln('  @override');
@@ -342,11 +342,11 @@ final class _Emitter {
     _output.writeln();
     _output.writeln('  factory $name.fromJson(Map<String, Object?> data) =>');
     _output.writeln(
-      '      switch (data[${_literal(variants.discriminator)}]) {',
+      '      switch (data[${_nameLiteral(variants.discriminator)}]) {',
     );
     for (final entry in cases.entries) {
       _output.writeln(
-        '        ${_literal(entry.key)} => ${entry.value}.fromJson(data),',
+        '        ${_nameLiteral(entry.key)} => ${entry.value}.fromJson(data),',
       );
     }
     final data = _enums.values.contains('data') ? r'$data' : 'data';
@@ -392,7 +392,7 @@ final class _Emitter {
       '        rawData: Map<String, Object?>.unmodifiable($data),',
     );
     for (final part in field.children) {
-      final source = '$data[${_literal(part.key)}]';
+      final source = '$data[${_nameLiteral(part.key)}]';
       _output.writeln(
         '        ${names[part.key]}: ${_decode(part.type, source, null)},',
       );
@@ -463,7 +463,7 @@ final class _Emitter {
     );
     if (concrete != null) {
       _output.writeln('  @override');
-      _output.writeln('  String get gqlTypeName => ${_literal(concrete)};');
+      _output.writeln('  String get gqlTypeName => ${_nameLiteral(concrete)};');
       _output.writeln();
     }
     if (fields.isEmpty) {
@@ -474,7 +474,7 @@ final class _Emitter {
       _output.writeln('  factory fromJson(Map<String, Object?> $data) =>');
       _output.writeln('      $name(');
       for (final field in fields) {
-        final source = '$data[${_literal(field.key)}]';
+        final source = '$data[${_nameLiteral(field.key)}]';
         final value = _decode(field.type, source, children[field.key]);
         _output.writeln('        ${names[field.key]}: $value,');
       }
@@ -532,7 +532,7 @@ final class _Emitter {
     }
     for (final value in values) {
       final end = value == values.last ? ';' : ',';
-      _output.writeln('  ${names[value]}(${_literal(value)})$end');
+      _output.writeln('  ${names[value]}(${_nameLiteral(value)})$end');
     }
     if (preserve) {
       _output.writeln();
@@ -568,7 +568,7 @@ final class _Emitter {
       '  static $name fromJson(Object? value) => switch (value) {',
     );
     for (final value in values) {
-      _output.writeln('    ${_literal(value)} => ${names[value]},');
+      _output.writeln('    ${_nameLiteral(value)} => ${names[value]},');
     }
     if (unknown != null) {
       _output.writeln(
@@ -640,7 +640,7 @@ final class _Emitter {
     _output.writeln('  Map<String, Object?> $declaration => {');
     for (final parameter in parameters) {
       final name = names[parameter.name];
-      final key = _literal(parameter.name);
+      final key = _nameLiteral(parameter.name);
       if (_isOptional(parameter)) {
         final local = name == 'value' ? r'$value' : 'value';
         final pattern = name == 'value'
@@ -753,6 +753,10 @@ bool _isOptional(Parameter parameter) =>
     !parameter.type.isNonNull || parameter.hasDefault;
 
 String _capitalized(String name) => name[0].toUpperCase() + name.substring(1);
+
+// A parsed GraphQL name contains only ASCII letters, digits and underscores.
+// Documents still need full string escaping, including Dart interpolation.
+String _nameLiteral(String name) => '"$name"';
 
 String _literal(String value) =>
     jsonEncode(value)

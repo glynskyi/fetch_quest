@@ -7,7 +7,7 @@ DateTime readInstant(String text) => DateTime.parse(text);
 String writeInstant(DateTime value) => value.toUtc().toIso8601String();
 ```
 
-Save the mapping in `scalars.yaml`. When migrating from graphql_codegen, copy the `scalars` block into its own file. Use only the keys shown here and the optional `typeImport` key.
+Save the mapping in `scalars.yaml`. The file contains a single `scalars` block. Use only the keys shown here and the optional `typeImport` key.
 
 ```yaml
 scalars:

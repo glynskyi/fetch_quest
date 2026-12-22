@@ -30,9 +30,9 @@ String describe(Availability? state) => switch (state) {
 
 Both cases expose `value` and `isKnown`. Unknown instances compare by their exact string within the same generated type. Passing the decoded object back through a generated variable or input serializes that spelling, including inside lists. Check that the destination accepts it before reusing a value across services.
 
-## Migration details
+## Enum behavior
 
-- Existing constants such as `Availability.ON_SHELF` still work. `Availability.values` lists only the known members.
+- Use `Availability.ON_SHELF` for a known constant. `Availability.values` lists only the known members.
 - The policy applies to all enums generated in one library, including inputs. Switches need a fallback or an explicit unknown case. Code requiring Dart's `Enum` API should first narrow to `AvailabilityKnown`.
 - Both policies reject unknown literals in an operation against the local schema. The preserve option accepts only strings that can name an enum member. It rejects malformed names, reserved introspection names, `true`, `false` and `null`.
 - Names in these examples assume no naming collisions. The generator assigns numeric suffixes when necessary.

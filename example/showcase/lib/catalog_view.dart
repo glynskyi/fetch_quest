@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:ktx/collections.dart' show KtxNumIterable;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -317,7 +318,7 @@ class _Ratings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final votes = title.counts.fold<int>(0, (a, b) => a + b);
+    final votes = title.counts.sum;
     final compact = MediaQuery.sizeOf(context).width < 872;
     return DecoratedBox(
       decoration: BoxDecoration(

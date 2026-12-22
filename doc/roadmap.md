@@ -1,6 +1,6 @@
 # Fetch Quest release plan
 
-Fetch Quest starts with a local GraphQL schema and the operations an application actually sends. Each milestone delivers a usable workflow with fixtures, migration notes and measurements. Five milestones are a planning convention. They do not measure conformance to a percentage of the GraphQL specification.
+Fetch Quest starts with a local GraphQL schema and the operations an application actually sends. Each milestone delivers a usable workflow with examples, tests and measurements. The milestones do not measure conformance to a percentage of the GraphQL specification.
 
 | Milestone | Scope | Evidence before release |
 | --- | --- | --- |
@@ -8,9 +8,10 @@ Fetch Quest starts with a local GraphQL schema and the operations an application
 | 2 · [0.0.2](release-0.0.2.md) | Add interface and union selections, sealed response variants, conditional fields, schema extensions, configurable scalar codecs and WebSocket subscriptions. | Verify possible spreads, future runtime types, omitted selections, scalar round trips and cancellation against a local protocol server. |
 | 3 · [0.0.3](release-0.0.3.md) | Share named fragment interfaces, preserve future enum values on request and refresh native credentials on bounded reconnects. | Compile multiple operations against one Dart mapper, decode a future enum and force a socket disconnect with fresh credentials. |
 | 4 · [0.0.4](release-0.0.4.md) | Add native WebSocket pings, retry recovery, dynamic HTTP headers and operation timeouts. Reduce the cost of generating Dart. | Simulate a silent peer, force repeated disconnects, abort a stalled POST and compare output and timing with 0.0.3. |
-| 5 · 1.0 readiness | Close validation gaps, test interoperation with existing Dart clients, document compatibility and stabilize public APIs. | Check supported GraphQL rules against a published corpus, audit breaking changes, rerun migration examples and profile representative apps. |
+| 5 · [0.0.5](release-0.0.5.md) | Support repeated reconnect delays, map partial responses and reuse schema indexes during generation. | Disconnect repeatedly, cancel during backoff, preserve multiple errors and compare generated source with 0.0.4. |
+| 1.0 readiness | Close validation gaps, test interoperation with existing Dart clients, document compatibility and stabilize public APIs. | Check supported GraphQL rules against a published corpus, audit breaking changes, rerun client examples and profile representative apps. |
 
-Release each increment after its checks pass. Include a changelog and migration instructions at each step. Test the exact hosted package in a clean consumer project and prioritize the next milestone by observed migration failures.
+Release each increment after its checks pass. Document features and limitations in the changelog. Test the exact hosted package in a clean consumer project and prioritize the next milestone by observed migration failures.
 
 Further integration work includes incremental generation, schema snapshots, persisted documents, shared sockets and HTTP/2 or HTTP/3 adapters. Compare cold generation with one-file rebuilds. Verify protocol negotiation, backpressure and cancellation on each platform before claiming support.
 

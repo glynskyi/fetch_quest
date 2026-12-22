@@ -8,6 +8,9 @@ final class GraphQLResult<T> {
   }) : errors = List.unmodifiable(errors),
        extensions = extensions == null ? null : Map.unmodifiable(extensions);
 
+  // Existing results already own unmodifiable snapshots of this metadata.
+  GraphQLResult._mapped(this.data, this.errors, this.extensions);
+
   /// The response data, which can coexist with [errors].
   final T? data;
 
@@ -16,6 +19,26 @@ final class GraphQLResult<T> {
 
   /// Additional metadata reported at the top level of the response.
   final Map<String, Object?>? extensions;
+
+  /// Whether this result has both non-null data and GraphQL errors.
+  bool get isPartial => data != null && errors.isNotEmpty;
+
+  /// Transforms non-null [data] and retains all [errors] and [extensions].
+  ///
+  /// The mapper runs once, even for partial data. It is skipped when [data]
+  /// is null. Exceptions thrown by [transform] propagate to the caller.
+  ///
+  /// ```dart
+  /// final title = result.mapData((data) => data.book?.label);
+  /// ```
+  GraphQLResult<R> mapData<R>(R Function(T data) transform) {
+    final value = data;
+    return GraphQLResult<R>._mapped(
+      value == null ? null : transform(value),
+      errors,
+      extensions,
+    );
+  }
 }
 
 /// An error reported by the GraphQL server.

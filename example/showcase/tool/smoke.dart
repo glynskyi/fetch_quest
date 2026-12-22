@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:framecast/data/catalog.dart';
+import 'package:ktx/collections.dart' show KtxNumIterable;
 
 /// One live request. Run with `dart run tool/smoke.dart` from the showcase.
 Future<void> main() async {
@@ -15,8 +16,7 @@ Future<void> main() async {
         !chart ||
         !counts.containsKey('ListActivity') ||
         !counts.containsKey('TextActivity') ||
-        counts.values.fold(0, (total, count) => total + count) !=
-            page.activities.length) {
+        counts.values.sum != page.activities.length) {
       throw StateError(
         'Expected 12 titles, score data, list updates and posts. '
         'Received ${page.titles.length} titles, chart=$chart, types=$counts.',

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:fetch_quest/fetch_quest.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:framecast/data/catalog.dart';
 import 'package:framecast/main.dart';
 import 'package:framecast/score_chart.dart';
 import 'package:material_ui/material_ui.dart';
@@ -60,9 +61,9 @@ Future<void> _launch(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(
-    Framecast(services: services(client: GraphQLClient(transport))),
-  );
+  final client = GraphQLClient(transport);
+  addTearDown(client.close);
+  await tester.pumpWidget(Framecast(services: services(client: client)));
   await tester.pumpAndSettle();
 }
 
@@ -84,19 +85,62 @@ void main() {
     await font.load();
   });
 
+  test('the component owns one catalog and closes its own client', () async {
+    final app = services();
+    addTearDown(app.dispose);
+    await app.validate();
+    expect(app<Catalog>(), same(app<Catalog>()));
+    final client = app<GraphQLClient>();
+    await app.dispose();
+    await expectLater(
+      client.executeRaw('query Probe { __typename }'),
+      throwsStateError,
+    );
+  });
+
+  testWidgets(
+    'replacing and unmounting Framecast leave a borrowed client usable',
+    (tester) async {
+      final transport = _Transport();
+      final client = GraphQLClient(transport);
+      addTearDown(client.close);
+      final first = services(client: client);
+      final second = services(client: client);
+      await tester.pumpWidget(Framecast(services: first));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(Framecast(services: second));
+      await tester.pumpAndSettle();
+      expect(() => first<Catalog>(), throwsStateError);
+      expect(transport.requests, hasLength(2));
+      expect(find.text('Explore anime'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(() => second<Catalog>(), throwsStateError);
+      await Catalog(client)
+          .load(medium: Medium.anime, ranking: Ranking.trending, page: 1);
+      expect(transport.requests, hasLength(3));
+    },
+  );
+
   testWidgets('a timed-out query waits for a manual retry', (tester) async {
     final transport = _Transport()..stallNext = true;
     final client = GraphQLClient(
       transport,
       requestTimeout: const Duration(seconds: 1),
     );
+    addTearDown(client.close);
     await tester.pumpWidget(Framecast(services: services(client: client)));
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(minutes: 1));
     expect(transport.requests.single.isAborted, isTrue);
     expect(find.textContaining('AniList took too long'), findsOneWidget);
     await _tap(tester, find.text('Retry'));
     expect(transport.requests, hasLength(2));
+    expect(
+      transport.requests.last.variables,
+      transport.requests.first.variables,
+    );
+    expect(transport.requests.last.isAborted, isFalse);
     expect(find.text('Explore anime'), findsOneWidget);
   });
 

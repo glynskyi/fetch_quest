@@ -191,6 +191,40 @@ void main() {
     expect(server.attempts, 0);
   });
 
+  test(
+    'repeating requires a final delay of at least one millisecond',
+    () async {
+      final server = await _Server.bind();
+      for (final delays in const <List<Duration>>[
+        [],
+        [Duration.zero],
+        [Duration(microseconds: 999)],
+        [Duration(seconds: 1), Duration(milliseconds: -1)],
+      ]) {
+        final client = server.client(
+          upgradeHeaders: () => fail('Unexpected header callback'),
+          connectionParams: () => fail('Unexpected params callback'),
+          reconnectDelays: delays,
+          repeatLastReconnectDelay: true,
+        );
+        await expectLater(
+          client.subscribeRaw(_document),
+          emitsInOrder([
+            emitsError(
+              isA<GraphQLTransportException>().having(
+                (error) => error.message,
+                'message',
+                contains('repeatLastReconnectDelay'),
+              ),
+            ),
+            emitsDone,
+          ]),
+        );
+      }
+      expect(server.attempts, 0);
+    },
+  );
+
   test('cancellation sends complete even for an idle paused stream', () async {
     final server = await _Server.bind();
     final listener = server.client().subscribeRaw(_document).listen(null);
@@ -235,8 +269,12 @@ void main() {
     'unexpected socket closure preserves code and hides server reason',
     () async {
       final server = await _Server.bind();
+      final client = server.client(
+        reconnectDelays: const [Duration(milliseconds: 5)],
+        repeatLastReconnectDelay: true,
+      );
       final check = expectLater(
-        server.client(reconnectDelays: [Duration.zero]).subscribeRaw(_document),
+        client.subscribeRaw(_document),
         emitsError(
           isA<GraphQLTransportException>()
               .having((error) => error.closeCode, 'code', 4403)
@@ -251,6 +289,7 @@ void main() {
       await peer.read();
       await peer.socket.close(4403, 'secret');
       await check;
+      expect(server.attempts, 1);
     },
   );
 
@@ -391,7 +430,7 @@ void main() {
   });
 
   test(
-    'refreshes both credentials and repeats the same request after loss',
+    'refreshes both credentials and reuses the request on repeated retries',
     () async {
       final server = await _Server.bind();
       var headers = 0;
@@ -399,7 +438,8 @@ void main() {
       final client = server.client(
         upgradeHeaders: () async => {'Authorization': 'Bearer ${++headers}'},
         connectionParams: () async => {'token': ++params},
-        reconnectDelays: [Duration.zero, Duration.zero],
+        reconnectDelays: const [Duration(milliseconds: 5)],
+        repeatLastReconnectDelay: true,
       );
       const document = r'subscription Watch($ids: [ID!]!) { value(ids: $ids) }';
       final ids = ['42'];
@@ -411,7 +451,7 @@ void main() {
           )
           .toList();
 
-      for (final attempt in [1, 2]) {
+      for (final attempt in [1, 2, 3]) {
         final peer = await server.peer;
         expect(peer.authorization, 'Bearer $attempt');
         expect(await peer.read(), {
@@ -435,7 +475,7 @@ void main() {
             'data': {'value': attempt},
           },
         });
-        if (attempt == 1) {
+        if (attempt < 3) {
           ids.clear();
           await peer.socket.close(1001);
         } else {
@@ -443,10 +483,52 @@ void main() {
           await peer.expectClosed(1000);
         }
       }
-      expect((await results).map((event) => event.data?['value']), [1, 2]);
-      expect(server.attempts, 2);
+      expect((await results).map((event) => event.data?['value']), [1, 2, 3]);
+      expect(server.attempts, 3);
     },
   );
+
+  test('repeats the last delay until a stable socket resets it', () async {
+    final server = await _Server.bind();
+    const first = Duration(minutes: 1);
+    const last = Duration(minutes: 2);
+    const threshold = Duration(milliseconds: 200);
+    final delays = [first, last];
+    final client = server.client(
+      reconnectDelays: delays,
+      repeatLastReconnectDelay: true,
+      resetRetriesAfter: threshold,
+    );
+    final observed = <Duration>[];
+    // Record the requested delays without waiting minutes for each attempt.
+    final results = runZoned(
+      () => client.subscribeRaw(_document).toList(),
+      zoneSpecification: ZoneSpecification(
+        createTimer: (self, parent, zone, duration, callback) {
+          if (duration == first || duration == last) {
+            observed.add(duration);
+            duration = Duration.zero;
+          }
+          return parent.createTimer(zone, duration, callback);
+        },
+      ),
+    );
+    delays.clear();
+    for (var i = 0; i < 4; i++) {
+      final peer = await server.peer;
+      await peer.acknowledge();
+      await peer.socket.close(1001);
+    }
+    final stable = await server.peer;
+    await stable.acknowledge();
+    await Future<void>.delayed(threshold * 2);
+    await stable.socket.close(1011);
+    final recovered = await server.peer;
+    final id = await recovered.acknowledge();
+    recovered.send({'id': id, 'type': 'complete'});
+    expect(await results, isEmpty);
+    expect(observed, [first, last, last, last, first]);
+  });
 
   test('a stable quiet subscription restores only its own budget', () async {
     final server = await _Server.bind();
@@ -524,26 +606,35 @@ void main() {
 
   for (final closeClient in [true, false]) {
     test(
-      '${closeClient ? "client close" : "cancel"} stops a pending reconnect',
+      '${closeClient ? "client close" : "cancel"} stops a repeated reconnect',
       () async {
         final server = await _Server.bind();
         const delay = Duration(minutes: 3);
         final backoff = Completer<Timer>();
-        final client = server.client(reconnectDelays: [delay]);
+        final client = server.client(
+          reconnectDelays: [delay],
+          repeatLastReconnectDelay: true,
+        );
+        var retries = 0;
         // Observe the actual backoff timer so cancellation cannot race socket EOF.
         final listener = runZoned(
           () => client.subscribeRaw(_document).listen(null),
           zoneSpecification: ZoneSpecification(
             createTimer: (self, parent, zone, duration, callback) {
+              if (duration == delay && ++retries == 1) {
+                return parent.createTimer(zone, Duration.zero, callback);
+              }
               final timer = parent.createTimer(zone, duration, callback);
               if (duration == delay) backoff.complete(timer);
               return timer;
             },
           ),
         );
-        final peer = await server.peer;
-        await peer.acknowledge();
-        await peer.socket.close(1001);
+        for (var i = 0; i < 2; i++) {
+          final peer = await server.peer;
+          await peer.acknowledge();
+          await peer.socket.close(1001);
+        }
         final timer = await backoff.future;
         expect(timer.isActive, isTrue);
         if (closeClient) {
@@ -552,27 +643,33 @@ void main() {
           await listener.cancel();
         }
         expect(timer.isActive, isFalse);
-        expect(server.attempts, 1);
+        expect(server.attempts, 2);
       },
     );
   }
 
-  test('pausing defers a reconnect until resume', () async {
+  test('pausing defers a repeated reconnect until resume', () async {
     final server = await _Server.bind();
-    final client = server.client(reconnectDelays: [Duration.zero]);
+    final client = server.client(
+      reconnectDelays: const [Duration(milliseconds: 5)],
+      repeatLastReconnectDelay: true,
+    );
     final listener = client.subscribeRaw(_document).listen(null);
     final first = await server.peer;
     await first.acknowledge();
-    listener.pause();
     await first.socket.close(1001);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-    expect(server.attempts, 1);
-    listener.resume();
     final second = await server.peer;
-    final id = await second.acknowledge();
+    await second.acknowledge();
+    listener.pause();
+    await second.socket.close(1001);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(server.attempts, 2);
+    listener.resume();
+    final recovered = await server.peer;
+    final id = await recovered.acknowledge();
     await listener.cancel();
-    expect(await second.read(), {'type': 'complete', 'id': id});
-    await second.expectClosed(1000);
+    expect(await recovered.read(), {'type': 'complete', 'id': id});
+    await recovered.expectClosed(1000);
   });
 
   test(
@@ -586,7 +683,8 @@ void main() {
           throw const SocketException('secret');
         },
         resetRetriesAfter: const Duration(milliseconds: 1),
-        reconnectDelays: [Duration.zero],
+        reconnectDelays: const [Duration(milliseconds: 5)],
+        repeatLastReconnectDelay: true,
       );
       await expectLater(
         client.subscribeRaw(_document),
@@ -633,18 +731,19 @@ void main() {
   });
 
   test(
-    'retries a transient handshake once and stops on HTTP rejection',
+    'retries repeated transient handshakes and stops on HTTP rejection',
     () async {
       final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => http.close(force: true));
       var attempts = 0;
       http.listen((request) {
-        request.response.statusCode = ++attempts == 1 ? 503 : 403;
+        request.response.statusCode = ++attempts <= 3 ? 503 : 403;
         request.response.close();
       });
       final transport = WebSocketSubscriptionTransport(
         Uri.parse('ws://127.0.0.1:${http.port}'),
-        reconnectDelays: [Duration.zero, Duration.zero],
+        reconnectDelays: const [Duration.zero, Duration(milliseconds: 1)],
+        repeatLastReconnectDelay: true,
       );
       await expectLater(
         transport.subscribe(GraphQLRequest(_document)),
@@ -659,7 +758,7 @@ void main() {
           emitsDone,
         ]),
       );
-      expect(attempts, 2);
+      expect(attempts, 4);
     },
   );
 
@@ -724,6 +823,7 @@ final class _Server {
     FutureOr<Map<String, Object?>> Function()? connectionParams,
     FutureOr<Map<String, String>> Function()? upgradeHeaders,
     List<Duration> reconnectDelays = const [],
+    bool repeatLastReconnectDelay = false,
     Duration? resetRetriesAfter,
     Duration? pingInterval,
     Duration ackTimeout = const Duration(seconds: 10),
@@ -735,6 +835,7 @@ final class _Server {
         connectionParams: connectionParams,
         upgradeHeaders: upgradeHeaders,
         reconnectDelays: reconnectDelays,
+        repeatLastReconnectDelay: repeatLastReconnectDelay,
         resetRetriesAfter: resetRetriesAfter,
         pingInterval: pingInterval,
         ackTimeout: ackTimeout,

@@ -9,7 +9,7 @@ final result = await client.execute(const GetBook(id: '42'));
 print(result.data?.book?.label);
 ```
 
-Version **0.0.4** adds [per-request HTTP headers and timeouts](#http-errors-and-raw-documents) and [native WebSocket pings and retry recovery](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#long-running-subscriptions). See the [supported features](#supported-features) and [migration guide for graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md) before moving an existing app.
+Version **0.0.5** lets you [map partial results](#partial-data) and [keep a subscription alive through repeated disconnects](#subscriptions). The generator now uses [ktx 2.0](https://pub.dev/packages/ktx) for collection processing. See the [supported features](#supported-features) and [side-by-side comparison with graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md).
 
 ## Live Flutter example
 
@@ -193,7 +193,11 @@ Use the [catalog operations](https://github.com/glynskyi/fetch_quest/blob/main/e
 ```dart
 final client = GraphQLClient.http(
   httpEndpoint,
-  subscriptionTransport: WebSocketSubscriptionTransport(socketEndpoint),
+  subscriptionTransport: WebSocketSubscriptionTransport(
+    socketEndpoint,
+    reconnectDelays: const [Duration(seconds: 1), Duration(seconds: 15)],
+    repeatLastReconnectDelay: true,
+  ),
 );
 try {
   await for (final event in client.subscribe(const WatchCatalog())) {
@@ -208,7 +212,9 @@ try {
 
 Each listener opens its own socket. Cancel the listener or leave the loop to release it. Use `connectionParams` for protocol authentication or `upgradeHeaders` for native HTTP upgrade credentials.
 
-On native platforms, `pingInterval` checks that the socket still responds even when a subscription has no new events. Set `reconnectDelays` to opt in to retries. Add `resetRetriesAfter` to restore the retry budget after a stable subscription. The [subscription guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md) covers browser support, missed events and cancellation.
+The example waits one second after the first transient failure, then 15 seconds after each subsequent failure. Cancel the listener to stop retrying. By default, retries stop at the end of `reconnectDelays`, and an empty schedule disables retries. A reconnect can skip or repeat events.
+
+On native platforms, `pingInterval` checks that the socket still responds even when a subscription has no new events. Add `resetRetriesAfter` to restart the schedule after a stable subscription. The [subscription guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md) covers terminal errors, browser support and recovering missed updates.
 
 ## HTTP, errors and raw documents
 
@@ -247,9 +253,24 @@ print(result.data?['book']);
 - A `GraphQLTransportException` reports a failed request or unsuccessful HTTP status. A response labeled `application/graphql-response+json` is parsed for GraphQL errors even on a non-2xx status.
 - A `GraphQLProtocolException` reports malformed JSON, an invalid response envelope or a failed typed decode. The underlying `cause` can contain application data.
 
+## Partial data
+
+Use `mapData` when a repository needs to return a smaller model and keep the errors and extensions from the server. The same method works on query results, mutation results and individual subscription events.
+
+```dart
+final response = await client.execute(const GetBook(id: '42'));
+final title = response.mapData((data) => data.book?.label);
+if (title.data case final label?) print(label);
+for (final error in title.errors) {
+  print(error.message);
+}
+```
+
+`isPartial` is true when the current result has non-null data and at least one error. A mapper can return null, so check the original response if you need to know whether the server returned partial data. If the input data is null, Fetch Quest skips the mapper and keeps the errors. The [offline example](https://github.com/glynskyi/fetch_quest/blob/main/example/partial_data.dart) displays one available book and groups two failures by their response aliases.
+
 ## Supported features
 
-| Area | Available in 0.0.4 | Limits |
+| Area | Available in 0.0.5 | Limits |
 | --- | --- | --- |
 | Schema | Local SDL with roots, type extensions, objects, interfaces, unions, enums, inputs and scalars | Supply one SDL file. No introspection downloads or OneOf inputs. |
 | Operations | Named queries, mutations and subscriptions, aliases, variables, defaults, `__typename`, `@skip` and `@include` | No other executable directives, conditional subscription roots or anonymous operations in generated code. |
@@ -266,6 +287,7 @@ print(result.data?['book']);
 dart analyze --fatal-infos
 dart test
 dart run benchmark/benchmark.dart
+dart run benchmark/partial_data.dart
 ```
 
 The [benchmark](https://github.com/glynskyi/fetch_quest/blob/main/benchmark/README.md) measures validation, generation and response decoding separately. The [roadmap](https://github.com/glynskyi/fetch_quest/blob/main/doc/roadmap.md) describes the next milestones and their release checks. Report reproducible failures with a small schema, operation and expected result in the [issue tracker](https://github.com/glynskyi/fetch_quest/issues).

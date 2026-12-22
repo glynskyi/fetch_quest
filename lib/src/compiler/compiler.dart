@@ -1,4 +1,5 @@
 import 'package:gql/ast.dart';
+import 'package:ktx/collections.dart' show KtxIterableAssociate;
 
 import 'diagnostics.dart';
 import 'document.dart';
@@ -89,7 +90,7 @@ final class _Reachable {
   void add(TypeNode type) {
     final name = baseType(type);
     if (schema.enums[name] case final values?) enums[name] = values;
-    final fields = schema.inputs[name];
+    final fields = schema.inputs[name]?.byName;
     if (fields == null || inputs.containsKey(name)) return;
     inputs[name] = [
       for (final field in fields.values)
@@ -245,11 +246,13 @@ final class _OperationCompiler {
             fail('Unknown field "$parent.$name".', at: node.name);
           }
           _definitions[node] = definition;
-          values.arguments(
-            definition.args,
-            node.arguments.map((a) => (name: a.name, value: a.value)),
-            node.name,
-          );
+          if (definition.args.isNotEmpty || node.arguments.isNotEmpty) {
+            values.arguments(
+              schema.argumentsOf(definition),
+              node.arguments.map((a) => (name: a.name, value: a.value)),
+              node.name,
+            );
+          }
           final child = baseType(definition.type);
           final composite =
               schema.fields.containsKey(child) || _abstract(child);
@@ -341,15 +344,18 @@ final class _OperationCompiler {
         fail('Duplicate directive @$name.', at: directive.name);
       }
       values.arguments(
-        const [
-          InputValueDefinitionNode(
-            name: NameNode(value: 'if'),
-            type: NamedTypeNode(
-              name: NameNode(value: 'Boolean'),
-              isNonNull: true,
+        const (
+          byName: {
+            'if': InputValueDefinitionNode(
+              name: NameNode(value: 'if'),
+              type: NamedTypeNode(
+                name: NameNode(value: 'Boolean'),
+                isNonNull: true,
+              ),
             ),
-          ),
-        ],
+          },
+          requiredNames: ['if'],
+        ),
         directive.arguments.map((a) => (name: a.name, value: a.value)),
         directive.name,
       );
@@ -509,32 +515,33 @@ final class _OperationCompiler {
       }
     }
     for (final entry in groups.fields.entries) {
+      final initial = entry.value.first;
       // Only common leaves survive on future, unrecognized implementations.
-      if (concrete.isEmpty && entry.value.first.node.selectionSet != null) {
-        continue;
-      }
+      final leaf = initial.node.selectionSet == null;
+      if (concrete.isEmpty && !leaf) continue;
       // Resolve the concrete declaration and guards while filtering the
       // group. Any unconditional occurrence preserves declared nullability.
-      final occurrences = <_Occurrence>[];
+      final occurrences = leaf ? null : <_Occurrence>[];
+      FieldNode? first;
       TypeNode? concreteType;
       var conditional = true;
       for (final field in entry.value) {
         if (field.applies?.contains(concrete) == false) continue;
-        occurrences.add(field);
+        first ??= field.node;
+        occurrences?.add(field);
         if (field.owner == concrete) {
           concreteType ??= _definitions[field.node]!.type;
         }
         if (!field.conditional) conditional = false;
       }
-      if (occurrences.isEmpty) continue;
-      final first = occurrences.first.node;
+      if (first == null) continue;
       final declared = concreteType ?? _definitions[first]!.type;
       final type = conditional ? _nullable(declared) : declared;
-      final name = baseType(type);
-      if (first.selectionSet == null) {
+      if (occurrences == null) {
         fields.add(FieldModel(entry.key, type, const []));
         continue;
       }
+      final name = baseType(type);
       final grouped = _collect(name, [
         for (final f in occurrences)
           (
@@ -557,7 +564,7 @@ final class _OperationCompiler {
         for (final occurrence in occurrences) {
           wire.selectType(occurrence.node.selectionSet!);
         }
-        final possible = schema.possibleTypes(name).toList()..sort();
+        final possible = schema.sortedPossibleTypes(name);
         // Every variant walks the group, including fields that only apply to
         // other variants. Bound that product before allocating the models.
         final width = grouped.fields.values.fold(
@@ -565,10 +572,9 @@ final class _OperationCompiler {
           (size, group) => size + group.length,
         );
         _charge(possible.length * width);
-        final cases = {
-          for (final member in possible)
-            member: _project(grouped, member, depth + 1),
-        };
+        final cases = possible.associateWith(
+          (member) => _project(grouped, member, depth + 1),
+        );
         final common = _project(grouped, '', depth + 1);
         fields.add(
           FieldModel(
@@ -639,7 +645,7 @@ final class _OperationCompiler {
     }
     final fields = _byKey.putIfAbsent(
       selection,
-      () => {for (final field in selection) field.key: field},
+      () => selection.associateBy((field) => field.key),
     );
     for (final expected in contract) {
       final actual = fields[expected.key];
@@ -662,11 +668,11 @@ final class _OperationCompiler {
 
   bool _sameArguments(FieldNode a, FieldNode b) {
     if (a.arguments.length != b.arguments.length) return false;
-    final arguments = {
-      for (final arg in a.arguments) arg.name.value: arg.value,
-    };
+    if (a.arguments.isEmpty) return true;
+    // Validation has already rejected duplicate arguments and input fields.
+    final arguments = a.arguments.associateBy((arg) => arg.name.value);
     return b.arguments.every(
-      (arg) => _sameValue(arguments[arg.name.value], arg.value),
+      (arg) => _sameValue(arguments[arg.name.value]?.value, arg.value),
     );
   }
 
@@ -675,11 +681,9 @@ final class _OperationCompiler {
   bool _sameValue(ValueNode? left, ValueNode right) {
     if (left is ObjectValueNode && right is ObjectValueNode) {
       if (left.fields.length != right.fields.length) return false;
-      final fields = {
-        for (final field in left.fields) field.name.value: field.value,
-      };
+      final fields = left.fields.associateBy((field) => field.name.value);
       return right.fields.every(
-        (field) => _sameValue(fields[field.name.value], field.value),
+        (field) => _sameValue(fields[field.name.value]?.value, field.value),
       );
     }
     if (left is ListValueNode && right is ListValueNode) {

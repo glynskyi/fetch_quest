@@ -26,6 +26,37 @@ void main() {
     _catalogDocuments(),
   );
   _measureDecoding();
+  _measureWideInputs();
+}
+
+void _measureWideInputs() {
+  final optional = [for (var i = 0; i < 100; i++) 'option$i: Int'].join(' ');
+  final schema =
+      '''
+    input Filter { $optional id: ID! }
+    type Query { find($optional filter: Filter!): String }
+  ''';
+  final documents = {
+    'queries.graphql': [
+      for (var op = 0; op < 32; op++)
+        [
+          'query Find$op {',
+          for (var i = 0; i < 4; i++)
+            'a$i: find(option$i: $op, filter: { option$op: $i, id: "$op" })',
+          '}',
+        ].join(' '),
+    ].join('\n'),
+  };
+  stdout.writeln('\nWide inputs: 32 operations with four selections each');
+  _measure(
+    'Validate documents',
+    iterations: 20,
+    expected: 1,
+    run: () {
+      validateSources(schema: schema, documents: documents);
+      return 1;
+    },
+  );
 }
 
 void _measureCompiler(

@@ -1,4 +1,5 @@
 import 'package:fetch_quest/generator.dart';
+import 'package:fetch_quest/src/compiler/compiler.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -35,6 +36,119 @@ void main() {
       ),
       throwsFormatException,
     );
+  });
+
+  group('reused input definitions', () {
+    const schema = """
+      input Range { z: Int! count: Int! = 2 a: Int! }
+      type Query { read(range: Range!, limit: Int! = 1, page: Int!): Int }
+    """;
+    const first = 'query First { read(range: {z: 1, a: 2}, page: 1) }';
+
+    for (final (args, error) in [
+      ('limit: 2', 'Missing required argument or input field "range" on read.'),
+      (
+        'range: {count: 1}',
+        'Missing required argument or input field "z" on range.',
+      ),
+      (
+        'range: {a: 1, z: 1}',
+        'Missing required argument or input field "page" on read.',
+      ),
+      ('page: 1, page: 2', 'Duplicate argument or input field "page".'),
+      ('range: {z: 1, z: 2}', 'Duplicate argument or input field "z".'),
+      ('count: 1', 'Unknown argument or input field "count" on read.'),
+    ]) {
+      test('reports the first error for read($args)', () {
+        expect(
+          () => validate(
+            schema: schema,
+            document: '$first\nquery Second { read($args) }',
+          ),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'diagnostic',
+              allOf(startsWith('operations.graphql:2:'), endsWith(error)),
+            ),
+          ),
+        );
+      });
+    }
+
+    test(
+      'keeps argument and input object ordering independent when merging',
+      () {
+        validate(
+          schema: schema,
+          document:
+              """
+        $first
+        query Second {
+          read(page: 1, range: {a: 1, z: 2})
+          read(range: {z: 2, a: 1}, page: 1)
+        }
+      """,
+        );
+      },
+    );
+  });
+
+  test('interface checks allow defaulted extras and report the first required extra', () {
+    expect(
+      () => validate(
+        schema: """
+          interface Reader { read(page: Int!): Int }
+          type Query implements Reader {
+            read(limit: Int! = 1, page: Int!, z: Int!, a: Int!): Int
+          }
+        """,
+        document: 'query Read { read(page: 1, z: 1, a: 2) }',
+      ),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'diagnostic',
+          endsWith('"Query.read" adds required argument "z" to "Reader.read".'),
+        ),
+      ),
+    );
+  });
+
+  test('sorted variants retain independent guards and wire aliases', () {
+    final program = compile(
+      """
+      type Query { result: Result! }
+      union Result = Zoo | Art
+      type Zoo { id: ID! }
+      type Art { id: ID! }
+    """,
+      'schema.graphql',
+      {
+        'read.graphql': r"""
+        query First($hide: Boolean!) {
+          result { ... on Zoo { __typename: id } ...Id @skip(if: $hide) }
+        }
+        query Second { result { ...Id } }
+        fragment Id on Result { ... on Art { id } }
+      """,
+      },
+    );
+    final first = program.operations.first;
+    final second = program.operations.last;
+    final guarded = first.fields.single.variants!.cases;
+    final plain = second.fields.single.variants!.cases;
+    expect(guarded.keys, ['Art', 'Zoo']);
+    expect(plain.keys, ['Art', 'Zoo']);
+    expect(guarded['Art']!.single.type.isNonNull, isFalse);
+    expect(plain['Art']!.single.type.isNonNull, isTrue);
+    expect(
+      first.document,
+      contains(
+        r'result { _fqType0: __typename ... on Zoo { __typename: id } ...Id @skip(if: $hide) }',
+      ),
+    );
+    expect(second.document, contains('result { __typename ...Id }'));
   });
 
   test('variable defaults do not relax nullability of list elements', () {

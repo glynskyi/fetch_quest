@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:gql/language.dart';
+import 'package:ktx/collections.dart' show KtxNumIterable;
 import 'package:material_ui/material_ui.dart';
 
 const _white = Color(0xFFF7F7FA);
@@ -38,7 +39,7 @@ class QueryInspector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final json = jsonEncode(variables);
-    final total = types.values.fold(0, (sum, count) => sum + count);
+    final total = types.values.sum;
     return Drawer(
       semanticLabel: 'Query inspector',
       backgroundColor: const Color(0xFF19191F),

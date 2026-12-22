@@ -165,26 +165,17 @@ final class GraphQLClient {
     GraphQLResult<Map<String, Object?>> response,
     T Function(Map<String, Object?>) decode,
   ) {
-    final data = response.data;
-    T? decoded;
-    if (data != null) {
-      try {
-        decoded = decode(data);
-      } catch (error, stackTrace) {
-        Error.throwWithStackTrace(
-          GraphQLProtocolException(
-            'Could not decode the operation data.',
-            cause: error,
-          ),
-          stackTrace,
-        );
-      }
+    try {
+      return response.mapData(decode);
+    } catch (error, stackTrace) {
+      Error.throwWithStackTrace(
+        GraphQLProtocolException(
+          'Could not decode the operation data.',
+          cause: error,
+        ),
+        stackTrace,
+      );
     }
-    return GraphQLResult(
-      data: decoded,
-      errors: response.errors,
-      extensions: response.extensions,
-    );
   }
 
   /// Executes [document] and returns the raw GraphQL data and errors.

@@ -15,17 +15,16 @@ final class Values {
   final used = <String>{};
 
   void arguments(
-    Iterable<InputValueDefinitionNode> definitions,
+    InputDefinitions definitions,
     Iterable<({NameNode name, ValueNode value})> values,
     NameNode at,
   ) {
-    final remaining = {for (final def in definitions) def.name.value: def};
     final seen = <String>{};
     for (final (:name, :value) in values) {
       if (!seen.add(name.value)) {
         fail('Duplicate argument or input field "${name.value}".', at: name);
       }
-      final def = remaining.remove(name.value);
+      final def = definitions.byName[name.value];
       if (def == null) {
         fail(
           'Unknown argument or input field "${name.value}" on ${at.value}.',
@@ -34,10 +33,11 @@ final class Values {
       }
       check(value, def.type, name, hasDefault: def.defaultValue != null);
     }
-    for (final def in remaining.values) {
-      if (def.type.isNonNull && def.defaultValue == null) {
+    if (seen.length == definitions.byName.length) return;
+    for (final name in definitions.requiredNames) {
+      if (!seen.contains(name)) {
         fail(
-          'Missing required argument or input field "${def.name.value}" on ${at.value}.',
+          'Missing required argument or input field "$name" on ${at.value}.',
           at: at,
         );
       }
@@ -99,7 +99,7 @@ final class Values {
         fail('Expected input object $name.', at: at);
       }
       arguments(
-        fields.values,
+        fields,
         value.fields.map((f) => (name: f.name, value: f.value)),
         at,
       );
