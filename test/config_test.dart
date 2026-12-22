@@ -163,7 +163,11 @@ void main() {
         file('lib/new.graphql').writeAsStringSync('query New { missing }');
         final failed = await run(generate);
         expect(failed.exitCode, 1);
-        expect(failed.stderr, contains('lib/new.graphql:1:'));
+        final source = p.join('lib', 'new.graphql');
+        expect(
+          failed.stderr,
+          contains('$source:1:13: Unknown field "Query.missing"'),
+        );
         expect(file(output).readAsStringSync(), before);
       },
     );

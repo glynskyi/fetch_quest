@@ -81,3 +81,11 @@ jobs:
         if: matrix.sdk == 'stable'
       - run: flutter pub publish --dry-run
         if: matrix.sdk == 'stable'
+      - name: Inspect the exported builder package with the local compiler
+        if: matrix.sdk == 'stable'
+        run: |
+          staging=$(mktemp -d)
+          git archive HEAD:packages/fetch_quest_builder | tar -xf - -C "$staging"
+          cd "$staging"
+          printf 'dependency_overrides:\n  fetch_quest:\n    path: %s\n' "$GITHUB_WORKSPACE" > pubspec_overrides.yaml
+          flutter pub publish --dry-run

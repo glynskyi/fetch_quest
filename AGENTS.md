@@ -8,6 +8,14 @@ the builder, remove those overrides, resolve hosted dependencies and verify
 the example with `dart run build_runner build --only-check` and
 `dart run fetch_quest generate --config lib/books/api.fetch_quest.yaml --check`.
 
+Publish the core from the clean repository root first. Its `.pubignore`
+excludes `packages/` from the core archive. For the builder, export the
+committed subtree to a fresh directory outside this Git checkout with
+`git archive HEAD:packages/fetch_quest_builder | tar -xf - -C "$staging"`.
+Use the hosted core there with no dependency overrides. Verify both
+pubspecs, the builder tests and the example. Run `flutter pub publish --dry-run`
+in the export and inspect every file before publishing from that directory.
+
 For each release, verify both the minimum Flutter SDK and stable. Run analysis,
 tests, both example generation checks, the offline examples, the benchmark and
 the pub dry run. Check the archive for unintended files before publishing.
