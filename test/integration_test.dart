@@ -68,44 +68,51 @@ void main() {
     expect(result.errors.single.path, ['book', 'subtitle']);
   });
 
-  test('typed mutation preserves omission, null, empty list and enums', () async {
-    expect(const BookPatch().toJson(), isEmpty);
-    expect(const BookPatch(tags: Optional.value(null)).toJson(), {
-      'tags': null,
-    });
-    expect(const BookPatch(subtitle: Optional.value('abc')).toJson(), {
-      'subtitle': 'abc',
-    });
-    final httpClient = MockClient((request) async {
-      final body = jsonDecode(request.body) as Map<String, Object?>;
-      expect(body['operationName'], 'EditBook');
-      expect(body['variables'], {
-        'id': '42',
-        'patch': {'subtitle': null, 'status': 'PUBLISHED', 'tags': <String>[]},
+  test(
+    'typed mutation preserves omission, null, empty list and enums',
+    () async {
+      expect(const BookPatch().toJson(), isEmpty);
+      expect(const BookPatch(tags: Optional.value(null)).toJson(), {
+        'tags': null,
       });
-      return http.Response(
-        '{"data":{"editBook":{"id":"42","label":"A","subtitle":null,"status":"PUBLISHED"}}}',
-        200,
+      expect(const BookPatch(subtitle: Optional.value('abc')).toJson(), {
+        'subtitle': 'abc',
+      });
+      final httpClient = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, Object?>;
+        expect(body['operationName'], 'EditBook');
+        expect(body['variables'], {
+          'id': '42',
+          'patch': {
+            'subtitle': null,
+            'status': 'PUBLISHED',
+            'tags': <String>[],
+          },
+        });
+        return http.Response(
+          '{"data":{"editBook":{"id":"42","label":"A","subtitle":null,"status":"PUBLISHED"}}}',
+          200,
+        );
+      });
+      final client = GraphQLClient.http(
+        Uri.https('example.org', '/graphql'),
+        client: httpClient,
       );
-    });
-    final client = GraphQLClient.http(
-      Uri.https('example.org', '/graphql'),
-      client: httpClient,
-    );
-    addTearDown(httpClient.close);
-    addTearDown(client.close);
-    final result = await client.execute(
-      const EditBook(
-        id: '42',
-        patch: BookPatch(
-          subtitle: Optional.value(null),
-          status: Optional.value(Status.PUBLISHED),
-          tags: Optional.value([]),
+      addTearDown(httpClient.close);
+      addTearDown(client.close);
+      final result = await client.execute(
+        const EditBook(
+          id: '42',
+          patch: BookPatch(
+            subtitle: Optional.value(null),
+            status: Optional.value(Status.PUBLISHED),
+            tags: Optional.value([]),
+          ),
         ),
-      ),
-    );
-    expect(result.data!.editBook.status, Status.PUBLISHED);
-  });
+      );
+      expect(result.data!.editBook.status, Status.PUBLISHED);
+    },
+  );
 
   test('wire text round-trips string literals and block strings', () {
     const source = r'''

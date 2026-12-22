@@ -7,7 +7,7 @@ Start with a named query that selects concrete object fields, then compare the o
 Use the local SDL and operation files you already maintain for [graphql_codegen](https://pub.dev/packages/graphql_codegen). Choose an operation such as `GetBook` from the [example](../example/books.graphql). Supply every fragment it uses, including transitive dependencies. Pass the schema separately.
 
 ```sh
-dart pub add fetch_quest
+flutter pub add fetch_quest
 dart run fetch_quest validate --schema example/schema.graphql example/books.graphql
 dart run fetch_quest generate --schema example/schema.graphql --output lib/books.fetch.dart example/books.graphql
 ```

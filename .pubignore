@@ -11,3 +11,5 @@ coverage/
 .gitignore
 .pubignore
 doc/api/
+.fvm/
+.fvmrc

@@ -1,4 +1,4 @@
-name: Dart
+name: Flutter
 
 on:
   push:
@@ -12,13 +12,14 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        sdk: ['3.11.0', stable]
+        sdk: ['3.50.4', stable]
     steps:
       - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+      - uses: subosito/flutter-action@v2
         with:
-          sdk: ${{ matrix.sdk }}
-      - run: dart pub get
+          channel: stable
+          flutter-version: ${{ matrix.sdk != 'stable' && matrix.sdk || '' }}
+      - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed .
         if: matrix.sdk == 'stable'
       - run: dart analyze --fatal-infos
@@ -28,5 +29,5 @@ jobs:
       - run: dart compile js -O2 example/example.dart -o .dart_tool/example.js
       - run: dart run benchmark/benchmark.dart
         if: matrix.sdk == 'stable'
-      - run: dart pub publish --dry-run
+      - run: flutter pub publish --dry-run
         if: matrix.sdk == 'stable'

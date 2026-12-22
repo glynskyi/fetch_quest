@@ -28,8 +28,8 @@ void main() {
     },
   };
   final source = generateSources(schema: schema, documents: documents);
-  if (!source.contains('final class GetBook15 ') ||
-      !source.contains('final class EditBook15 ')) {
+  if (!source.contains('final class const GetBook15(') ||
+      !source.contains('final class const EditBook15(')) {
     throw StateError('Generated source is missing benchmark operations.');
   }
   final sourceChecksum = source.codeUnits.fold(

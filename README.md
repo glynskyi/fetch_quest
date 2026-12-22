@@ -7,14 +7,14 @@ final result = await client.execute(const GetBook(id: '42'));
 print(result.data?.book?.label);
 ```
 
-Version **0.0.1** supports named queries and mutations over HTTP. The generator runs directly from the Dart CLI without a build configuration. See the [supported features](#supported-features) and [migration guide for graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/docs/migration.md) before moving an existing app.
+Version **0.0.1** supports named queries and mutations over HTTP. The generator runs directly from the Dart CLI without a build configuration. See the [supported features](#supported-features) and [migration guide for graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md) before moving an existing app.
 
 ## Quickstart
 
-Use Dart 3.11 or later. In a Dart or Flutter project, add the package as a regular dependency so the generated code can import its runtime.
+Use **Flutter 3.50.4 or later** with **Dart 3.14 or later**. Resolve dependencies through Flutter. The generated library and client use Dart and have no widget dependencies. Add Fetch Quest as a regular dependency so generated code can import the runtime.
 
 ```sh
-dart pub add fetch_quest
+flutter pub add fetch_quest
 ```
 
 ### 1. Save your schema and operation
@@ -54,7 +54,7 @@ query GetBook($id: ID!) {
 dart run fetch_quest generate --schema schema.graphql --output lib/books.g.dart books.graphql
 ```
 
-The generated `GetBook` constructor requires a string `id`. Its response has a nullable `book`, a non-null `label` from the alias, and a list of non-null authors. The unselected `Book.id` field is absent from the model.
+The generator uses constant primary constructors for operation and response classes. The generated `GetBook` constructor requires a string `id`. Its response has a nullable `book`, a non-null `label` from the alias, and a list of non-null authors. The unselected `Book.id` field is absent from the model.
 
 ### 3. Execute the query
 
@@ -87,7 +87,7 @@ Future<void> readBook(Uri endpoint) async {
 To try both a query and a mutation without a server, run the [complete example](https://github.com/glynskyi/fetch_quest/blob/main/example/example.dart) from this repository. It includes a [schema](https://github.com/glynskyi/fetch_quest/blob/main/example/schema.graphql), [operations](https://github.com/glynskyi/fetch_quest/blob/main/example/books.graphql), [generated library](https://github.com/glynskyi/fetch_quest/blob/main/example/books.g.dart) and a mock HTTP client.
 
 ```sh
-dart pub get
+flutter pub get
 dart run example/example.dart
 ```
 
@@ -168,6 +168,6 @@ dart test
 dart run benchmark/benchmark.dart
 ```
 
-The [benchmark](https://github.com/glynskyi/fetch_quest/blob/main/benchmark/README.md) measures validation, generation and response decoding separately. The [roadmap](https://github.com/glynskyi/fetch_quest/blob/main/docs/roadmap.md) describes the next milestones and their release checks. Report reproducible failures with a small schema, operation and expected result in the [issue tracker](https://github.com/glynskyi/fetch_quest/issues).
+The [benchmark](https://github.com/glynskyi/fetch_quest/blob/main/benchmark/README.md) measures validation, generation and response decoding separately. The [roadmap](https://github.com/glynskyi/fetch_quest/blob/main/doc/roadmap.md) describes the next milestones and their release checks. Report reproducible failures with a small schema, operation and expected result in the [issue tracker](https://github.com/glynskyi/fetch_quest/issues).
 
 [MIT license](https://github.com/glynskyi/fetch_quest/blob/main/LICENSE)

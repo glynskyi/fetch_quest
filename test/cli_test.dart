@@ -7,13 +7,15 @@ void main() {
   final packageRoot = Directory.current.path;
   late Directory workspace;
 
-  Future<ProcessResult> run(
-    List<String> arguments,
-  ) => Process.run(Platform.resolvedExecutable, [
-    '--packages=${p.join(packageRoot, '.dart_tool', 'package_config.json')}',
-    p.join(packageRoot, 'bin', 'fetch_quest.dart'),
-    ...arguments,
-  ], workingDirectory: workspace.path);
+  Future<ProcessResult> run(List<String> arguments) => Process.run(
+    Platform.resolvedExecutable,
+    [
+      '--packages=${p.join(packageRoot, '.dart_tool', 'package_config.json')}',
+      p.join(packageRoot, 'bin', 'fetch_quest.dart'),
+      ...arguments,
+    ],
+    workingDirectory: workspace.path,
+  );
 
   File file(String name) => File(p.join(workspace.path, name));
 
@@ -33,9 +35,8 @@ void main() {
 
   setUp(() {
     workspace = Directory.systemTemp.createTempSync('fetch_quest_cli_test-');
-    file(
-      'schema.graphql',
-    ).writeAsStringSync('type Query { greeting: String! count: Int! }');
+    file('schema.graphql')
+        .writeAsStringSync('type Query { greeting: String! count: Int! }');
     file('a.graphql').writeAsStringSync('query Greeting { greeting }');
     file('b.graphql').writeAsStringSync('query Count { count }');
   });

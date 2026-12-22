@@ -18,9 +18,8 @@ void main() {
       final source = emitDart(_program);
       expect(emitDart(_program), source);
       File(p.join(workspace.path, 'generated.dart')).writeAsStringSync(source);
-      File(
-        p.join(workspace.path, 'document.graphql'),
-      ).writeAsStringSync(_document);
+      File(p.join(workspace.path, 'document.graphql'))
+          .writeAsStringSync(_document);
       final runner = File(p.join(workspace.path, 'runner.dart'))
         ..writeAsStringSync(_runner);
 

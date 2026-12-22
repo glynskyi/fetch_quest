@@ -41,8 +41,7 @@ void main() {
     expect(
       () => validate(
         schema: schema,
-        document:
-            r'query Search($filters: [Filter] = []) { search(filters: $filters) }',
+        document: r'query Search($filters: [Filter] = []) { search(filters: $filters) }',
       ),
       throwsFormatException,
     );
@@ -72,8 +71,7 @@ void main() {
     expect(
       () => validate(
         schema: 'type Query { child: Query }',
-        document:
-            'query Read { ...Loop } fragment Loop on Query { child { ...Loop } }',
+        document: 'query Read { ...Loop } fragment Loop on Query { child { ...Loop } }',
       ),
       throwsFormatException,
     );
