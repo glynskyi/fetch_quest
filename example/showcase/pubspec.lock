@@ -77,10 +77,10 @@ packages:
     dependency: "direct main"
     description:
       name: fetch_quest
-      sha256: "59df16f96581050ce2a1ccd1c2c86d8dae8c1bd0d0550ed4c83c1d35876ce12e"
+      sha256: "7b0a2bbf632d3dfeae6eb3a1e7e23c9e02ac86d5a0faab531c901fb554dc0507"
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.4"
+    version: "0.0.5"
   flutter:
     dependency: "direct main"
     description: flutter

@@ -59,12 +59,15 @@ void main() {
           },
         },
       });
-      final result = await Catalog(GraphQLClient(transport)).load(
+      final response = await Catalog(GraphQLClient(transport)).load(
         medium: Medium.anime,
         ranking: Ranking.trending,
         page: 1,
         search: '  ',
       );
+      expect(response.errors, isEmpty);
+      expect(response.isPartial, isFalse);
+      final result = response.data!;
       expect(transport.request.operationName, 'Discover');
       expect(result.document, transport.request.document);
       expect(result.document, contains('isAdult: false'));
@@ -100,8 +103,17 @@ void main() {
   test('retains partial results and maps sparse scores by bucket', () async {
     final transport = _Transport({
       'errors': [
-        {'message': 'Banner unavailable'},
+        {
+          'message': 'Banner unavailable',
+          'path': ['catalog', 'media', 1, 'bannerImage'],
+          'extensions': {'code': 'MISSING_ART'},
+        },
+        {
+          'message': 'Cover unavailable',
+          'path': ['catalog', 'media', 1, 'coverImage'],
+        },
       ],
+      'extensions': {'requestId': 'test-42'},
       'data': {
         'catalog': {
           'media': [
@@ -124,12 +136,22 @@ void main() {
         },
       },
     });
-    final result = await Catalog(GraphQLClient(transport)).load(
+    final response = await Catalog(GraphQLClient(transport)).load(
       medium: Medium.manga,
       ranking: Ranking.rated,
       page: 1,
       search: '  air ',
     );
+    expect(response.isPartial, isTrue);
+    expect(response.extensions, {'requestId': 'test-42'});
+    expect(response.errors.map((e) => e.message), [
+      'Banner unavailable',
+      'Cover unavailable',
+    ]);
+    expect(response.errors.first.path, ['catalog', 'media', 1, 'bannerImage']);
+    expect(response.errors.first.extensions, {'code': 'MISSING_ART'});
+    expect(response.errors.last.path, ['catalog', 'media', 1, 'coverImage']);
+    final result = response.data!;
     expect(result.variables, {
       'medium': 'MANGA',
       'sort': 'SCORE_DESC',
@@ -139,7 +161,6 @@ void main() {
     });
     expect(result.activities, isEmpty);
     expect(result.activityCounts, isEmpty);
-    expect(result.warnings, ['Banner unavailable']);
     final item = result.titles.single;
     expect(item.title, 'On Air');
     expect(item.genres, ['Drama']);
@@ -168,7 +189,7 @@ void main() {
       ranking: Ranking.trending,
       page: 1,
     );
-    expect(page.titles.single.format, 'INTERACTIVE SERIES');
+    expect(page.data!.titles.single.format, 'INTERACTIVE SERIES');
   });
 
   test('empty later pages omit pulse and are valid results', () async {
@@ -177,27 +198,32 @@ void main() {
         'catalog': {'media': []},
       },
     });
-    final result = await Catalog(GraphQLClient(transport))
+    final response = await Catalog(GraphQLClient(transport))
         .load(medium: Medium.anime, ranking: Ranking.popular, page: 2);
+    final result = response.data!;
     expect(result.titles, isEmpty);
     expect(result.hasNext, isFalse);
     expect(result.variables['withPulse'], isFalse);
     expect(result.variables['sort'], 'POPULARITY_DESC');
   });
 
-  test('reports GraphQL failure when no catalog can be shown', () async {
+  test('keeps errors and extensions when data is null', () async {
     final transport = _Transport({
       'data': null,
       'errors': [
-        {'message': 'Catalog unavailable'},
+        {
+          'message': 'Catalog unavailable',
+          'path': ['catalog'],
+        },
       ],
+      'extensions': {'requestId': 'test-43'},
     });
-    await expectLater(
-      Catalog(GraphQLClient(transport))
-          .load(medium: Medium.anime, ranking: Ranking.trending, page: 1),
-      throwsA(
-        predicate((error) => error.toString().contains('Catalog unavailable')),
-      ),
-    );
+    final result = await Catalog(GraphQLClient(transport))
+        .load(medium: Medium.anime, ranking: Ranking.trending, page: 1);
+    expect(result.data, isNull);
+    expect(result.isPartial, isFalse);
+    expect(result.errors.single.message, 'Catalog unavailable');
+    expect(result.errors.single.path, ['catalog']);
+    expect(result.extensions, {'requestId': 'test-43'});
   });
 }

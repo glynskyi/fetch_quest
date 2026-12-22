@@ -58,7 +58,7 @@ class _HomeState extends State<_Home> {
   int _page = 1;
   int _serial = 0;
   bool _loading = true;
-  Snapshot? _snapshot;
+  GraphQLResult<Snapshot>? _response;
   String? _fault;
 
   @override
@@ -91,7 +91,14 @@ class _HomeState extends State<_Home> {
       // A slow response must not replace a more recent search.
       if (!mounted || ticket != _serial) return;
       setState(() {
-        _snapshot = result;
+        final page = result.data;
+        if (page == null || (page.titles.isEmpty && result.isPartial)) {
+          _fault = result.errors.isEmpty
+              ? 'AniList returned no catalog. Try again.'
+              : result.errors.map((error) => error.message).join('\n');
+        } else {
+          _response = result;
+        }
         _loading = false;
       });
     } catch (error) {
@@ -121,7 +128,7 @@ class _HomeState extends State<_Home> {
     }
     _ranking = ranking ?? _ranking;
     _page = page;
-    _snapshot = null;
+    _response = null;
     unawaited(_load());
   }
 
@@ -133,7 +140,11 @@ class _HomeState extends State<_Home> {
 
   @override
   Widget build(BuildContext context) {
-    final result = _snapshot;
+    final result = _response?.data;
+    final warnings = [
+      ?_fault,
+      ...?_response?.errors.map((error) => error.message),
+    ];
     return Scaffold(
       key: _scaffold,
       endDrawer: result == null
@@ -195,7 +206,7 @@ class _HomeState extends State<_Home> {
                     page: _page,
                     onPage: (page) => _browse(page: page),
                     onRanking: (ranking) => _browse(ranking: ranking),
-                    warning: _fault ?? result.warnings.firstOrNull,
+                    warning: warnings.isEmpty ? null : warnings.join('\n'),
                     refresh: _loading ? null : _load,
                   ),
                 ),

@@ -18,7 +18,6 @@ final class const Snapshot({
   required final bool hasNext,
   required final String document,
   required final Map<String, Object?> variables,
-  required final List<String> warnings,
   required final List<Activity> activities,
 }) {
   // Count each union type after merging the two aliased activity lists.
@@ -53,7 +52,7 @@ final class const Activity({
 });
 
 final class Catalog(final GraphQLClient _client) {
-  Future<Snapshot> load({
+  Future<GraphQLResult<Snapshot>> load({
     required Medium medium,
     required Ranking ranking,
     required int page,
@@ -75,34 +74,33 @@ final class Catalog(final GraphQLClient _client) {
       withPulse: page == 1 && term.isEmpty,
     );
     final result = await _client.execute(operation);
-    final warnings = result.errors.map((error) => error.message).toList();
-    final data = result.data;
-    final media = data?.catalog?.media?.nonNulls;
-    if (data == null ||
-        media == null ||
-        (media.isEmpty && warnings.isNotEmpty)) {
-      throw Exception(
-        warnings.isEmpty ? 'AniList returned no catalog.' : warnings.join('\n'),
+    final media = result.data?.catalog?.media?.nonNulls;
+    // A missing catalog is different from a successful empty page.
+    if (media == null) {
+      return GraphQLResult(
+        data: null,
+        errors: result.errors,
+        extensions: result.extensions,
       );
     }
-
-    // The global stream tends to contain only list updates. Sample recent
-    // posts in the same request and merge a post returned by both aliases once.
-    final seen = <int>{};
-    final activities = [
-      ...?data.pulse?.activities?.nonNulls.map(_update),
-      ...?data.posts?.activities?.nonNulls.map(_post),
-    ];
-    return Snapshot(
-      titles: List.unmodifiable(media.map((item) => _title(item, medium))),
-      hasNext: data.catalog?.pageInfo?.hasNextPage ?? false,
-      document: operation.document,
-      variables: Map.unmodifiable(operation.variables),
-      warnings: List.unmodifiable(warnings),
-      activities: List.unmodifiable(
-        activities.where((a) => a.id == null || seen.add(a.id!)),
-      ),
-    );
+    return result.mapData((data) {
+      // The global stream tends to contain only list updates. Sample recent
+      // posts in the same request and merge a post returned by both aliases once.
+      final seen = <int>{};
+      final activities = [
+        ...?data.pulse?.activities?.nonNulls.map(_update),
+        ...?data.posts?.activities?.nonNulls.map(_post),
+      ];
+      return Snapshot(
+        titles: List.unmodifiable(media.map((item) => _title(item, medium))),
+        hasNext: data.catalog?.pageInfo?.hasNextPage ?? false,
+        document: operation.document,
+        variables: Map.unmodifiable(operation.variables),
+        activities: List.unmodifiable(
+          activities.where((a) => a.id == null || seen.add(a.id!)),
+        ),
+      );
+    });
   }
 }
 

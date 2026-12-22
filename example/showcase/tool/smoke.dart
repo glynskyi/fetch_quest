@@ -7,9 +7,13 @@ import 'package:ktx/collections.dart' show KtxNumIterable;
 Future<void> main() async {
   final client = createAniListClient();
   try {
-    final page = await Catalog(client)
+    final result = await Catalog(client)
         .load(medium: Medium.anime, ranking: Ranking.trending, page: 1);
-    if (page.warnings.isNotEmpty) throw StateError(page.warnings.join('\n'));
+    if (result.errors.isNotEmpty) {
+      throw StateError(result.errors.map((error) => error.message).join('\n'));
+    }
+    final page = result.data;
+    if (page == null) throw StateError('AniList returned no catalog.');
     final counts = page.activityCounts;
     final chart = page.titles.any((item) => item.counts.any((n) => n > 0));
     if (page.titles.length != 12 ||

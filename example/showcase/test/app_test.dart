@@ -13,12 +13,17 @@ const _longTitle =
 
 final class _Transport implements GraphQLTransport {
   final requests = <GraphQLRequest>[];
+  Map<String, Object?>? nextResponse;
   bool failNext = false;
   bool stallNext = false;
 
   @override
   Future<Map<String, Object?>> send(GraphQLRequest request) async {
     requests.add(request);
+    if (nextResponse case final response?) {
+      nextResponse = null;
+      return response;
+    }
     if (stallNext) {
       stallNext = false;
       await request.abortTrigger!;
@@ -120,6 +125,58 @@ void main() {
       expect(transport.requests, hasLength(3));
     },
   );
+
+  testWidgets('partial titles display every warning until refresh', (
+    tester,
+  ) async {
+    final transport = _Transport()
+      ..nextResponse = {
+        'data': {
+          'catalog': {
+            'media': [
+              {
+                'id': 7,
+                'title': {'english': 'Dawn'},
+              },
+            ],
+          },
+        },
+        'errors': [
+          {'message': 'Banner unavailable'},
+          {'message': 'Cover unavailable'},
+        ],
+      };
+    await _launch(tester, const Size(1440, 900), transport);
+    expect(find.text('Dawn'), findsWidgets);
+    expect(find.text('Banner unavailable\nCover unavailable'), findsOneWidget);
+    await _tap(tester, find.byTooltip('Refresh results'));
+    expect(find.textContaining('unavailable'), findsNothing);
+    expect(find.text('Orbit'), findsWidgets);
+  });
+
+  testWidgets('missing catalog and empty partial pages allow manual retry', (
+    tester,
+  ) async {
+    final transport = _Transport()
+      ..nextResponse = {
+        'data': {'catalog': null},
+      };
+    await _launch(tester, const Size(320, 640), transport);
+    expect(find.textContaining('returned no catalog'), findsOneWidget);
+    transport.nextResponse = {
+      'data': {
+        'catalog': {'media': []},
+      },
+      'errors': [
+        {'message': 'Catalog unavailable'},
+      ],
+    };
+    await _tap(tester, find.text('Retry'));
+    expect(find.text('Catalog unavailable'), findsOneWidget);
+    await _tap(tester, find.text('Retry'));
+    expect(transport.requests, hasLength(3));
+    expect(find.text('Explore anime'), findsOneWidget);
+  });
 
   testWidgets('a timed-out query waits for a manual retry', (tester) async {
     final transport = _Transport()..stallNext = true;
