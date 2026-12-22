@@ -2,14 +2,31 @@
 
 # Fetch Quest
 
-Fetch Quest is a schema-first GraphQL code generator and typed client for Dart and Flutter. Validate operations against a local schema and generate typed variables and response models with the standalone CLI or [build_runner](#generate-with-build_runner). Requires Flutter 3.50.0 and Dart 3.14 or later.
+Fetch Quest is a schema-first GraphQL code generator and typed client for Dart and Flutter. It checks your operations against a local schema and generates Dart models for the fields you select. Requires Flutter 3.50.0 and Dart 3.14 or later.
+
+Run codegen without build_runner using the standalone CLI, or add [fetch_quest_builder](https://pub.dev/packages/fetch_quest_builder) for [watch mode](#generate-with-build_runner). Both workflows can share one YAML file. The CLI also accepts file paths directly.
+
+The [quickstart](#quickstart) query selects `label: title`. The generated `GetBook` constructor requires an ID, and the alias becomes the Dart field `book.label`.
 
 ```dart
 final result = await client.execute(const GetBook(id: '42'));
 print(result.data?.book?.label);
 ```
 
-Both workflows share one YAML configuration. Use the CLI on its own or install [fetch_quest_builder](https://pub.dev/packages/fetch_quest_builder) to regenerate Dart as you edit GraphQL files. See the [supported features](#supported-features) and [side-by-side comparison with graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md).
+- **Validate in CI.** Check operations and shared fragments against your SDL schema with the [validator](#validation-and-generation). Use `generate --check` to catch stale Dart files.
+- **Model API types.** Map [custom scalars](#custom-scalars) to Dart types such as `DateTime` with a scalar codec. Switch over [unions and interfaces](#interfaces-unions-and-conditional-fields) with sealed classes.
+- **Handle partial data.** Run queries and mutations over HTTP and inspect [data and errors](#partial-data) together. For live updates, the [WebSocket transport](#subscriptions) returns a Dart stream for each subscription.
+
+See the [supported features](#supported-features) and [side-by-side comparison with graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md).
+
+## Offline example
+
+From the repository root, run a [query and mutation](https://github.com/glynskyi/fetch_quest/blob/main/example/example.dart) against a mock HTTP client. The [schema](https://github.com/glynskyi/fetch_quest/blob/main/example/schema.graphql), [operations](https://github.com/glynskyi/fetch_quest/blob/main/example/books.graphql) and [generated library](https://github.com/glynskyi/fetch_quest/blob/main/example/books.g.dart) are included.
+
+```sh
+flutter pub get
+dart run example/example.dart
+```
 
 ## Live Flutter example
 
@@ -96,13 +113,6 @@ Future<void> readBook(Uri endpoint) async {
     client.close();
   }
 }
-```
-
-To try both a query and a mutation without a server, run the [complete example](https://github.com/glynskyi/fetch_quest/blob/main/example/example.dart) from this repository. It includes a [schema](https://github.com/glynskyi/fetch_quest/blob/main/example/schema.graphql), [operations](https://github.com/glynskyi/fetch_quest/blob/main/example/books.graphql), [generated library](https://github.com/glynskyi/fetch_quest/blob/main/example/books.g.dart) and a mock HTTP client.
-
-```sh
-flutter pub get
-dart run example/example.dart
 ```
 
 ## Validation and generation

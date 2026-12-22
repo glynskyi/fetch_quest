@@ -1,5 +1,26 @@
 # Finding Fetch Quest on pub.dev
 
+## Search baseline for 0.0.7
+
+On 22 December 2026 at 20:10 UTC, [Fetch Quest 0.0.7](https://pub.dev/packages/fetch_quest/versions/0.0.7) had 160/160 pub points and four likes. These positions use the default [pub.dev search order](https://pub.dev/help/search#ranking) before the description and topic changes. A dash means the package did not match.
+
+| Search | Position |
+| --- | ---: |
+| `graphql watch` | 1 |
+| `graphql build_runner` | 4 |
+| `graphql code generator` | 8 |
+| `graphql schema` | 9 |
+| `graphql codegen` | 15 |
+| `graphql fragments` | 16 |
+| `graphql validation` | 16 |
+| `graphql code generation` | 21 |
+| `graphql websocket client` | — |
+| `graphql subscriptions` | — |
+
+For the next release, keep `graphql`, `codegen` and `gql`. Add `code-generation` and `schema-validation` so developers searching for those tasks can find the package. This gives up the exact `topic:graphql-client` and `topic:schema` filters. The description now mentions WebSocket subscriptions, and the README links to an offline example before the longer setup instructions.
+
+After the release is indexed, compare the same queries and filters. Record the date, version and score with the results. Changes in rankings alone cannot establish which searches led to installs.
+
 ## Baseline for 0.0.4
 
 On 22 December 2026 at 01:32 UTC, [pub.dev](https://pub.dev/api/packages/fetch_quest) served **0.0.3**. The [score report](https://pub.dev/api/packages/fetch_quest/score) showed 160/160 points, four likes and no 30-day download figure. Positions use the first two pages in default order. A dash means absent from the first 20.
@@ -13,7 +34,7 @@ On 22 December 2026 at 01:32 UTC, [pub.dev](https://pub.dev/api/packages/fetch_q
 | [graphql client sdk:flutter](https://pub.dev/api/search?q=graphql%20client%20sdk%3Aflutter) | — | ferry |
 | [topic:graphql topic:codegen](https://pub.dev/api/search?q=topic%3Agraphql%20topic%3Acodegen) | 14 | gql_build |
 
-Keep both “GraphQL code generator” and “codegen without build_runner” in the description. These snapshots cannot explain the ranking changes or measure installs.
+The 0.0.4 description kept both “GraphQL code generator” and “codegen without build_runner”. These snapshots cannot explain the ranking changes or measure installs.
 
 Developers migrating from [graphql’s SocketClientConfig](https://pub.dev/documentation/graphql/latest/graphql/SocketClientConfig-class.html) may look for an inactivity timeout and a reconnect delay. Show how a quiet subscription can stay connected while [Dart’s native WebSocket](https://api.dart.dev/dart-io/WebSocket/pingInterval.html) receives pongs. Explain separately when `resetRetriesAfter` restores the retry budget and how to recover missed events after reconnecting.
 
