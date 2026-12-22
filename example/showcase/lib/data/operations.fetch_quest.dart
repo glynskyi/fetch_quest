@@ -26,7 +26,7 @@ final class const Discover({
   Map<String, Object?> get variables => {
     "medium": medium.value,
     "sort": sort.value,
-    "page": page,
+    "page": _checkedInt(page),
     if (search case fq.Present(:final value))
       "search": value,
     "withPulse": withPulse,
@@ -88,17 +88,17 @@ final class const DiscoverDataCatalogMedia({
 }) implements FragmentTitleDetails {
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMedia(
-        id: data["id"]! as int,
+        id: _checkedInt(data["id"]),
         title: _decodeNullable(data["title"], (value) => DiscoverDataCatalogMediaTitle.fromJson(value! as Map<String, Object?>)),
         coverImage: _decodeNullable(data["coverImage"], (value) => DiscoverDataCatalogMediaCoverImage.fromJson(value! as Map<String, Object?>)),
         bannerImage: data["bannerImage"] as String?,
         genres: _decodeNullable(data["genres"], (value) => _decodeList(value, (item) => item as String?)),
         startDate: _decodeNullable(data["startDate"], (value) => DiscoverDataCatalogMediaStartDate.fromJson(value! as Map<String, Object?>)),
         format: _decodeNullable(data["format"], (value) => MediaFormat.fromJson(value)),
-        episodes: data["episodes"] as int?,
-        chapters: data["chapters"] as int?,
-        score: data["score"] as int?,
-        popularity: data["popularity"] as int?,
+        episodes: _decodeNullable(data["episodes"], _checkedInt),
+        chapters: _decodeNullable(data["chapters"], _checkedInt),
+        score: _decodeNullable(data["score"], _checkedInt),
+        popularity: _decodeNullable(data["popularity"], _checkedInt),
         synopsis: data["synopsis"] as String?,
         siteUrl: data["siteUrl"] as String?,
         stats: _decodeNullable(data["stats"], (value) => DiscoverDataCatalogMediaStats.fromJson(value! as Map<String, Object?>)),
@@ -132,7 +132,7 @@ final class const DiscoverDataCatalogMediaStartDate({
 }) implements FragmentTitleDetailsStartDate {
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMediaStartDate(
-        year: data["year"] as int?,
+        year: _decodeNullable(data["year"], _checkedInt),
       );
 }
 
@@ -151,8 +151,8 @@ final class const DiscoverDataCatalogMediaStatsScoreDistribution({
 }) {
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMediaStatsScoreDistribution(
-        score: data["score"] as int?,
-        amount: data["amount"] as int?,
+        score: _decodeNullable(data["score"], _checkedInt),
+        amount: _decodeNullable(data["amount"], _checkedInt),
       );
 }
 
@@ -191,11 +191,11 @@ final class const DiscoverDataPulseActivitiesListActivity({
 
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataPulseActivitiesListActivity(
-        id: data["id"]! as int,
+        id: _checkedInt(data["id"]),
         category: _decodeNullable(data["category"], (value) => ActivityType.fromJson(value)),
-        createdAt: data["createdAt"]! as int,
-        likeCount: data["likeCount"]! as int,
-        replyCount: data["replyCount"]! as int,
+        createdAt: _checkedInt(data["createdAt"]),
+        likeCount: _checkedInt(data["likeCount"]),
+        replyCount: _checkedInt(data["replyCount"]),
       );
 }
 
@@ -218,10 +218,10 @@ final class const DiscoverDataPulseActivitiesTextActivity({
 
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataPulseActivitiesTextActivity(
-        id: data["id"]! as int,
-        createdAt: data["createdAt"]! as int,
-        likeCount: data["likeCount"]! as int,
-        replyCount: data["replyCount"]! as int,
+        id: _checkedInt(data["id"]),
+        createdAt: _checkedInt(data["createdAt"]),
+        likeCount: _checkedInt(data["likeCount"]),
+        replyCount: _checkedInt(data["replyCount"]),
       );
 }
 
@@ -286,10 +286,10 @@ final class const DiscoverDataPostsActivitiesTextActivity({
 
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataPostsActivitiesTextActivity(
-        id: data["id"]! as int,
-        createdAt: data["createdAt"]! as int,
-        likeCount: data["likeCount"]! as int,
-        replyCount: data["replyCount"]! as int,
+        id: _checkedInt(data["id"]),
+        createdAt: _checkedInt(data["createdAt"]),
+        likeCount: _checkedInt(data["likeCount"]),
+        replyCount: _checkedInt(data["replyCount"]),
       );
 }
 
@@ -636,6 +636,11 @@ bool _validEnumName(String value) =>
     !value.startsWith('__') &&
     value != 'true' && value != 'false' && value != 'null' &&
     _enumName.hasMatch(value);
+
+int _checkedInt(Object? value) => switch (value) {
+  int n when n >= -2147483648 && n <= 2147483647 => n,
+  _ => throw const FormatException('Expected a signed 32-bit GraphQL Int.'),
+};
 
 T? _decodeNullable<T>(
   Object? value,
