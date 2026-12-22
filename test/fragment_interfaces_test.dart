@@ -23,6 +23,7 @@ type Author implements Node { id: ID! name: String! }
 const _documents = {
   'fragments.graphql': r'''
 fragment Identity on Node { id }
+fragment TypeField on Node { __typename }
 fragment AuthorFields on Author { display: name }
 fragment BookFields on Book {
   ...Identity
@@ -55,6 +56,9 @@ query Guard($show: Boolean!) {
   node { ... @skip(if: $show) { ...Identity } }
 }
 query FragmentClashes { book { ...Clashes } }
+query GuardedType($details: Boolean!) {
+  node { _fqType0: id ...TypeField @include(if: $details) }
+}
 query Mixed($show: Boolean!) {
   node { ...MaybeId ... on Book { class: id } class2: id }
 }
@@ -213,6 +217,21 @@ String collision(FragmentClashes2 value) =>
     '${value.class3}${value.gql_x2}${value.fromJson2}${value.rawData2}${value.Status2}';
 
 void main() {
+  for (final details in [true, false]) {
+    final op = GuardedType(details: details);
+    assert(op.document.contains('_fqType1: __typename'));
+    for (final name in ['Book', 'Future']) {
+      final node = op.decode({
+        'node': {
+          '_fqType0': '1',
+          '_fqType1': name,
+          if (details) '__typename': name,
+        },
+      }).node;
+      assert(node.gqlTypeName == name);
+      assert(node.gql__typename == (details ? name : null));
+    }
+  }
   const book = {
     '__typename': 'Book',
     'ReadDataNodeBookAuthors': '1',

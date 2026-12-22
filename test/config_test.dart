@@ -45,7 +45,11 @@ void main() {
       ]);
       expect(project.outputPath, 'lib/books.fetch_quest.dart');
       expect(project.documentCount, 2);
-      project.validate();
+      expect(project.validate(), (
+        operationCount: 2,
+        fragmentCount: 0,
+        documentCount: 2,
+      ));
       expect(
         project.generate(),
         generateSources(
@@ -131,11 +135,47 @@ void main() {
     tearDown(() => dir.deleteSync(recursive: true));
 
     test(
+      'reports operations separately from files and shared fragments',
+      () async {
+        const operations = 'query A { ...Status } query B { ...Status }';
+        const shared = 'fragment Status on Query { status }';
+        file('lib/nested/read.graphql').writeAsStringSync(operations);
+        file('lib/shared.graphql').writeAsStringSync(shared);
+        for (final args in [
+          ['validate', '--config', _manifest],
+          [
+            'validate',
+            '--schema',
+            'lib/schema.graphql',
+            'lib/shared.graphql',
+            'lib/nested/read.graphql',
+            'lib/./shared.graphql',
+          ],
+        ]) {
+          final result = await run(args);
+          expect(result.exitCode, 0, reason: result.stderr.toString());
+          expect(
+            result.stdout.toString().trim(),
+            'Validated 2 operations and 1 fragment in 2 files.',
+          );
+        }
+        expect(validate(schema: _schema, document: '$operations $shared'), (
+          operationCount: 2,
+          fragmentCount: 1,
+          documentCount: 1,
+        ));
+      },
+    );
+
+    test(
       'validate, generate and check share the same input set as explicit flags',
       () async {
         final result = await run(['validate', '--config', _manifest]);
         expect(result.exitCode, 0, reason: result.stderr.toString());
-        expect(result.stdout, contains('Validated 1 operation'));
+        expect(
+          result.stdout.toString().trim(),
+          'Validated 1 operation and 0 fragments in 1 file.',
+        );
         expect((await run(check)).exitCode, 1);
         expect(file(output).existsSync(), isFalse);
         expect((await run(generate)).exitCode, 0);

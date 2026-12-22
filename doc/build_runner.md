@@ -10,8 +10,8 @@ Use Flutter 3.50.0 or later with Dart 3.14 or later. Run these commands
 from the package root.
 
 ```sh
-flutter pub add 'fetch_quest:^0.0.7'
-flutter pub add 'dev:fetch_quest_builder:^0.0.2' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'fetch_quest:^0.0.8'
+flutter pub add 'dev:fetch_quest_builder:^0.0.3' 'dev:build_runner:^2.16.2+1'
 ```
 
 Create `lib/graphql/schema.graphql` with `type Query { title: String! }` and

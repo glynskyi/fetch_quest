@@ -133,7 +133,7 @@ final class FetchQuestProject {
   }
 
   /// Validates the schema, mapped scalars and all documents without emitting Dart.
-  void validate() => validateSources(
+  ValidationSummary validate() => validateSources(
     schema: _schema,
     schemaName: _schemaName,
     documents: _documents,

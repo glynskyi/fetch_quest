@@ -154,7 +154,31 @@ Terminal errors and completion still end the stream. During a prolonged outage, 
 
 ### Reconcile after reconnecting
 
-A reconnect can miss events or deliver duplicates. Fetch Quest does not replay events or advance a cursor. Make updates idempotent. For example, store each book by ID and replace its state only when an incoming revision is newer. If you detect a gap in a server-provided sequence, fetch the latest snapshot and reconcile it with any newer events. If your server supports replay, start a new subscription with the last processed cursor to recover missing events.
+A book can change during a disconnect and then stay quiet. Use `onResubscribe` to request a fresh snapshot even if the server sends no further events. For example, pass a function that schedules a book query in your repository.
+
+```dart
+WebSocketSubscriptionTransport bookUpdates(
+  Uri endpoint,
+  void Function(String id) requestRefresh,
+) {
+  return WebSocketSubscriptionTransport(
+    endpoint,
+    reconnectDelays: const [Duration(seconds: 1), Duration(seconds: 5)],
+    onResubscribe: (request) {
+      if (request.operationName != 'WatchBook') return;
+      if (request.variables['id'] case final String id) {
+        requestRefresh(id);
+      }
+    },
+  );
+}
+```
+
+Each listener tracks its own sends. The first `subscribe` frame never triggers the callback, even after several failed connection attempts. On subsequent connections, the callback runs once when the client queues `subscribe` after `connection_ack`. At this point the server has acknowledged the connection. It may still reject the operation. The callback receives the original request, so keep nested variable values immutable.
+
+The callback runs synchronously, including when a handshake already in progress finishes during a pause. It adds no stream event. Handle refresh failures in your application. An uncaught callback exception reaches the listener's Dart error zone and leaves the socket running.
+
+Updates can arrive while a refresh is in flight. If the server supplies revisions, apply snapshots and events only when their revision is newer than the stored one. For example, ignore a snapshot at revision 7 if an event has already advanced the book to revision 8. Discard late refreshes after cancellation or sign-out. Fetch Quest does not replay missed events or filter duplicates. For a service with cursor-based replay, start a new subscription with the last processed cursor.
 
 ## Lifecycle and errors
 

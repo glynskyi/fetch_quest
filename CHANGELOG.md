@@ -1,3 +1,12 @@
+## 0.0.8
+
+- Read `statusCode` on results and exceptions after the HTTP client receives response headers. Mapping data, strict reads, decoding failures and interrupted response bodies retain the status.
+- Use `WebSocketSubscriptionTransport.onResubscribe` to refresh a quiet feed when the client queues another subscription after a disconnect. The callback skips the initial send. It does not guarantee delivery or replay.
+- Keep conditional `__typename` selections separate from the generated discriminator, including through shared fragments.
+- Regenerate models to check signed 32-bit `Int` and finite `Float` values in variables, nested inputs and responses. Out-of-range numbers now fail encoding or decoding. Custom scalar mappings retain their own rules.
+- Get operation, named fragment and document counts from CLI validation or the `ValidationSummary` returned by `validate`, `validateSources` and `FetchQuestProject.validate`.
+- Pair the CLI with [fetch_quest_builder 0.0.3](https://pub.dev/packages/fetch_quest_builder) for the same checks in build_runner. The README now starts with an offline example and links to the validation and transport guides.
+
 ## 0.0.7
 
 - Read `GraphQLResult.dataOrThrow` for operations that require complete data. A `GraphQLResponseException` retains the original result. Typed decoding failures expose the parsed response through `GraphQLProtocolException.rawResult`.

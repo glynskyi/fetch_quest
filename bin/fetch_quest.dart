@@ -115,8 +115,7 @@ Future<void> main(List<String> arguments) async {
             .map((file) => p.split(p.relative(file.path)).join('/')),
       );
       if (command.name == 'validate') {
-        project.validate();
-        stdout.writeln('Validated ${project.documentCount} operation file(s).');
+        _report(project.validate());
       } else {
         final parent = File(project.outputPath).parent;
         if (!p.isWithin(
@@ -166,13 +165,13 @@ void _run(ArgResults command) {
   };
 
   if (command.name == 'validate') {
-    validateSources(
+    final summary = validateSources(
       schema: schema,
       documents: documents,
       schemaName: schemaPath,
       scalars: scalars,
     );
-    stdout.writeln('Validated ${documents.length} operation file(s).');
+    _report(summary);
     return;
   }
 
@@ -190,6 +189,16 @@ void _run(ArgResults command) {
         command.option('unknown-enums')!,
       ),
     ),
+  );
+}
+
+void _report(ValidationSummary summary) {
+  String count(int value, String noun) =>
+      '$value $noun${value == 1 ? '' : 's'}';
+  stdout.writeln(
+    'Validated ${count(summary.operationCount, 'operation')} and '
+    '${count(summary.fragmentCount, 'fragment')} in '
+    '${count(summary.documentCount, 'file')}.',
   );
 }
 

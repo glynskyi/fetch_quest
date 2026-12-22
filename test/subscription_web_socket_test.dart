@@ -502,6 +502,137 @@ void main() {
     await peer.expectClosed(4400);
   });
 
+  test('only repeated subscribe frames notify, even without events', () async {
+    final server = await _Server.bind();
+    final notices = <GraphQLRequest>[];
+    final client = server.client(
+      reconnectDelays: List.filled(4, Duration.zero),
+      onResubscribe: notices.add,
+    );
+    final results = client
+        .subscribeRaw(
+          _document,
+          operationName: 'Watch',
+          variables: {'id': '42'},
+        )
+        .toList();
+
+    final failed = await server.peer;
+    await failed.read();
+    await failed.socket.close(1001);
+    final first = await server.peer;
+    await first.acknowledge();
+    expect(notices, isEmpty);
+    await first.socket.close(1001);
+
+    final interrupted = await server.peer;
+    await interrupted.read();
+    await interrupted.socket.close(1011);
+    final second = await server.peer;
+    expect(notices, isEmpty);
+    await second.acknowledge();
+    expect(notices.single.operationName, 'Watch');
+    expect(notices.single.document, _document);
+    expect(notices.single.variables, {'id': '42'});
+    await second.socket.close(1001);
+
+    final third = await server.peer;
+    final id = await third.acknowledge();
+    expect(notices, hasLength(2));
+    expect(notices.last, same(notices.first));
+    third.send({'id': id, 'type': 'complete'});
+    expect(await results, isEmpty);
+    expect(notices, hasLength(2));
+  });
+
+  test('resubscribe observer errors reach the listener zone only', () async {
+    final server = await _Server.bind();
+    const error = FormatException('observer failed');
+    final client = server.client(
+      reconnectDelays: [Duration.zero],
+      onResubscribe: (_) => throw error,
+    );
+    final errors = <Object>[];
+    final stream = client.subscribeRaw(_document);
+    final results = runZonedGuarded(
+      stream.toList,
+      (error, trace) => errors.add(error),
+    )!;
+    final first = await server.peer;
+    await first.acknowledge();
+    await first.socket.close(1001);
+    final second = await server.peer;
+    final id = await second.acknowledge();
+    expect(errors, [same(error)]);
+    second.send({
+      'type': 'next',
+      'id': id,
+      'payload': {
+        'data': {'value': 7},
+      },
+    });
+    second.send({'type': 'complete', 'id': id});
+    expect((await results).single.data, {'value': 7});
+    expect(errors, [same(error)]);
+  });
+
+  test('the observer can close the client during resubscription', () async {
+    final server = await _Server.bind();
+    late final GraphQLClient client;
+    client = server.client(
+      reconnectDelays: [Duration.zero],
+      onResubscribe: (_) => client.close(),
+    );
+    final results = client.subscribeRaw(_document).toList();
+    final first = await server.peer;
+    await first.acknowledge();
+    await first.socket.close(1001);
+    final second = await server.peer;
+    final id = await second.acknowledge();
+    expect(await second.read(), {'id': id, 'type': 'complete'});
+    await second.expectClosed(1000);
+    expect(await results, isEmpty);
+    expect(server.attempts, 2);
+  });
+
+  test('an in-flight reconnect can notify while delivery is paused', () async {
+    final server = await _Server.bind();
+    var notifications = 0;
+    final client = server.client(
+      reconnectDelays: [Duration.zero],
+      onResubscribe: (_) => notifications++,
+    );
+    final events = <Object?>[];
+    final done = Completer<void>();
+    final listener = client
+        .subscribeRaw(_document)
+        .listen(
+          (event) => events.add(event.data?['value']),
+          onDone: done.complete,
+        );
+    final first = await server.peer;
+    await first.acknowledge();
+    await first.socket.close(1001);
+    final second = await server.peer;
+    listener.pause();
+    final id = await second.acknowledge();
+    expect(notifications, 1);
+    second.send({
+      'type': 'next',
+      'id': id,
+      'payload': {
+        'data': {'value': 8},
+      },
+    });
+    second.send({'type': 'complete', 'id': id});
+    await second.expectClosed(1000);
+    expect(events, isEmpty);
+    listener.resume();
+    await done.future;
+    expect(events, [8]);
+    expect(notifications, 1);
+  });
+
   test(
     'refreshes both credentials and reuses the request on repeated retries',
     () async {
@@ -607,11 +738,15 @@ void main() {
     final server = await _Server.bind();
     const threshold = Duration(milliseconds: 200);
     final delays = [Duration.zero];
+    final resumed = <Object?>[];
     final client = server.client(
       reconnectDelays: delays,
       resetRetriesAfter: threshold,
+      onResubscribe: (request) => resumed.add(request.variables['id']),
     );
-    final results = client.subscribeRaw(_document).toList();
+    final results = client
+        .subscribeRaw(_document, variables: {'id': 'a'})
+        .toList();
     final first = await server.peer;
     await first.acknowledge();
     await first.socket.close(1001);
@@ -619,11 +754,12 @@ void main() {
     await stable.acknowledge();
 
     final check = expectLater(
-      client.subscribeRaw(_document),
+      client.subscribeRaw(_document, variables: {'id': 'b'}),
       emitsInOrder([emitsError(isA<GraphQLTransportException>()), emitsDone]),
     );
     final other = await server.peer;
     await other.acknowledge();
+    expect(resumed, ['a']);
     await other.socket.close(1001);
     final unstable = await server.peer;
     expect(await unstable.read(), {'type': 'connection_init'});
@@ -641,6 +777,7 @@ void main() {
     recovered.send({'id': id, 'type': 'complete'});
     expect(await results, isEmpty);
     expect(server.attempts, 5);
+    expect(resumed, ['a', 'a', 'b']);
   });
 
   for (final retries in [0, 2]) {
@@ -684,9 +821,11 @@ void main() {
         final server = await _Server.bind();
         const delay = Duration(minutes: 3);
         final backoff = Completer<Timer>();
+        var resumed = 0;
         final client = server.client(
           reconnectDelays: [delay],
           repeatLastReconnectDelay: true,
+          onResubscribe: (_) => resumed++,
         );
         var retries = 0;
         // Observe the actual backoff timer so cancellation cannot race socket EOF.
@@ -717,15 +856,18 @@ void main() {
         }
         expect(timer.isActive, isFalse);
         expect(server.attempts, 2);
+        expect(resumed, 1);
       },
     );
   }
 
   test('pausing defers a repeated reconnect until resume', () async {
     final server = await _Server.bind();
+    var resumed = 0;
     final client = server.client(
       reconnectDelays: const [Duration(milliseconds: 5)],
       repeatLastReconnectDelay: true,
+      onResubscribe: (_) => resumed++,
     );
     final listener = client.subscribeRaw(_document).listen(null);
     final first = await server.peer;
@@ -737,9 +879,11 @@ void main() {
     await second.socket.close(1001);
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(server.attempts, 2);
+    expect(resumed, 1);
     listener.resume();
     final recovered = await server.peer;
     final id = await recovered.acknowledge();
+    expect(resumed, 2);
     await listener.cancel();
     expect(await recovered.read(), {'type': 'complete', 'id': id});
     await recovered.expectClosed(1000);
@@ -897,6 +1041,7 @@ final class _Server {
     FutureOr<Map<String, String>> Function()? upgradeHeaders,
     bool allowSingleError = false,
     List<Duration> reconnectDelays = const [],
+    void Function(GraphQLRequest)? onResubscribe,
     bool repeatLastReconnectDelay = false,
     Duration? resetRetriesAfter,
     Duration? pingInterval,
@@ -910,6 +1055,7 @@ final class _Server {
         upgradeHeaders: upgradeHeaders,
         allowSingleError: allowSingleError,
         reconnectDelays: reconnectDelays,
+        onResubscribe: onResubscribe,
         repeatLastReconnectDelay: repeatLastReconnectDelay,
         resetRetriesAfter: resetRetriesAfter,
         pingInterval: pingInterval,

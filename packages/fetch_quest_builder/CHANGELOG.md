@@ -1,3 +1,8 @@
+## 0.0.3
+
+- Generate Dart with Fetch Quest 0.0.8. Conditional `__typename` selections use a separate discriminator when needed. Generated models validate GraphQL `Int` and `Float` values in inputs and responses.
+- Check alias edits and restores with both build_runner and the CLI on build 4 and 5. The read-only checks detect stale output and leave it unchanged.
+
 ## 0.0.2
 
 - Generate Dart with Fetch Quest 0.0.7. Generated libraries use sorted imports, explicit non-null reads and Dart 3.14 constructors.

@@ -42,6 +42,8 @@ final class _Emitter {
   );
   bool _usesNullableDecoder = false;
   bool _usesListDecoder = false;
+  bool _usesInt = false;
+  bool _usesFloat = false;
   bool _nonStandardMember = false;
   bool _nonStandardConstant = false;
 
@@ -96,6 +98,26 @@ final class _Emitter {
     }
     for (final entry in program.inputs.entries) {
       _writeInput(_inputs[entry.key]!, entry.value);
+    }
+    if (_usesInt) {
+      _output.writeln();
+      _output.writeln('int _checkedInt(Object? value) => switch (value) {');
+      _output.writeln('  int n when n >= -2147483648 && n <= 2147483647 => n,');
+      _output.writeln(
+        "  _ => throw const FormatException('Expected a signed 32-bit GraphQL Int.'),",
+      );
+      _output.writeln('};');
+    }
+    if (_usesFloat) {
+      _output.writeln();
+      _output.writeln(
+        'double _checkedFloat(Object? value) => switch (value) {',
+      );
+      _output.writeln('  num n when n.isFinite => n.toDouble(),');
+      _output.writeln(
+        "  _ => throw const FormatException('Expected a finite GraphQL Float.'),",
+      );
+      _output.writeln('};');
     }
     if (_usesNullableDecoder) {
       _output.writeln();
@@ -667,17 +689,34 @@ final class _Emitter {
     _output.writeln('  };');
   }
 
+  // Key these checks by GraphQL name. Custom scalars mapped to int or
+  // double have their own wire constraints.
+  String? _numberCheck(String base) {
+    switch (base) {
+      case 'Int':
+        _usesInt = true;
+        return '_checkedInt';
+      case 'Float':
+        _usesFloat = true;
+        return '_checkedFloat';
+      default:
+        return null;
+    }
+  }
+
   String _encode(TypeNode type, String value) {
     final base = baseType(type);
     final scalar = _scalars[base];
-    if (scalar == null &&
+    final encode = scalar == null
+        ? _numberCheck(base)
+        : '${_prefix(scalar.import)}.${scalar.toJsonFunctionName}';
+    if (encode == null &&
         !_inputs.containsKey(base) &&
         !_enums.containsKey(base)) {
       return value;
     }
-    if (type is NamedTypeNode && scalar != null) {
-      final call =
-          '${_prefix(scalar.import)}.${scalar.toJsonFunctionName}($value)';
+    if (type is NamedTypeNode && encode != null) {
+      final call = '$encode($value)';
       return type.isNonNull ? call : '$value == null ? null : $call';
     }
 
@@ -701,12 +740,18 @@ final class _Emitter {
     final isNonNull = type.isNonNull || nonNull;
     if (type is NamedTypeNode && resultName == null) {
       final base = type.name.value;
+      final check = _numberCheck(base);
+      if (check != null) {
+        if (isNonNull) return '$check($value)';
+        _usesNullableDecoder = true;
+        return '_decodeNullable($value, $check)';
+      }
       final scalar = _scalars[base];
       if (scalar != null && isNonNull) {
         _usesScalarDecoder = true;
         return '_decodeScalar($value, ${_prefix(scalar.import)}.${scalar.fromJsonFunctionName})';
       }
-      if (scalar == null && !_enums.containsKey(base) && base != 'Float') {
+      if (scalar == null && !_enums.containsKey(base)) {
         final dart = _dartType(type);
         if (dart == 'Object?') return value;
         if (dart == 'Object') return '$value!';
@@ -727,8 +772,6 @@ final class _Emitter {
     return switch (type) {
       NamedTypeNode() when resultName != null =>
         '$resultName.fromJson($value! as Map<String, Object?>)',
-      NamedTypeNode(:final name) when name.value == 'Float' =>
-        '($value! as num).toDouble()',
       NamedTypeNode(:final name) => '${_enums[name.value]}.fromJson($value)',
       _ => throw StateError('Unknown GraphQL type'),
     };

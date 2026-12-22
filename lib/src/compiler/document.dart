@@ -11,8 +11,8 @@ final class WireDocument {
 
   void alias(String name) => _aliases.add(name);
 
-  // A user could alias a different field to __typename. Pick a wire key that
-  // is unambiguous throughout this operation and its shared fragments.
+  // A user can alias another field to __typename or select it conditionally.
+  // Pick an unambiguous key across the operation and its shared fragments.
   late final String discriminator = _chooseKey();
   String _chooseKey() {
     var name = '__typename';

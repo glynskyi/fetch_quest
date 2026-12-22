@@ -66,8 +66,9 @@ DateTime readDate(Object? value) => DateTime.parse(value as String);
 DateTime readUtc(Object? value) => readDate(value).toUtc();
 String writeDate(DateTime value) => value.toIso8601String();
 ''');
-  file('lib/graphql/read.graphql')
-      .writeAsStringSync('query Read { book { ...Fields } }');
+  final read = file('lib/graphql/read.graphql');
+  const original = 'query Read { book { ...Fields } }';
+  read.writeAsStringSync(original);
   fields.writeAsStringSync('fragment Fields on Book { title updated status }');
 
   void run(List<String> command, {String? timing, String? failure}) {
@@ -109,6 +110,30 @@ String writeDate(DateTime value) => value.toIso8601String();
     throw StateError('No-op build changed output');
   }
   run(check);
+  // Watch a single operation change without touching its shared fragment.
+  // Both read-only checks must observe stale output and leave it intact.
+  void checkStale(String previous) {
+    for (final command in [
+      [...cli, '--check'],
+      check,
+    ]) {
+      run(command, failure: 'api.fetch_quest.dart');
+      if (output.readAsStringSync() != previous) {
+        throw StateError('${command.last} wrote stale output');
+      }
+    }
+  }
+
+  read.writeAsStringSync('query Read { entry: book { ...Fields } }');
+  checkStale(cold);
+  final aliased = generate(timing: 'Alias edit');
+  if (!aliased.contains('entry: book')) {
+    throw StateError('Operation alias edit ignored');
+  }
+  read.writeAsStringSync(original);
+  checkStale(aliased);
+  if (generate() != cold) throw StateError('Alias restore changed output');
+  run(check);
   fields.writeAsStringSync(
     'fragment Fields on Book { name: title updated status }',
   );
@@ -123,10 +148,7 @@ String writeDate(DateTime value) => value.toIso8601String();
   schema.writeAsStringSync(
     schema.readAsStringSync().replaceFirst('NEW', 'NEW SOLD'),
   );
-  run(check, failure: 'api.fetch_quest.dart');
-  if (output.readAsStringSync() != edited) {
-    throw StateError('--only-check wrote output');
-  }
+  checkStale(edited);
   if (!generate().contains('SOLD')) throw StateError('Schema edit ignored');
   scalars.writeAsStringSync(
     scalars.readAsStringSync().replaceFirst('readDate', 'readUtc'),

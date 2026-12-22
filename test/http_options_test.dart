@@ -22,6 +22,97 @@ final _timedOut = isA<GraphQLTransportException>().having(
 
 void main() {
   test(
+    'GraphQL errors retain their own HTTP status without replaying edits',
+    () async {
+      final statuses = [200, 401, 503];
+      var posts = 0;
+      final httpClient = MockClient(
+        (_) async => http.Response(
+          '{"errors":[{"message":"private error"}],"extensions":{"statusCode":418}}',
+          statuses[posts++],
+          headers: {'content-type': 'application/graphql-response+json'},
+        ),
+      );
+      final client = GraphQLClient.http(_endpoint, client: httpClient);
+      addTearDown(httpClient.close);
+      addTearDown(client.close);
+
+      for (final status in statuses) {
+        final result = await client.execute(_edit, timeout: _long);
+        expect(result.statusCode, status);
+        expect(result.errors.single.message, 'private error');
+        expect(result.extensions?['statusCode'], 418);
+        final mapped = result.mapData((_) => fail('No data to map'));
+        expect(mapped.statusCode, status);
+        expect(
+          () => mapped.dataOrThrow,
+          throwsA(
+            isA<GraphQLResponseException>()
+                .having((e) => e.statusCode, 'status', status)
+                .having((e) => e.result, 'response', same(mapped))
+                .having(
+                  (e) => e.toString(),
+                  'safe message',
+                  isNot(contains('private')),
+                ),
+          ),
+        );
+      }
+      expect(posts, statuses.length);
+    },
+  );
+
+  test('overlapping HTTP requests keep separate response metadata', () async {
+    final listening = Completer<void>();
+    final firstBody = StreamController<List<int>>(onListen: listening.complete);
+    var posts = 0;
+    final httpClient = MockClient.streaming((request, bytes) async {
+      await bytes.drain<void>();
+      if (++posts == 1) {
+        return http.StreamedResponse(firstBody.stream, 200);
+      }
+      return http.StreamedResponse(
+        Stream.value(utf8.encode('{"errors":[{"message":"Denied"}]}')),
+        403,
+        headers: {'content-type': 'application/graphql-response+json'},
+      );
+    });
+    final client = GraphQLClient.http(_endpoint, client: httpClient);
+    addTearDown(httpClient.close);
+    addTearDown(client.close);
+
+    final first = client.execute(const GetBook(id: '42'));
+    await listening.future.timeout(_long);
+    final second = await client.executeRaw('query Read { title }');
+    expect(second.statusCode, 403);
+    firstBody.add(
+      utf8.encode(
+        '{"data":{"book":null},"errors":[{"message":"Unavailable"}]}',
+      ),
+    );
+    await firstBody.close();
+    final partial = await first;
+    expect(partial.statusCode, 200);
+    expect(partial.isPartial, isTrue);
+    expect(partial.mapData((data) => data.book?.label).statusCode, 200);
+    expect(posts, 2);
+  });
+
+  test('custom transport envelopes do not supply an HTTP status', () async {
+    final client = GraphQLClient(
+      _Transport(
+        (_) async => {
+          'data': {'book': null},
+          'statusCode': 401,
+        },
+      ),
+    );
+    addTearDown(client.close);
+    final response = await client.execute(const GetBook(id: '42'));
+    expect(response.statusCode, isNull);
+  });
+
+  test(
     'nested token request errors cannot masquerade as a mutation response',
     () async {
       const failure = GraphQLTransportException(
@@ -76,7 +167,7 @@ void main() {
           calls++;
           await bytes.drain<void>();
           if (stage == GraphQLRequestStage.inFlight) throw failure;
-          return http.StreamedResponse(Stream.error(failure), 200);
+          return http.StreamedResponse(Stream.error(failure), 503);
         });
         final client = GraphQLClient.http(_endpoint, client: httpClient);
         addTearDown(httpClient.close);
@@ -87,6 +178,11 @@ void main() {
             throwsA(
               isA<GraphQLTransportException>()
                   .having((e) => e.requestStage, 'stage', stage)
+                  .having(
+                    (e) => e.statusCode,
+                    'status',
+                    stage == GraphQLRequestStage.response ? 503 : isNull,
+                  )
                   .having((e) => e.timeoutPhase, 'timeout', isNull)
                   .having((e) => e.cause, 'cause', same(failure)),
             ),
@@ -100,20 +196,39 @@ void main() {
   test(
     'protocol failures distinguish variable encoding from response decoding',
     () async {
-      final replies = ['{', '[]', '{}', '{"errors":[]}', '{"data":{"book":5}}'];
+      const invalidBook = '{"data":{"book":5}}';
+      const replies = [
+        '{',
+        '[]',
+        '{}',
+        '{"errors":[]}',
+        '{"errors":[{"message":"denied","path":[-1]}]}',
+        invalidBook,
+      ];
       var posts = 0;
       final httpClient = MockClient(
-        (_) async => http.Response(replies[posts++], 200),
+        (_) async => http.Response(
+          replies[posts++],
+          422,
+          headers: {'content-type': 'application/graphql-response+json'},
+        ),
       );
       final client = GraphQLClient.http(_endpoint, client: httpClient);
       addTearDown(httpClient.close);
       addTearDown(client.close);
-      Matcher stage(GraphQLRequestStage value) => throwsA(
-        isA<GraphQLProtocolException>().having(
-          (e) => e.requestStage,
-          'stage',
-          value,
-        ),
+      Matcher stage(
+        GraphQLRequestStage value, {
+        int? status,
+        bool typed = false,
+      }) => throwsA(
+        isA<GraphQLProtocolException>()
+            .having((e) => e.requestStage, 'stage', value)
+            .having((e) => e.statusCode, 'status', status)
+            .having(
+              (e) => e.rawResult?.statusCode,
+              'raw result status',
+              typed ? status : null,
+            ),
       );
       await expectLater(
         client.execute(_InvalidVariables()),
@@ -124,10 +239,14 @@ void main() {
         stage(GraphQLRequestStage.beforeSend),
       );
       expect(posts, 0);
-      for (final _ in replies) {
+      for (final body in replies) {
         await expectLater(
           client.execute(const GetBook(id: '42')),
-          stage(GraphQLRequestStage.response),
+          stage(
+            GraphQLRequestStage.response,
+            status: 422,
+            typed: body == invalidBook,
+          ),
         );
       }
       expect(posts, replies.length);
@@ -246,6 +365,7 @@ void main() {
         client.execute(_edit, timeout: _short),
         throwsA(
           _timedOut
+              .having((e) => e.statusCode, 'status', isNull)
               .having(
                 (e) => e.timeoutPhase,
                 'phase',
@@ -306,6 +426,7 @@ void main() {
         client.execute(_edit, timeout: _short),
         throwsA(
           _timedOut
+              .having((e) => e.statusCode, 'status', isNull)
               .having((e) => e.timeoutPhase, 'phase', GraphQLTimeoutPhase.http)
               .having(
                 (e) => e.requestStage,
@@ -339,6 +460,7 @@ void main() {
       client.executeRaw('{ id }'),
       throwsA(
         _timedOut
+            .having((e) => e.statusCode, 'status', 200)
             .having((e) => e.timeoutPhase, 'phase', GraphQLTimeoutPhase.http)
             .having(
               (e) => e.requestStage,

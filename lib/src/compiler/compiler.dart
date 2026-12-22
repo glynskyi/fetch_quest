@@ -129,7 +129,7 @@ final class _OperationCompiler {
   final _Reachable reachable;
   final fragments = <String, FragmentDefinitionNode>{};
   final _visiting = <String>{};
-  final _validatedFragments = <(String, bool)>{};
+  final _validatedFragments = <(String, bool, bool)>{};
   late final Values values;
   int _selectionCount = 0;
 
@@ -210,6 +210,7 @@ final class _OperationCompiler {
     SelectionSetNode set,
     int depth, {
     bool subscriptionRoot = false,
+    bool guarded = false,
   }) {
     if (depth > 128) fail('Selection or fragment nesting exceeds 128.');
     if (set.selections.isEmpty) fail('Empty selection set.');
@@ -227,10 +228,13 @@ final class _OperationCompiler {
         );
       }
       _checkDirectives(node, directives);
+      final conditional = guarded || _conditional.contains(node);
       switch (node) {
         case FieldNode():
           final name = node.name.value;
-          if (node.alias != null || name != '__typename') {
+          // An injected discriminator must not populate a response key that
+          // the caller can omit, even through a guarded spread or merged field.
+          if (node.alias != null || name != '__typename' || conditional) {
             wire.alias((node.alias ?? node.name).value);
           }
           final definition = name == '__typename'
@@ -264,7 +268,7 @@ final class _OperationCompiler {
               );
             }
             if (_abstract(child)) wire.selectType(nested);
-            _validate(child, nested, depth + 1);
+            _validate(child, nested, depth + 1, guarded: conditional);
           } else if (composite) {
             fail(
               'Field "$parent.$name" requires a selection set.',
@@ -279,6 +283,7 @@ final class _OperationCompiler {
             node.selectionSet,
             depth + 1,
             subscriptionRoot: subscriptionRoot,
+            guarded: conditional,
           );
         case FragmentSpreadNode():
           final name = node.name.value;
@@ -297,7 +302,9 @@ final class _OperationCompiler {
               at: node.name,
             );
           }
-          if (!_validatedFragments.add((name, subscriptionRoot))) continue;
+          if (!_validatedFragments.add((name, subscriptionRoot, conditional))) {
+            continue;
+          }
           fragments[name] = fragment;
           _visiting.add(name);
           _validate(
@@ -305,6 +312,7 @@ final class _OperationCompiler {
             fragment.selectionSet,
             depth + 1,
             subscriptionRoot: subscriptionRoot,
+            guarded: conditional,
           );
           _visiting.remove(name);
       }

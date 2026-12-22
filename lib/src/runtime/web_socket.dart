@@ -24,6 +24,7 @@ final class WebSocketSubscriptionTransport
     this.upgradeHeaders,
     this.allowSingleError = false,
     this.reconnectDelays = const [],
+    this.onResubscribe,
     this.repeatLastReconnectDelay = false,
     this.resetRetriesAfter,
     this.pingInterval,
@@ -56,6 +57,18 @@ final class WebSocketSubscriptionTransport
   /// this schedule once. By default the budget lasts for the whole stream.
   /// Resubscribing can skip or repeat events. There is no replay or deduplication.
   final List<Duration> reconnectDelays;
+
+  /// Called after each repeat `subscribe` frame is queued for a listener.
+  ///
+  /// This runs even on quiet streams, without waiting for an event. It does
+  /// not confirm server receipt or replay missed events. The first send is
+  /// excluded, even if it took several attempts to establish the connection.
+  ///
+  /// The callback receives the original request. Keep nested variables
+  /// immutable if you use them to refresh data. Event delivery does not wait
+  /// for a refresh. Handle refresh errors in your app. Uncaught callback errors
+  /// go to the listener's [Zone] without interrupting the subscription.
+  final void Function(GraphQLRequest request)? onResubscribe;
 
   /// Keeps retrying transient failures at the last [reconnectDelays] interval.
   ///
@@ -134,7 +147,12 @@ enum _Phase { connecting, awaitingAck, subscribed }
 final class _SocketOperation {
   _SocketOperation(this.transport, this.request)
     : _delays = List<Duration>.of(transport.reconnectDelays) {
-    _output.onListen = _connect;
+    _output.onListen = () {
+      if (transport.onResubscribe case final notify?) {
+        _onResubscribe = Zone.current.bindUnaryCallbackGuarded(notify);
+      }
+      _connect();
+    };
     _output.onCancel = () => _finish(cancel: true);
   }
 
@@ -143,6 +161,8 @@ final class _SocketOperation {
   final _output = StreamController<Map<String, Object?>>();
   final List<Duration> _delays;
   int _nextDelay = 0;
+  bool _subscribedOnce = false;
+  void Function(GraphQLRequest)? _onResubscribe;
   // Reuse the exact wire variables even if a nested input changes later.
   late final _subscribe = _encode({
     'id': _id,
@@ -157,6 +177,11 @@ final class _SocketOperation {
   void _connect() {
     _attempt = _SocketAttempt(this);
     unawaited(_attempt.connect());
+  }
+
+  void _didSubscribe() {
+    if (_subscribedOnce) _onResubscribe?.call(request);
+    _subscribedOnce = true;
   }
 
   bool _retry() {
@@ -325,6 +350,7 @@ final class _SocketAttempt {
             if (transport.resetRetriesAfter != null) {
               _subscribedFor = Stopwatch()..start();
             }
+            operation._didSubscribe();
           }
         case 'next':
         case 'error':

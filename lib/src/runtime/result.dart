@@ -5,11 +5,17 @@ final class GraphQLResult<T> {
     required this.data,
     Iterable<GraphQLError> errors = const [],
     Map<String, Object?>? extensions,
+    this.statusCode,
   }) : errors = List.unmodifiable(errors),
        extensions = extensions == null ? null : Map.unmodifiable(extensions);
 
   // Existing results already own unmodifiable snapshots of this metadata.
-  GraphQLResult._mapped(this.data, this.errors, this.extensions);
+  GraphQLResult._mapped(
+    this.data,
+    this.errors,
+    this.extensions,
+    this.statusCode,
+  );
 
   /// The response data, which can coexist with [errors].
   final T? data;
@@ -19,6 +25,11 @@ final class GraphQLResult<T> {
 
   /// Additional metadata reported at the top level of the response.
   final Map<String, Object?>? extensions;
+
+  /// The HTTP response status, including for responses with GraphQL errors.
+  ///
+  /// Null for subscription events and results from custom transports.
+  final int? statusCode;
 
   /// Whether this result has both non-null data and GraphQL errors.
   bool get isPartial => data != null && errors.isNotEmpty;
@@ -36,7 +47,7 @@ final class GraphQLResult<T> {
     return value;
   }
 
-  /// Transforms non-null [data] and retains all [errors] and [extensions].
+  /// Transforms non-null [data] and retains [errors], [extensions] and [statusCode].
   ///
   /// The mapper runs once, even for partial data. It is skipped when [data]
   /// is null. Exceptions thrown by [transform] propagate to the caller.
@@ -50,6 +61,7 @@ final class GraphQLResult<T> {
       value == null ? null : transform(value),
       errors,
       extensions,
+      statusCode,
     );
   }
 }
@@ -67,6 +79,9 @@ final class GraphQLResponseException implements Exception {
 
   /// All server errors, in response order.
   List<GraphQLError> get errors => result.errors;
+
+  /// The original HTTP response status, if available.
+  int? get statusCode => result.statusCode;
 
   @override
   String toString() => errors.isEmpty
@@ -187,7 +202,15 @@ final class GraphQLProtocolException implements Exception {
     this.cause,
     this.requestStage,
     this.rawResult,
+    this._statusCode,
   });
+
+  final int? _statusCode;
+
+  /// The HTTP status received before parsing or typed decoding failed.
+  ///
+  /// Null if no HTTP response was received.
+  int? get statusCode => rawResult?.statusCode ?? _statusCode;
 
   /// A description of the failure.
   final String message;

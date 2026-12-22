@@ -24,7 +24,8 @@ Future<void> main() async {
       print(error.message);
     }
     if (result.data?.book case final book?) {
-      print('${summary(book)} by ${book.authors.single.name}');
+      final authors = book.authors.map((author) => author.name).join(', ');
+      print(authors.isEmpty ? summary(book) : '${summary(book)} by $authors');
     }
 
     // Send an explicit null to clear the subtitle. Leave tags absent.

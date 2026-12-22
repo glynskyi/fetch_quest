@@ -24,6 +24,7 @@ final class GraphQLRequest {
 
   final Completer<void>? _abort;
   GraphQLRequestStage? _stage;
+  int? _statusCode;
 
   GraphQLTimeoutPhase get _timeoutPhase => switch (_stage) {
     null => GraphQLTimeoutPhase.transport,
@@ -110,6 +111,9 @@ final class GraphQLClient {
   /// there is no time limit. A timeout signals cancellation to HTTP clients
   /// that support [http.AbortableRequest]. A server may already have applied
   /// a mutation when the timeout occurs.
+  ///
+  /// After the response headers arrive, results and failures retain the HTTP
+  /// status, even if the response body is interrupted or cannot be decoded.
   ///
   /// A supplied [client] remains caller-managed. Otherwise this instance
   /// creates an HTTP client and closes it when [close] is called.
@@ -224,6 +228,7 @@ final class GraphQLClient {
                   'The GraphQL request timed out.',
                   timeoutPhase: request._timeoutPhase,
                   requestStage: request._stage,
+                  statusCode: request._statusCode,
                   cause: TimeoutException('Request timed out.', limit),
                 );
               },
@@ -241,7 +246,7 @@ final class GraphQLClient {
         stackTrace,
       );
     }
-    return _parseResponse(response);
+    return _ResponseParser(request._statusCode).parse(response);
   }
 
   /// Decodes each event from [operation] into a typed result.
@@ -262,7 +267,7 @@ final class GraphQLClient {
         operationName: operation.operationName,
         variables: variables,
       ),
-      (event) => _decode(_parseResponse(event), operation.decode),
+      (event) => _decode(_streamParser.parse(event), operation.decode),
     );
   }
 
@@ -282,7 +287,7 @@ final class GraphQLClient {
       operationName: operationName,
       variables: variables,
     ),
-    _parseResponse,
+    _streamParser.parse,
   );
 
   Stream<GraphQLResult<T>> _subscribe<T>(
@@ -425,6 +430,7 @@ final class _HttpTransport implements GraphQLTransport {
       request._stage = GraphQLRequestStage.inFlight;
       final incoming = await client.send(post);
       request._stage = GraphQLRequestStage.response;
+      request._statusCode = incoming.statusCode;
       response = await http.Response.fromStream(incoming);
     } catch (error, trace) {
       // A nested request in a credential callback may itself have a status
@@ -433,6 +439,7 @@ final class _HttpTransport implements GraphQLTransport {
         GraphQLTransportException(
           'Could not complete the GraphQL request.',
           requestStage: request._stage,
+          statusCode: request._statusCode,
           cause: error,
         ),
         trace,
@@ -452,20 +459,7 @@ final class _HttpTransport implements GraphQLTransport {
       );
     }
 
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(utf8.decode(response.bodyBytes));
-    } on FormatException catch (error, stackTrace) {
-      Error.throwWithStackTrace(
-        GraphQLProtocolException(
-          'The response is not valid UTF-8 JSON.',
-          requestStage: GraphQLRequestStage.response,
-          cause: error,
-        ),
-        stackTrace,
-      );
-    }
-    return _jsonObject(decoded, 'The response must be a JSON object.');
+    return _ResponseParser(response.statusCode).decodeJson(response.bodyBytes);
   }
 }
 
@@ -476,85 +470,112 @@ GraphQLProtocolException _variableError(Object cause) =>
       cause: cause,
     );
 
-GraphQLProtocolException _invalidResponse(String message) =>
-    GraphQLProtocolException(
-      message,
-      requestStage: GraphQLRequestStage.response,
+const _streamParser = _ResponseParser(null);
+
+// Keep the status through every nested parsing step without passing it in
+// the GraphQL envelope or allocating a parser for each result.
+extension type const _ResponseParser(int? statusCode) {
+  Map<String, Object?> decodeJson(List<int> bytes) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(bytes));
+    } on FormatException catch (error, stackTrace) {
+      Error.throwWithStackTrace(
+        GraphQLProtocolException(
+          'The response is not valid UTF-8 JSON.',
+          requestStage: GraphQLRequestStage.response,
+          statusCode: statusCode,
+          cause: error,
+        ),
+        stackTrace,
+      );
+    }
+    return _jsonObject(decoded, 'The response must be a JSON object.');
+  }
+
+  GraphQLProtocolException _invalidResponse(String message) =>
+      GraphQLProtocolException(
+        message,
+        requestStage: GraphQLRequestStage.response,
+        statusCode: statusCode,
+      );
+
+  GraphQLResult<Map<String, Object?>> parse(Map<String, Object?> response) {
+    final data = response['data'];
+    final errors = response['errors'];
+    if (!response.containsKey('data') && !response.containsKey('errors')) {
+      throw _invalidResponse('The response must contain data or errors.');
+    }
+    if (response.containsKey('errors') &&
+        (errors is! List<Object?> || errors.isEmpty)) {
+      throw _invalidResponse('Response errors must be a non-empty list.');
+    }
+    return GraphQLResult(
+      statusCode: statusCode,
+      data: data == null
+          ? null
+          : _jsonObject(data, 'Response data must be an object or null.'),
+      errors: errors is List<Object?> ? errors.map(_parseError) : const [],
+      extensions: _extensions(response),
     );
-
-GraphQLResult<Map<String, Object?>> _parseResponse(
-  Map<String, Object?> response,
-) {
-  final data = response['data'];
-  final errors = response['errors'];
-  if (!response.containsKey('data') && !response.containsKey('errors')) {
-    throw _invalidResponse('The response must contain data or errors.');
   }
-  if (response.containsKey('errors') &&
-      (errors is! List<Object?> || errors.isEmpty)) {
-    throw _invalidResponse('Response errors must be a non-empty list.');
-  }
-  return GraphQLResult(
-    data: data == null
-        ? null
-        : _jsonObject(data, 'Response data must be an object or null.'),
-    errors: errors is List<Object?> ? errors.map(_parseError) : const [],
-    extensions: _extensions(response),
-  );
-}
 
-GraphQLError _parseError(Object? entry) {
-  final error = _jsonObject(entry, 'Each GraphQL error must be an object.');
-  final message = error['message'];
-  if (message is! String) {
-    throw _invalidResponse('Each GraphQL error must have a string message.');
+  GraphQLError _parseError(Object? entry) {
+    final error = _jsonObject(entry, 'Each GraphQL error must be an object.');
+    final message = error['message'];
+    if (message is! String) {
+      throw _invalidResponse('Each GraphQL error must have a string message.');
+    }
+    return GraphQLError(
+      message: message,
+      locations: _errorList(error, 'locations', _parseLocation),
+      path: _errorList(error, 'path', _parsePathSegment),
+      extensions: _extensions(error),
+    );
   }
-  return GraphQLError(
-    message: message,
-    locations: _errorList(error, 'locations', _parseLocation),
-    path: _errorList(error, 'path', _parsePathSegment),
-    extensions: _extensions(error),
-  );
-}
 
-List<T>? _errorList<T>(
-  Map<String, Object?> error,
-  String field,
-  T Function(Object?) parse,
-) {
-  if (!error.containsKey(field)) return null;
-  final value = error[field];
-  if (value is! List<Object?>) {
-    throw _invalidResponse('GraphQL error $field must be a list.');
+  List<T>? _errorList<T>(
+    Map<String, Object?> error,
+    String field,
+    T Function(Object?) parse,
+  ) {
+    if (!error.containsKey(field)) return null;
+    final value = error[field];
+    if (value is! List<Object?>) {
+      throw _invalidResponse('GraphQL error $field must be a list.');
+    }
+    return value.map(parse).toList();
   }
-  return value.map(parse).toList();
-}
 
-GraphQLErrorLocation _parseLocation(Object? entry) {
-  final location = _jsonObject(entry, 'Each error location must be an object.');
-  final line = location['line'];
-  final column = location['column'];
-  if (line is! int || line < 1 || column is! int || column < 1) {
+  GraphQLErrorLocation _parseLocation(Object? entry) {
+    final location = _jsonObject(
+      entry,
+      'Each error location must be an object.',
+    );
+    final line = location['line'];
+    final column = location['column'];
+    if (line is! int || line < 1 || column is! int || column < 1) {
+      throw _invalidResponse(
+        'Error locations must have positive integer line and column numbers.',
+      );
+    }
+    return GraphQLErrorLocation(line: line, column: column);
+  }
+
+  Object _parsePathSegment(Object? segment) {
+    if (segment is String || (segment is int && segment >= 0)) return segment!;
     throw _invalidResponse(
-      'Error locations must have positive integer line and column numbers.',
+      'Error paths must contain names and zero-based list indices.',
     );
   }
-  return GraphQLErrorLocation(line: line, column: column);
-}
 
-Object _parsePathSegment(Object? segment) {
-  if (segment is String || (segment is int && segment >= 0)) return segment!;
-  throw _invalidResponse(
-    'Error paths must contain names and zero-based list indices.',
-  );
-}
+  Map<String, Object?>? _extensions(Map<String, Object?> object) =>
+      object.containsKey('extensions')
+      ? _jsonObject(object['extensions'], 'Extensions must be an object.')
+      : null;
 
-Map<String, Object?>? _extensions(Map<String, Object?> object) =>
-    object.containsKey('extensions')
-    ? _jsonObject(object['extensions'], 'Extensions must be an object.')
-    : null;
-
-Map<String, Object?> _jsonObject(Object? value, String message) {
-  if (value is Map<String, Object?>) return value;
-  throw _invalidResponse(message);
+  Map<String, Object?> _jsonObject(Object? value, String message) {
+    if (value is Map<String, Object?>) return value;
+    throw _invalidResponse(message);
+  }
 }

@@ -124,18 +124,20 @@ dart run fetch_quest validate --schema schema.graphql books.graphql
 dart run fetch_quest generate --schema schema.graphql --output lib/books.g.dart --check books.graphql
 ```
 
+Validation counts executable operations, named fragments and document files separately. For example, `dart run fetch_quest validate --schema example/schema.graphql example/books.graphql` reports `Validated 2 operations and 1 fragment in 1 file.` The fragment is counted once even though both operations use it.
+
 Use `--check` in CI to fail when the generated file is missing or stale. Run the same command without `--check` to update it. The CLI sorts the input paths and skips writes when the output matches. It refuses to overwrite a file without the Fetch Quest header.
 
 Try removing `(id: $id)` from the `book` field above. Running `validate` reports `books.graphql:2:3: Missing required argument or input field "id" on book.` Validation stops at the first error and leaves existing output untouched. Invalid inputs and stale output exit with status 1. Invalid command usage exits with status 64.
 
-For tooling, import `package:fetch_quest/generator.dart`. The `validate` and `generate` functions take `schema` and `document` strings. Their `validateSources` and `generateSources` counterparts accept a map of filenames to document text, plus the schema string and optional schema filename. They throw `FormatException` on invalid or unsupported input.
+For tooling, import `package:fetch_quest/generator.dart`. The `validate` and `generate` functions take `schema` and `document` strings. Their `validateSources` and `generateSources` counterparts accept a map of filenames to document text, plus the schema string and optional schema filename. They throw `FormatException` on invalid or unsupported input. Both validation functions return a `ValidationSummary` record with `operationCount`, `fragmentCount` and `documentCount`.
 
 ## Generate with build_runner
 
 To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
 
 ```sh
-flutter pub add 'dev:fetch_quest_builder:^0.0.2' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'dev:fetch_quest_builder:^0.0.3' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
@@ -222,7 +224,9 @@ String label(SearchDataSearch item) => switch (item) {
 };
 ```
 
-In this example, `title @include(if: $details)` can be absent, so the generated field is nullable. If the server introduces a new union member, the unknown case retains its type name and a read-only copy of its top-level JSON map. The model exposes shared scalar fields selected on an interface, such as `item.id`.
+In this example, `title @include(if: $details)` can be absent, so the generated field is nullable. The same rule applies to a conditional `__typename`. The generator uses a separate alias for the type discriminator when needed, so `gqlTypeName` still identifies the variant if the selected field is absent.
+
+If the server introduces a new union member, the unknown case retains its type name and a read-only copy of its top-level JSON map. The model exposes shared scalar fields selected on an interface, such as `item.id`.
 
 ```sh
 dart run fetch_quest generate --schema example/catalog.graphqls --unknown-enums preserve --output example/catalog.g.dart example/catalog.graphql
@@ -263,6 +267,8 @@ Each listener opens its own socket. Cancel the listener or leave the loop to rel
 
 The example waits one second after the first transient failure, then 15 seconds after each subsequent failure. Cancel the listener to stop retrying. By default, retries stop at the end of `reconnectDelays`, and an empty schedule disables retries. A reconnect can skip or repeat events.
 
+Use [`onResubscribe`](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#reconcile-after-reconnecting) to schedule a fresh query after the client queues a repeat subscription, even if no new event arrives. The callback receives the original request. The server may still reject the subscription.
+
 On native platforms, `pingInterval` checks that the socket still responds even when a subscription has no new events. Add `resetRetriesAfter` to restart the schedule after a stable subscription. The [subscription guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md) covers terminal errors, browser support and recovering missed updates.
 
 ## HTTP, errors and raw documents
@@ -299,6 +305,7 @@ print(result.data?['book']);
 ```
 
 - A `GraphQLResult<T>` can hold both `data` and `errors`. Inspect each error's message, path, source locations and extensions. Response-level extensions are available separately.
+- Read [`statusCode`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#read-the-http-status) on a result or exception to see the HTTP status when available. The built-in HTTP client keeps it even for partial results and interrupted response bodies. A status alone cannot confirm that a mutation took effect.
 - A `GraphQLTransportException` reports a failed request or unsuccessful HTTP status. A response labeled `application/graphql-response+json` is parsed for GraphQL errors even on a non-2xx status.
 - A `GraphQLProtocolException` reports a failure during encoding, parsing or typed decoding. If the typed decoder failed, `rawResult` retains the parsed response, including any GraphQL errors. Both `rawResult` and `cause` can contain application data.
 - For either failure, check [`requestStage`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#how-far-did-the-request-get) before deciding what to do with a failed mutation.
@@ -327,7 +334,7 @@ for (final error in title.errors) {
 
 ## Supported features
 
-| Area | Available in 0.0.7 | Limits |
+| Area | Available in 0.0.8 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
 | Schema | Local SDL with roots, type extensions, objects, interfaces, unions, enums, inputs and scalars | Supply one SDL file. No introspection downloads or OneOf inputs. |
@@ -337,7 +344,9 @@ for (final error in title.errors) {
 | Validation | Interface contracts, built-in directive checks, input coercion, required arguments, variable positions, field merging and cycles | Partial specification coverage. Custom schema directives are unchecked. The compiler limits nesting and selection expansion. |
 | Execution | Generated and raw operations, HTTP POST with dynamic headers and timeouts, WebSocket subscriptions with optional retry recovery and native pings | No normalized cache, event replay or built-in HTTP/2 or HTTP/3 negotiation controls. Browsers cannot set upgrade headers or control pings. |
 
-`ID` and `String` map to `String`, `Int` to `int`, `Float` to `double`, and `Boolean` to `bool`. Generated identifiers retain GraphQL spelling when possible. A leading underscore gains a `gql` prefix. Reserved names and collisions gain numeric suffixes. JSON keys and operation names keep their wire spelling.
+`ID` and `String` map to `String`, `Int` to `int`, `Float` to `double`, and `Boolean` to `bool`. Generated encoders and decoders check that GraphQL `Int` values are between −2,147,483,648 and 2,147,483,647 inclusive and `Float` values are finite. These checks also apply inside lists and input objects. Custom scalars use their own codecs.
+
+Generated identifiers retain GraphQL spelling when possible. A leading underscore gains a `gql` prefix. Reserved names and collisions gain numeric suffixes. JSON keys and operation names keep their wire spelling.
 
 ## Development
 

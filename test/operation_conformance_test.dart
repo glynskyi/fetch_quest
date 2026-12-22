@@ -168,7 +168,7 @@ query Read($show: Boolean!) {
   });
 
   group('wire documents', () {
-    test('a guarded typename never becomes the only discriminator', () {
+    test('a guarded typename has a separate discriminator', () {
       final op = _operation(r'''
 query Read($hide: Boolean!) { result { __typename @skip(if: $hide) } }
 ''');
@@ -178,11 +178,42 @@ query Read($hide: Boolean!) { result { __typename @skip(if: $hide) } }
       final result = root.selectionSet.selections.single as FieldNode;
       final fields = result.selectionSet!.selections.whereType<FieldNode>();
       expect(fields.where((field) => field.directives.isEmpty), hasLength(1));
-      expect(
-        fields.singleWhere((field) => field.directives.isEmpty).name.value,
-        '__typename',
-      );
+      final injected = fields.singleWhere((field) => field.directives.isEmpty);
+      expect(injected.name.value, '__typename');
+      expect(injected.alias?.value, '_fqType0');
+      expect(op.fields.single.variants!.discriminator, injected.alias!.value);
+      expect(_types(op.fields.single.children), {'__typename': 'String'});
       validate(schema: _schema, document: op.document);
+    });
+
+    test('an unguarded direct typename needs no extra field', () {
+      final op = _operation('query Read { node { __typename id } }');
+      expect(op.fields.single.variants!.discriminator, '__typename');
+      expect('__typename'.allMatches(op.document), hasLength(1));
+    });
+
+    test('guards propagate through repeated spreads and merged parents', () {
+      for (final source in [
+        r'''query Read($hide: Boolean!) {
+          first: node { ...Identity }
+          second: node { id ...Identity @skip(if: $hide) }
+        }
+        fragment Identity on Node { __typename }''',
+        r'''query Read($hide: Boolean!) {
+          node { id ... @skip(if: $hide) { __typename } }
+        }''',
+        r'''query Read($hide: Boolean!) {
+          node { id }
+          node @skip(if: $hide) { __typename }
+        }''',
+      ]) {
+        final op = _operation(source);
+        final node = op.fields.last;
+        expect(node.variants!.discriminator, '_fqType0', reason: source);
+        expect(_types(node.children)['__typename'], 'String', reason: source);
+        expect(op.document, contains('_fqType0: __typename'));
+        validate(schema: _schema, document: op.document);
+      }
     });
 
     test('reserves schema fields and aliases inside reachable fragments', () {

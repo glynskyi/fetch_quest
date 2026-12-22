@@ -9,6 +9,15 @@ import 'src/compiler/scalars.dart';
 export 'src/compiler/enum_policy.dart';
 export 'src/compiler/scalars.dart' show ScalarMapping;
 
+/// Counts of executable operations, named fragment definitions and input
+/// documents in a valid project. A shared fragment is counted once, regardless
+/// of how many operations use it. Schema and configuration files are excluded.
+typedef ValidationSummary = ({
+  int operationCount,
+  int fragmentCount,
+  int documentCount,
+});
+
 /// Generates Dart operations for one GraphQL [document] against [schema] SDL.
 ///
 /// [scalars] maps custom GraphQL scalar names to Dart types and codecs.
@@ -29,7 +38,7 @@ String generate({
 /// Validates a single GraphQL [document] against [schema] without emitting code.
 ///
 /// Throws [FormatException] on the first invalid or unsupported definition.
-void validate({
+ValidationSummary validate({
   required String schema,
   required String document,
   Map<String, ScalarMapping> scalars = const {},
@@ -65,18 +74,23 @@ String generateSources({
 /// Checks named GraphQL [documents] with the same rules as [generateSources].
 ///
 /// Throws [FormatException] on the first validation failure.
-void validateSources({
+ValidationSummary validateSources({
   required String schema,
   required Map<String, String> documents,
   String schemaName = 'schema.graphql',
   Map<String, ScalarMapping> scalars = const {},
 }) {
   validateMappings(scalars);
-  compile(
+  final program = compile(
     schema,
     schemaName,
     documents,
     scalarNames: scalars.keys,
     includeDocuments: false,
+  );
+  return (
+    operationCount: program.operations.length,
+    fragmentCount: program.fragments?.definitions.length ?? 0,
+    documentCount: documents.length,
   );
 }

@@ -1,4 +1,4 @@
-# Authentication and timeouts for GraphQL over HTTP
+# Authentication, response status and timeouts for GraphQL over HTTP
 
 Run `dart run example/authenticated.dart` from the repository root. The [example](../example/authenticated.dart) makes two simultaneous reads and one edit using the generated [book operations](../example/books.graphql) and an injected HTTP client. Everything runs offline.
 
@@ -25,6 +25,24 @@ The constructor copies `headers` once. The result of `requestHeaders` overrides 
 The [example's SessionHeaders](../example/authenticated.dart) shares a single in-flight lookup among concurrent operations. Once it finishes, the next operation asks the provider again. Use separate instances for different accounts. If token acquisition fails, the request fails before it reaches the network. A later call can try a new lookup.
 
 For subscriptions, configure [upgrade headers or connection parameters](subscriptions.md#native-upgrade-headers-and-reconnects) separately.
+
+## Read the HTTP status
+
+For a query or mutation sent through `GraphQLClient.http`, read `statusCode` alongside the GraphQL errors. A response with the media type `application/graphql-response+json` can carry a GraphQL error even on HTTP 401 or 503. An unsuccessful HTTP response with another media type throws `GraphQLTransportException`.
+
+```dart
+final result = await client.execute(const GetBook(id: '42'));
+final title = result.mapData((data) => data.book?.label);
+if (title.statusCode == 401) {
+  print('Check the current session.');
+} else if (title.data case final label?) {
+  print(label);
+}
+```
+
+Both `executeRaw` and `execute` retain the status. It survives `mapData` and is available on the `GraphQLResponseException` thrown by `dataOrThrow`. A 200 response can still contain GraphQL errors or partial data.
+
+If the HTTP client returned response headers before a failure, `GraphQLTransportException.statusCode` and `GraphQLProtocolException.statusCode` retain the status even when the body times out, is interrupted or fails to decode. A status from a failed credential lookup belongs to that lookup alone. The status is null before a response arrives, for subscription events and for results from custom transports.
 
 ## Choose a deadline
 
