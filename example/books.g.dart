@@ -37,12 +37,12 @@ final class const GetBookData({
 }
 
 final class const GetBookDataBook({
-  required final String id,
-  required final String label,
-  required final String? subtitle,
-  required final Status status,
+  @override required final String id,
+  @override required final String label,
+  @override required final String? subtitle,
+  @override required final Status status,
   required final List<GetBookDataBookAuthors> authors,
-}) {
+}) implements FragmentBookSummary {
   factory fromJson(Map<String, Object?> data) =>
       GetBookDataBook(
         id: data["id"] as String,
@@ -95,11 +95,11 @@ final class const EditBookData({
 }
 
 final class const EditBookDataEditBook({
-  required final String id,
-  required final String label,
-  required final String? subtitle,
-  required final Status status,
-}) {
+  @override required final String id,
+  @override required final String label,
+  @override required final String? subtitle,
+  @override required final Status status,
+}) implements FragmentBookSummary {
   factory fromJson(Map<String, Object?> data) =>
       EditBookDataEditBook(
         id: data["id"] as String,
@@ -107,6 +107,13 @@ final class const EditBookDataEditBook({
         subtitle: data["subtitle"] as String?,
         status: Status.fromJson(data["status"]),
       );
+}
+
+abstract interface class FragmentBookSummary {
+  String get id;
+  String get label;
+  String? get subtitle;
+  Status get status;
 }
 
 enum Status(final String value) {

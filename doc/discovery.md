@@ -1,5 +1,24 @@
 # Finding Fetch Quest on pub.dev
 
+## Discovery plan for 0.0.3
+
+On 22 December 2026 at 00:56 UTC, [pub.dev](https://pub.dev/api/packages/fetch_quest) served 0.0.2 with [160/160 points](https://pub.dev/api/packages/fetch_quest/score), zero likes and no 30-day download figure. The six default search positions matched the 00:28 UTC check of 0.0.1. A dash means absent from the first 20 results.
+
+| Search | Position | First result |
+| --- | ---: | --- |
+| [package:fetch_quest](https://pub.dev/api/search?q=package%3Afetch_quest) | 1 | fetch_quest |
+| [fetch quest](https://pub.dev/api/search?q=fetch%20quest) | 1 | fetch_quest |
+| [graphql code generator](https://pub.dev/api/search?q=graphql%20code%20generator) | 13 | graphlink |
+| [graphql codegen](https://pub.dev/api/search?q=graphql%20codegen) | — | graphql_codegen |
+| [graphql client sdk:flutter](https://pub.dev/api/search?q=graphql%20client%20sdk%3Aflutter) | — | ferry |
+| [topic:graphql topic:codegen](https://pub.dev/api/search?q=topic%3Agraphql%20topic%3Acodegen) | — | gql_build |
+
+Keep “GraphQL code generator” in the description and explain how to run codegen without build_runner. Keep the five topics stable. Over the next four weekly checks, watch for entry into the top 20 for `graphql codegen` and track whether `graphql code generator` holds position 13 or improves. These observations cannot isolate the effect of a wording change.
+
+Link the [Framecast query inspector](https://github.com/glynskyi/fetch_quest/tree/main/example/showcase) beside the first example. Ask readers to search for a title and compare the generated variables before and after. Because [pub.dev screenshots](https://dart.dev/tools/pub/pubspec#screenshots) ship with every download, include only [the generated query and union results](inspector.png). The larger gallery stays on GitHub.
+
+State the Flutter 3.50.0 minimum near installation. For teams evaluating migration, show how two operations share a named fragment interface, how an unknown enum value retains its wire name, and how native clients authenticate the WebSocket upgrade on reconnect.
+
 ## Baseline for 0.0.2
 
 The [package API](https://pub.dev/api/packages/fetch_quest) recorded **0.0.1** on 22 December 2026 at 00:05 UTC. The [score API](https://pub.dev/api/packages/fetch_quest/score) initially returned 0 of 0 points while analysis was pending. At 00:23 UTC it reported 160 of 160 points, zero likes and no 30-day download figure. Record the version with each measurement because these links show the current release.

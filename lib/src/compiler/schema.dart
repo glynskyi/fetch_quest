@@ -16,6 +16,7 @@ final class Schema {
     for (final node in document.definitions) {
       switch (node) {
         case SchemaDefinitionNode():
+          _checkBuiltinDirectives(node, node.directives);
           if (definition != null) {
             fail(
               'Duplicate schema definition.',
@@ -24,6 +25,7 @@ final class Schema {
           }
           definition = node;
         case SchemaExtensionNode():
+          _checkBuiltinDirectives(node, node.directives);
           extraRoots.addAll(node.operationTypes);
         case TypeExtensionNode(:final name):
           (extensions[name.value] ??= []).add(node);
@@ -142,6 +144,54 @@ final class Schema {
     }
   }
 
+  // Only built-ins have known semantics here. A server may supply additional
+  // annotations without including their definitions in the local SDL.
+  void _checkBuiltinDirectives(Node target, List<DirectiveNode> directives) {
+    if (directives.isEmpty) return;
+    final seen = <String>{};
+    for (final directive in directives) {
+      final name = directive.name;
+      final String argument;
+      switch (name.value) {
+        case 'deprecated':
+          if (target is! FieldDefinitionNode &&
+              target is! InputValueDefinitionNode &&
+              target is! EnumValueDefinitionNode) {
+            fail(
+              '@deprecated applies only to fields, arguments and enum values.',
+              at: name,
+            );
+          }
+          argument = 'reason';
+        case 'specifiedBy':
+          if (target is! ScalarTypeDefinitionNode ||
+              _builtins.contains(target.name.value)) {
+            fail('@specifiedBy requires a custom scalar.', at: name);
+          }
+          argument = 'url';
+        case 'skip' || 'include':
+          fail('@${name.value} cannot be used in a schema.', at: name);
+        case 'oneOf':
+          if (target is InputObjectTypeDefinitionNode) {
+            fail('OneOf inputs are unsupported.', at: name);
+          }
+          fail('@oneOf requires an input object.', at: name);
+        default:
+          continue;
+      }
+      if (!seen.add(name.value)) {
+        fail('Duplicate directive @${name.value}.', at: name);
+      }
+      final args = directive.arguments;
+      if (name.value == 'deprecated' && args.isEmpty) continue;
+      if (args.length != 1 ||
+          args.single.name.value != argument ||
+          args.single.value is! StringValueNode) {
+        fail('Expected @${name.value}($argument: String!).', at: name);
+      }
+    }
+  }
+
   bool isScalar(String name) =>
       _builtins.contains(name) || types[name] is ScalarTypeDefinitionNode;
 
@@ -161,6 +211,7 @@ final class Schema {
   ) {
     for (final parameter in parameters) {
       _checkName(parameter.name);
+      _checkBuiltinDirectives(parameter, parameter.directives);
       checkInput(parameter.type, parameter.name);
       if (parameter.defaultValue != null) {
         defaults.add(parameter);
@@ -177,6 +228,7 @@ final class Schema {
 
   void _index(TypeDefinitionNode node) {
     final name = node.name.value;
+    _checkBuiltinDirectives(node, node.directives);
     switch (node) {
       case ObjectTypeDefinitionNode(:final fields, :final interfaces) ||
           InterfaceTypeDefinitionNode(:final fields, :final interfaces):
@@ -205,6 +257,7 @@ final class Schema {
         );
         for (final field in fields) {
           _checkName(field.name);
+          _checkBuiltinDirectives(field, field.directives);
           final type = baseType(field.type);
           if (!isScalar(type) &&
               (!types.containsKey(type) ||
@@ -218,11 +271,6 @@ final class Schema {
         }
       case InputObjectTypeDefinitionNode(:final fields):
         if (fields.isEmpty) fail('Input "$name" has no fields.', at: node.name);
-        for (final directive in node.directives) {
-          if (directive.name.value == 'oneOf') {
-            fail('OneOf inputs are unsupported.', at: directive.name);
-          }
-        }
         inputs[name] = _parameters(fields, name);
       case EnumTypeDefinitionNode(:final values):
         if (values.isEmpty) fail('Enum "$name" has no values.', at: node.name);
@@ -233,6 +281,7 @@ final class Schema {
         ).keys.toList();
         for (final value in values) {
           _checkName(value.name);
+          _checkBuiltinDirectives(value, value.directives);
           if (const {'true', 'false', 'null'}.contains(value.name.value)) {
             fail('Reserved enum value on $name.', at: value.name);
           }

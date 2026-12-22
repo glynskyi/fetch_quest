@@ -7,7 +7,7 @@ final result = await client.execute(const GetBook(id: '42'));
 print(result.data?.book?.label);
 ```
 
-Version **0.0.2** adds GraphQL subscriptions over WebSockets, sealed Dart models for unions and interfaces, custom scalar codecs and conditional selections. The code generator runs directly from the Dart CLI without `build_runner`. See the [supported features](#supported-features) and [migration guide for graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md) before moving an existing app.
+Version **0.0.3** adds reusable Dart interfaces for GraphQL fragments, optional handling of unknown enum values and authenticated WebSocket reconnects. The generator runs directly from the Dart CLI without `build_runner`. See the [supported features](#supported-features) and [migration guide for graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md) before moving an existing app.
 
 ## Live Flutter example
 
@@ -118,6 +118,25 @@ Try removing `(id: $id)` from the `book` field above. Running `validate` reports
 
 For tooling, import `package:fetch_quest/generator.dart`. The `validate` and `generate` functions take `schema` and `document` strings. Their `validateSources` and `generateSources` counterparts accept a map of filenames to document text, plus the schema string and optional schema filename. They throw `FormatException` on invalid or unsupported input.
 
+## Share a fragment across operations
+
+The [book query and mutation](https://github.com/glynskyi/fetch_quest/blob/main/example/books.graphql) both spread `BookSummary`. The two result models implement one Dart interface. You can pass either to the same function.
+
+```dart
+String summary(FragmentBookSummary book) =>
+    '${book.label} (${book.status.value})';
+
+final read = await client.execute(const GetBook(id: '42'));
+if (read.data?.book case final book?) print(summary(book));
+
+final edited = await client.execute(
+  const EditBook(id: '42', patch: BookPatch(status: Optional.value(Status.PUBLISHED))),
+);
+if (edited.data?.editBook case final book?) print(summary(book));
+```
+
+Generate the operations and fragment together to share the interface. The [fragment guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/fragments.md) covers nested objects, lists and conditional spreads.
+
 ## Mutations and optional inputs
 
 The [example schema](https://github.com/glynskyi/fetch_quest/blob/main/example/schema.graphql) defines a `BookPatch` input. A missing key lets the server apply its own default. Passing an explicit null can clear a nullable field.
@@ -155,9 +174,11 @@ String label(SearchDataSearch item) => switch (item) {
 In this example, `title @include(if: $details)` can be absent, so the generated field is nullable. If the server introduces a new union member, the unknown case retains its type name and a read-only copy of its top-level JSON map. The model exposes shared scalar fields selected on an interface, such as `item.id`.
 
 ```sh
-dart run fetch_quest generate --schema example/catalog.graphqls --output example/catalog.g.dart example/catalog.graphql
+dart run fetch_quest generate --schema example/catalog.graphqls --unknown-enums preserve --output example/catalog.g.dart example/catalog.graphql
 dart run example/catalog.dart
 ```
+
+The demo also receives an enum value added after the client was generated. With `--unknown-enums preserve`, the decoder keeps its original spelling in a typed unknown case. Strict decoding is the default. See [enum compatibility](https://github.com/glynskyi/fetch_quest/blob/main/doc/enums.md) for a complete switch example.
 
 ## Custom scalars
 
@@ -183,7 +204,7 @@ try {
 }
 ```
 
-Each listener opens its own socket. Cancel the listener or leave the loop to release it. The [subscription guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md) covers authentication, timeouts, `subscribeRaw`, errors and using an existing streaming transport.
+Each listener opens its own socket. Cancel the listener or leave the loop to release it. Use `connectionParams` for protocol authentication or `upgradeHeaders` for native HTTP upgrade credentials. To opt in to bounded retries, pass `reconnectDelays`. The [subscription guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md) explains when retries occur and how to bridge an existing streaming transport.
 
 ## HTTP, errors and raw documents
 
@@ -206,14 +227,14 @@ print(result.data?['book']);
 
 ## Supported features
 
-| Area | Available in 0.0.2 | Limits |
+| Area | Available in 0.0.3 | Limits |
 | --- | --- | --- |
 | Schema | Local SDL with roots, type extensions, objects, interfaces, unions, enums, inputs and scalars | Supply one SDL file. No introspection downloads or OneOf inputs. |
 | Operations | Named queries, mutations and subscriptions, aliases, variables, defaults, `__typename`, `@skip` and `@include` | No other executable directives, conditional subscription roots or anonymous operations in generated code. |
-| Fragments | Named fragments across files, inline fragments, possible type checks and merged fields | Use every supplied fragment. Models belong to each operation. No shared Dart fragment interfaces yet. |
-| Types | Sealed variants, nested list nullability, typed enums and scalar codecs | Unknown enum values fail decoding. Use variables for structured custom scalar inputs. |
-| Validation | Interface contracts, input coercion, required arguments, variable positions, selection shapes, conflicts and fragment cycles | Partial specification coverage. Schema directive semantics are outside this release. The compiler limits nesting and selection expansion. |
-| Execution | Generated and raw operations, HTTP POST, WebSocket streams and replaceable transports | No normalized cache, automatic reconnect or built-in HTTP/2 or HTTP/3 negotiation controls. |
+| Fragments | Named and inline fragments, merged fields and reusable Dart interfaces for guaranteed selections | Use every supplied fragment. A conditional spread alone cannot guarantee an interface. |
+| Types | Sealed variants, nested list nullability, typed enums, opt-in preservation of new enum members and scalar codecs | Use variables for structured custom scalar inputs. |
+| Validation | Interface contracts, built-in directive checks, input coercion, required arguments, variable positions, field merging and cycles | Partial specification coverage. Custom schema directives are unchecked. The compiler limits nesting and selection expansion. |
+| Execution | Generated and raw operations, HTTP POST, WebSocket subscriptions with opt-in reconnects and replaceable transports | No normalized cache, event replay or built-in HTTP/2 or HTTP/3 negotiation controls. Browser upgrade headers are unsupported. |
 
 `ID` and `String` map to `String`, `Int` to `int`, `Float` to `double`, and `Boolean` to `bool`. Generated identifiers retain GraphQL spelling when possible. A leading underscore gains a `gql` prefix. Reserved names and collisions gain numeric suffixes. JSON keys and operation names keep their wire spelling.
 

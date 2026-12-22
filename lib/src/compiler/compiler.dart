@@ -62,7 +62,12 @@ Program compile(
       fail('Unused fragment "${fragment.name.value}".', at: fragment.name);
     }
   }
-  return Program(results, reachable.enums, reachable.inputs);
+  return Program(
+    results,
+    reachable.enums,
+    reachable.inputs,
+    fragments: fragments.isEmpty ? null : reachable.contracts,
+  );
 }
 
 void _noDirectives(List<DirectiveNode> directives) {
@@ -72,10 +77,12 @@ void _noDirectives(List<DirectiveNode> directives) {
   }
 }
 
-/// Select only input definitions and enum types needed by these operations.
+/// Definitions shared by the operations that use them.
 final class _Reachable {
   _Reachable(this.schema);
   final Schema schema;
+  final contracts = FragmentContracts();
+  final contractCosts = <String, int>{};
   final enums = <String, List<String>>{};
   final inputs = <String, List<Parameter>>{};
 
@@ -105,10 +112,16 @@ typedef _Occurrence = ({
   bool conditional,
   Set<String>? applies,
 });
-typedef _Group = Map<String, List<_Occurrence>>;
+typedef _Spread = ({String name, Set<String>? applies});
+typedef _Group = ({
+  Map<String, List<_Occurrence>> fields,
+  List<_Spread> spreads,
+});
 
 final class _OperationCompiler {
   _OperationCompiler(this.schema, this.allFragments, this.reachable);
+
+  final _implementations = Map<List<FieldModel>, Set<String>>.identity();
 
   final Schema schema;
   final Map<String, FragmentDefinitionNode> allFragments;
@@ -151,8 +164,10 @@ final class _OperationCompiler {
       (set: op.selectionSet, owner: root, conditional: false),
     ]);
     if (subscription &&
-        (grouped.length != 1 ||
-            grouped.values.single.first.node.name.value.startsWith('__'))) {
+        (grouped.fields.length != 1 ||
+            grouped.fields.values.single.first.node.name.value.startsWith(
+              '__',
+            ))) {
       fail(
         'A subscription requires exactly one non-introspection root field.',
         at: op.name,
@@ -167,6 +182,7 @@ final class _OperationCompiler {
         );
       }
     }
+    if (fragments.isNotEmpty) _linkFragments(reachable.contracts);
     return OperationModel(
       op.name!.value,
       includeDocument ? wire.print(op, fragments.values) : '',
@@ -355,6 +371,7 @@ final class _OperationCompiler {
   _Group _collect(String parent, List<_Source> sources, {int shapeDepth = 0}) {
     if (shapeDepth > 128) fail('Selection nesting exceeds 128.');
     final grouped = <String, List<_Occurrence>>{};
+    final spreads = <_Spread>[];
     final expanded = <(String, bool, String)>{};
     void visit(_Source source, int depth, Set<String>? applies) {
       if (depth > 128) fail('Fragment nesting exceeds 128.');
@@ -393,6 +410,9 @@ final class _OperationCompiler {
             ))) {
           continue;
         }
+        if (spread != null && !conditional && shapeDepth == 0) {
+          spreads.add((name: spread.name.value, applies: narrowed));
+        }
         visit(
           (
             set: spread?.selectionSet ?? inline!.selectionSet,
@@ -411,7 +431,7 @@ final class _OperationCompiler {
     for (final MapEntry(key: key, value: entries) in grouped.entries) {
       if (entries.length > 1) _checkMerge(key, entries, shapeDepth);
     }
-    return grouped;
+    return (fields: grouped, spreads: spreads);
   }
 
   void _checkMerge(String key, List<_Occurrence> entries, int shapeDepth) {
@@ -475,10 +495,24 @@ final class _OperationCompiler {
         composite(a.name.value) && composite(b.name.value);
   }
 
-  List<FieldModel> _project(_Group groups, String concrete, int depth) {
+  List<FieldModel> _project(
+    _Group groups,
+    String concrete,
+    int depth, {
+    bool contract = false,
+  }) {
     if (depth > 128) fail('Selection nesting exceeds 128.');
     final fields = <FieldModel>[];
-    for (final entry in groups.entries) {
+    for (final spread in groups.spreads) {
+      if (spread.applies?.contains(concrete) ?? true) {
+        (_implementations[fields] ??= {}).add(spread.name);
+      }
+    }
+    for (final entry in groups.fields.entries) {
+      // Only common leaves survive on future, unrecognized implementations.
+      if (concrete.isEmpty && entry.value.first.node.selectionSet != null) {
+        continue;
+      }
       final occurrences = entry.value
           .where((f) => f.applies?.contains(concrete) ?? true)
           .toList();
@@ -506,15 +540,25 @@ final class _OperationCompiler {
             conditional: occurrences.length > 1 && f.conditional,
           ),
       ]);
-      if (_abstract(name)) {
+      if (contract) {
+        final nested = _project(
+          grouped,
+          _abstract(name) ? '' : name,
+          depth + 1,
+          contract: true,
+        );
+        if (nested.isNotEmpty) {
+          fields.add(FieldModel(entry.key, type, nested));
+        }
+      } else if (_abstract(name)) {
         for (final occurrence in occurrences) {
           wire.selectType(occurrence.node.selectionSet!);
         }
         final possible = schema.possibleTypes(name).toList()..sort();
         // Every variant walks the group, including fields that only apply to
         // other variants. Bound that product before allocating the models.
-        final width = grouped.values.fold(
-          1,
+        final width = grouped.fields.values.fold(
+          1 + grouped.spreads.length,
           (size, group) => size + group.length,
         );
         _charge(possible.length * width);
@@ -522,17 +566,7 @@ final class _OperationCompiler {
           for (final member in possible)
             member: _project(grouped, member, depth + 1),
         };
-        // Only fields selected outside of type-specific branches are safe on
-        // a future, unrecognized implementation. Preserve scalar accessors.
-        final common = _project(
-          {
-            for (final entry in grouped.entries)
-              if (entry.value.first.node.selectionSet == null)
-                entry.key: entry.value,
-          },
-          '',
-          depth + 1,
-        );
+        final common = _project(grouped, '', depth + 1);
         fields.add(
           FieldModel(
             entry.key,
@@ -553,6 +587,68 @@ final class _OperationCompiler {
       }
     }
     return fields;
+  }
+
+  void _linkFragments(FragmentContracts contracts) {
+    // Use the fragment's declared scope and its own selections. Extra fields
+    // and stronger nullability at one use site must not leak into other uses.
+    // Each operation has a separate budget for projecting its contracts.
+    // Charge cached projections too, so ordering cannot affect acceptance.
+    _selectionCount = 0;
+    for (final entry in fragments.entries) {
+      if (reachable.contractCosts[entry.key] case final cost?) {
+        _charge(cost);
+        continue;
+      }
+      final before = _selectionCount;
+      final fragment = entry.value;
+      final owner = fragment.typeCondition.on.name.value;
+      final group = _collect(owner, [
+        (set: fragment.selectionSet, owner: owner, conditional: false),
+      ]);
+      contracts.definitions[entry.key] = _project(
+        group,
+        _abstract(owner) ? '' : owner,
+        0,
+        contract: true,
+      );
+      reachable.contractCosts[entry.key] = _selectionCount - before;
+    }
+    for (final entry in _implementations.entries) {
+      for (final name in entry.value) {
+        final contract = contracts.definitions[name]!;
+        if (contract.isNotEmpty) _implement(entry.key, contract, contracts);
+      }
+    }
+  }
+
+  // A guarded object may be selected again by the operation without the
+  // fragment's children. Only promise a contract if all its getters survive
+  // merging, including non-null getters inside nested objects and lists.
+  final _byKey = Map<List<FieldModel>, Map<String, FieldModel>>.identity();
+  bool _implement(
+    List<FieldModel> selection,
+    List<FieldModel> contract,
+    FragmentContracts contracts,
+  ) {
+    if (contracts.interfaces[selection]?.contains(contract) ?? false) {
+      return true;
+    }
+    final fields = _byKey.putIfAbsent(
+      selection,
+      () => {for (final field in selection) field.key: field},
+    );
+    for (final expected in contract) {
+      final actual = fields[expected.key];
+      if (actual == null ||
+          expected.type.isNonNull && !actual.type.isNonNull ||
+          expected.composite &&
+              !_implement(actual.children, expected.children, contracts)) {
+        return false;
+      }
+    }
+    (contracts.interfaces[selection] ??= {}).add(contract);
+    return true;
   }
 
   TypeNode _nullable(TypeNode type) => switch (type) {

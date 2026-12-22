@@ -1,3 +1,13 @@
+## 0.0.3
+
+- Generate shared read-only fragment interfaces, including nested objects and lists. Operations with unconditional spreads can reuse a typed mapper.
+- Add `--unknown-enums preserve` and `UnknownEnumPolicy.preserve` for forward-compatible enum decoding. The existing strict policy stays the default.
+- Support native WebSocket upgrade headers and finite, opt-in reconnect delays. Refresh credentials before each attempt and cancel pending retries when a listener stops.
+- Validate built-in schema directive arguments, locations and duplicate uses. Schemas that explicitly set a null deprecation reason must omit the argument or provide a string.
+- Add runnable fragment and enum examples, migration notes and a link to the live Flutter example on GitHub.
+
+Regenerate after upgrading. The [migration guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md) covers name collisions, opt-in API changes and existing WebSocket adapters.
+
 ## 0.0.2
 
 - Lower the Flutter minimum to 3.50.0. The Dart minimum stays at 3.14.0.

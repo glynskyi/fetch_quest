@@ -84,7 +84,7 @@ final class const SearchDataSearchUnknown({
 
 final class const WatchCatalog() implements fq.Subscription<WatchCatalogData> {
   @override
-  String get document => "subscription WatchCatalog { updated { __typename id ... on Book { title } ... on Author { name } } }";
+  String get document => "subscription WatchCatalog { updated { __typename id ... on Book { title availability } ... on Author { name } } }";
 
   @override
   String get operationName => "WatchCatalog";
@@ -137,6 +137,7 @@ final class const WatchCatalogDataUpdatedAuthor({
 final class const WatchCatalogDataUpdatedBook({
   @override required final String id,
   required final String title,
+  required final Availability? availability,
 }) implements WatchCatalogDataUpdated {
   @override
   String get gqlTypeName => "Book";
@@ -145,6 +146,7 @@ final class const WatchCatalogDataUpdatedBook({
       WatchCatalogDataUpdatedBook(
         id: data["id"] as String,
         title: data["title"] as String,
+        availability: _decodeNullable(data["availability"], (value) => Availability.fromJson(value)),
       );
 }
 
@@ -160,6 +162,49 @@ final class const WatchCatalogDataUpdatedUnknown({
         id: data["id"] as String,
       );
 }
+
+sealed class Availability {
+  String get value;
+  bool get isKnown;
+  static const values = AvailabilityKnown.values;
+  static const ON_SHELF = AvailabilityKnown.ON_SHELF;
+  static const CHECKED_OUT = AvailabilityKnown.CHECKED_OUT;
+
+  static Availability fromJson(Object? value) => switch (value) {
+    "ON_SHELF" => ON_SHELF,
+    "CHECKED_OUT" => CHECKED_OUT,
+    String raw when _validEnumName(raw) => AvailabilityUnknown._(raw),
+    _ => throw FormatException('Unknown Availability value: $value'),
+  };
+}
+
+enum AvailabilityKnown(@override final String value) implements Availability {
+  ON_SHELF("ON_SHELF"),
+  CHECKED_OUT("CHECKED_OUT");
+
+  @override
+  bool get isKnown => true;
+}
+
+final class const AvailabilityUnknown._(@override final String value) implements Availability {
+  @override
+  bool get isKnown => false;
+  @override
+  bool operator ==(Object other) => other is AvailabilityUnknown && value == other.value;
+  @override
+  int get hashCode => value.hashCode;
+}
+
+final _enumName = RegExp(r'^[_A-Za-z][_0-9A-Za-z]*$');
+bool _validEnumName(String value) =>
+    !value.startsWith('__') &&
+    value != 'true' && value != 'false' && value != 'null' &&
+    _enumName.hasMatch(value);
+
+T? _decodeNullable<T>(
+  Object? value,
+  T Function(Object? value) decode,
+) => value == null ? null : decode(value);
 
 List<T> _decodeList<T>(
   Object? value,

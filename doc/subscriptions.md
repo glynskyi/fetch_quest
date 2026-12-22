@@ -63,7 +63,7 @@ Future<void> watchBook(
 }
 ```
 
-Use `wss://` when sending credentials. The optional `connectionParams` callback runs once per subscription before opening the socket. Its return value becomes the `connection_init` payload. Adapt the key and token format to your server. HTTP headers apply only to HTTP requests.
+Use `wss://` when sending credentials. On both web and native platforms, `connectionParams` runs before each connection attempt. The client sends its return value in `connection_init` after the server negotiates the subprotocol. Adapt the key and token format to your server. Headers supplied to `GraphQLClient.http` apply only to HTTP operations.
 
 For a raw document, use the same configured client. Each result contains a nullable data map, errors and optional extensions.
 
@@ -82,15 +82,54 @@ final listener = events.listen(
 await listener.cancel();
 ```
 
+## Native upgrade headers and reconnects
+
+Some gateways check credentials during the HTTP upgrade, before any GraphQL messages can flow. On native platforms use `upgradeHeaders` for that step. This example also opts in to three reconnect attempts. You can use either option independently.
+
+```dart
+final transport = WebSocketSubscriptionTransport(
+  socketEndpoint,
+  upgradeHeaders: () async => {
+    'Authorization': 'Bearer ${await readToken()}',
+  },
+  connectionParams: () => {'locale': 'en'},
+  reconnectDelays: const [
+    Duration(seconds: 1),
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+  ],
+);
+```
+
+Pass `transport` as the client's `subscriptionTransport`. Each attempt calls `upgradeHeaders` first, then `connectionParams`. Both callbacks can be asynchronous. Browser WebSockets cannot set custom upgrade headers. Supplying `upgradeHeaders` there raises a `GraphQLTransportException` on the stream before either callback runs. Use `connectionParams` on the web if your server accepts it.
+
+The default retry schedule is empty. Each listener gets its own schedule. The example waits one second after the first transient failure, two after the second and four after the third. A successful connection leaves the remaining budget unchanged. Retries resubmit the same operation and variables. Intermediate failures stay off the stream. Once the budget runs out, the next failure ends the stream with a single error.
+
+- A missing close code or code 1001, 1005, 1006, 1011, 1012, 1013 or 1014 allows a retry. Other close codes, including 1000 and 4403, end the stream.
+- An upgrade timeout allows a retry. Native socket failures and HTTP 502, 503 or 504 during upgrade also qualify. Browsers can hide the reason for a rejected upgrade, so opaque handshake failures are terminal.
+- Credential failures, acknowledgement timeouts, protocol errors, GraphQL `error` frames and server `complete` messages never trigger a retry.
+
+A reconnect can miss events or deliver duplicates. Fetch Quest does not replay events or advance a cursor. If continuity matters, refresh your data or start a new subscription with a server-supported cursor.
+
 ## Lifecycle and errors
 
 - Each call returns a single-subscription stream. Listening opens one socket. The handshake timeout defaults to 30 seconds. After sending `connection_init`, the transport waits up to 10 seconds for `connection_ack` before failing. Set `connectTimeout` and `ackTimeout` independently. Neither limits the time spent fetching credentials.
 - Each `next` message yields a result. Partial data can accompany GraphQL errors. An `error` message yields one final result containing the errors and ends the stream. A server `complete` ends it without a final result.
-- A malformed message or decoding failure ends the stream with `GraphQLProtocolException`. A timeout, failed handshake or unexpected disconnect ends it with `GraphQLTransportException`. Check `closeCode` for a server-provided WebSocket close code. Avoid logging the underlying `cause`, which may contain sensitive details.
-- Pausing a listener buffers events while the socket continues answering pings. Cancel for long pauses to avoid unbounded buffering. Cancellation sends `complete` for an active operation and closes its socket. Leaving an `await for` loop with `break` cancels the listener.
+- A malformed message or decoding failure ends the stream with `GraphQLProtocolException`. A terminal connection failure emits `GraphQLTransportException`. Check `closeCode` for a WebSocket close code and `statusCode` for an HTTP upgrade response, when available. Avoid logging the underlying `cause`, which may contain sensitive details.
+- Pausing a listener buffers events while the socket continues answering pings. If a retry delay expires during a pause, the next attempt waits for resume. Cancel for long pauses to avoid unbounded buffering.
+- Cancellation stops any retry timer, sends `complete` for an active operation and closes its socket. Already running credential callbacks may finish, but their results are ignored. Leaving an `await for` loop with `break` cancels the listener.
 - `client.close()` stops all subscriptions started by that client. Injected transports and HTTP clients remain caller-owned. Listening after close or without a configured subscription transport yields a `StateError`.
-- There is no automatic reconnect or replay. To resume, call `subscribe` again. Use an application-level cursor or refresh the current data if missing events matters.
 
 ## Custom transports
 
 Implement `GraphQLSubscriptionTransport.subscribe(GraphQLRequest request)` to use an existing connection pool or another streaming protocol. Return a `Stream<Map<String, Object?>>` of decoded GraphQL response objects, such as `{'data': {'bookChanged': null}}`. Deliver GraphQL errors in the response's `errors` field. Reserve stream errors for terminal failures and release the operation when the listener cancels. Both `GraphQLClient.http` and `GraphQLClient` accept the resulting `subscriptionTransport`.
+
+If an existing client represents an absent errors list as `errors: null`, remove that key in the bridge before returning the stream. Fetch Quest expects a non-empty list whenever `errors` is present. This adapter preserves the original response and leaves malformed values visible to validation.
+
+```dart
+Stream<Map<String, Object?>> bridge(Stream<Map<String, Object?>> events) =>
+    events.map((event) {
+      if (!event.containsKey('errors') || event['errors'] != null) return event;
+      return Map<String, Object?>.of(event)..remove('errors');
+    });
+```

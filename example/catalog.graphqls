@@ -5,6 +5,12 @@ interface Item {
 type Book implements Item {
   id: ID!
   title: String!
+  availability: Availability
+}
+
+enum Availability {
+  ON_SHELF
+  CHECKED_OUT
 }
 
 type Author implements Item {

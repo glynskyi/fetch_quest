@@ -7,7 +7,7 @@ import 'package:yaml/yaml.dart';
 
 const _usage = '''
 Usage:
-  dart run fetch_quest generate --schema <file> --output <file> [--scalars <yaml>] [--check] <operations...>
+  dart run fetch_quest generate --schema <file> --output <file> [--scalars <yaml>] [--unknown-enums reject|preserve] [--check] <operations...>
   dart run fetch_quest validate --schema <file> [--scalars <yaml>] <operations...>
 ''';
 
@@ -23,6 +23,12 @@ void main(List<String> arguments) {
         ..addOption('schema', help: 'GraphQL schema file.')
         ..addOption('output', help: 'Generated Dart file.')
         ..addOption('scalars', help: 'Custom scalar mapping YAML file.')
+        ..addOption(
+          'unknown-enums',
+          allowed: UnknownEnumPolicy.values.map((policy) => policy.name),
+          defaultsTo: UnknownEnumPolicy.reject.name,
+          help: 'Handle new enum members in responses.',
+        )
         ..addFlag(
           'check',
           negatable: false,
@@ -118,6 +124,9 @@ void _run(ArgResults command) {
     documents: documents,
     schemaName: schemaPath,
     scalars: scalars,
+    unknownEnums: UnknownEnumPolicy.values.byName(
+      command.option('unknown-enums')!,
+    ),
   );
   if (command.flag('check')) {
     if (current != generated) {

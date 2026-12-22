@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
-import '../example/catalog.dart' show label;
+import '../example/catalog.dart' show describe, label;
 import '../example/catalog.g.dart';
 
 void main() {
@@ -16,6 +16,7 @@ void main() {
     final source = generate(
       schema: schema,
       document: File('example/catalog.graphql').readAsStringSync(),
+      unknownEnums: UnknownEnumPolicy.preserve,
     );
     expect(source, File('example/catalog.g.dart').readAsStringSync());
     for (final text in [
@@ -26,6 +27,25 @@ void main() {
       expect('__typename'.allMatches(text), hasLength(1));
     }
   });
+
+  test(
+    'a subscription tolerates a future availability without losing the event',
+    () {
+      final event = const WatchCatalog().decode({
+        'updated': {
+          '__typename': 'Book',
+          'id': '42',
+          'title': 'Frankenstein',
+          'availability': 'ON_HOLD',
+        },
+      });
+      final item = event.updated as WatchCatalogDataUpdatedBook;
+      expect(describe(item.availability), 'New status: ON_HOLD');
+      expect(item.availability!.value, 'ON_HOLD');
+      expect(describe(Availability.ON_SHELF), 'On shelf');
+      expect(describe(null), 'No status');
+    },
+  );
 
   test('omitted fields and unknown types work in an exhaustive switch', () {
     final magazine = <String, Object?>{'__typename': 'Magazine', 'issue': 2};

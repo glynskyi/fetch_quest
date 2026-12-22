@@ -6,6 +6,10 @@ import 'package:http/testing.dart';
 
 import 'books.g.dart';
 
+// GetBook and EditBook both spread BookSummary, so one helper accepts either.
+String summary(FragmentBookSummary book) =>
+    '${book.label} (${book.status.value})';
+
 Future<void> main() async {
   // Remove the injected client and set a real endpoint to use your server.
   final httpClient = MockClient(_serve);
@@ -20,7 +24,7 @@ Future<void> main() async {
       print(error.message);
     }
     if (result.data?.book case final book?) {
-      print('${book.label} by ${book.authors.single.name}');
+      print('${summary(book)} by ${book.authors.single.name}');
     }
 
     // Send an explicit null to clear the subtitle. Leave tags absent.
@@ -33,7 +37,7 @@ Future<void> main() async {
         ),
       ),
     );
-    print(updated.data?.editBook.status.value);
+    if (updated.data?.editBook case final book?) print(summary(book));
   } finally {
     client.close();
     httpClient.close(); // The caller owns an injected HTTP client.

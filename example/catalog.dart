@@ -8,6 +8,13 @@ String label(SearchDataSearch item) => switch (item) {
   SearchDataSearchUnknown(:final gqlTypeName) => 'New kind: $gqlTypeName',
 };
 
+String describe(Availability? state) => switch (state) {
+  AvailabilityKnown.ON_SHELF => 'On shelf',
+  AvailabilityKnown.CHECKED_OUT => 'Checked out',
+  AvailabilityUnknown(:final value) => 'New status: $value',
+  null => 'No status',
+};
+
 Future<void> main() async {
   final catalog = _LocalCatalog();
   final client = GraphQLClient(catalog, subscriptionTransport: catalog);
@@ -20,6 +27,9 @@ Future<void> main() async {
     await for (final event in client.subscribe(const WatchCatalog())) {
       if (event.data?.updated case final item?) {
         print('Updated ${item.gqlTypeName} #${item.id}');
+        if (item case WatchCatalogDataUpdatedBook(:final availability)) {
+          print(describe(availability));
+        }
       }
     }
   } finally {
@@ -48,7 +58,13 @@ final class _LocalCatalog
   Stream<Map<String, Object?>> subscribe(GraphQLRequest request) async* {
     yield {
       'data': {
-        'updated': {'__typename': 'Book', 'id': '42', 'title': 'Frankenstein'},
+        'updated': {
+          '__typename': 'Book',
+          'id': '42',
+          'title': 'Frankenstein',
+          // A server can add a member after this app ships.
+          'availability': 'ON_HOLD',
+        },
       },
     };
   }

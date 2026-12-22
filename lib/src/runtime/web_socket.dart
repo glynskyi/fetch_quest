@@ -11,7 +11,7 @@ import 'web_socket_connector.dart'
 /// Runs each subscription over its own `graphql-transport-ws` WebSocket.
 ///
 /// The transport can be shared across clients. A listener owns its connection
-/// until cancellation, completion or failure. There are no automatic retries.
+/// until cancellation, completion or failure. Retries are opt-in.
 final class WebSocketSubscriptionTransport
     implements GraphQLSubscriptionTransport {
   /// Connects to [endpoint] using the `ws` or `wss` scheme.
@@ -21,6 +21,8 @@ final class WebSocketSubscriptionTransport
   const WebSocketSubscriptionTransport(
     this.endpoint, {
     this.connectionParams,
+    this.upgradeHeaders,
+    this.reconnectDelays = const [],
     this.ackTimeout = const Duration(seconds: 10),
     this.connectTimeout = const Duration(seconds: 30),
   });
@@ -30,6 +32,19 @@ final class WebSocketSubscriptionTransport
 
   /// Supplies authentication or other server-specific connection parameters.
   final FutureOr<Map<String, Object?>> Function()? connectionParams;
+
+  /// Supplies HTTP upgrade headers before each native connection attempt.
+  ///
+  /// Browsers reject this option with a [GraphQLTransportException] before
+  /// calling either callback. Use [connectionParams] for browser credentials.
+  final FutureOr<Map<String, String>> Function()? upgradeHeaders;
+
+  /// One delay per retry after a transient connection failure.
+  ///
+  /// The default empty list disables reconnects. Each subscription snapshots
+  /// this schedule once. A successful connection does not reset the budget.
+  /// Resubscribing can skip or repeat events. There is no replay or deduplication.
+  final List<Duration> reconnectDelays;
 
   /// The maximum wait for the server to acknowledge connection_init.
   final Duration ackTimeout;
@@ -45,11 +60,13 @@ final class WebSocketSubscriptionTransport
 const _protocol = 'graphql-transport-ws';
 // IDs need only be unique within one connection.
 const _id = '1';
+const _transientCloseCodes = {null, 1001, 1005, 1006, 1011, 1012, 1013, 1014};
 
 enum _Phase { connecting, awaitingAck, subscribed }
 
 final class _SocketOperation {
-  _SocketOperation(this.transport, this.request) {
+  _SocketOperation(this.transport, this.request)
+    : _delays = List<Duration>.of(transport.reconnectDelays).iterator {
     _output.onListen = _connect;
     _output.onCancel = () => _finish(cancel: true);
   }
@@ -57,46 +74,113 @@ final class _SocketOperation {
   final WebSocketSubscriptionTransport transport;
   final GraphQLRequest request;
   final _output = StreamController<Map<String, Object?>>();
+  final Iterator<Duration> _delays;
+  // Reuse the exact wire variables even if a nested input changes later.
+  late final _subscribe = _encode({
+    'id': _id,
+    'type': 'subscribe',
+    'payload': request.toJson(),
+  });
+  late _SocketAttempt _attempt;
+  Timer? _backoff;
+
+  Stream<Map<String, Object?>> get stream => _output.stream;
+
+  void _connect() {
+    _attempt = _SocketAttempt(this);
+    unawaited(_attempt.connect());
+  }
+
+  bool _retry() {
+    if (!_delays.moveNext()) return false;
+    unawaited(_attempt.close());
+    _backoff = Timer(_delays.current, () {
+      if (_output.isPaused) {
+        _output.onResume = () {
+          _output.onResume = null;
+          _connect();
+        };
+      } else {
+        _connect();
+      }
+    });
+    return true;
+  }
+
+  Future<void> _finish({bool cancel = false, int code = 1000}) async {
+    if (_output.isClosed) return;
+    _backoff?.cancel();
+    _output.onResume = null;
+    unawaited(_output.close());
+    await _attempt.close(cancel: cancel, code: code);
+  }
+}
+
+// A late handshake, timer or close from a previous socket must never affect
+// the next one. Each attempt owns its own connector and protocol state.
+final class _SocketAttempt {
+  _SocketAttempt(this.operation);
+
+  final _SocketOperation operation;
+  WebSocketSubscriptionTransport get transport => operation.transport;
+  var _closed = false;
   final _connector = SocketConnector();
   WebSocketChannel? _channel;
   StreamSubscription<Object?>? _incoming;
   Timer? _deadline;
   var _phase = _Phase.connecting;
 
-  Stream<Map<String, Object?>> get stream => _output.stream;
-
-  Future<void> _connect() async {
+  Future<void> connect() async {
     try {
+      final getHeaders = transport.upgradeHeaders;
+      if (getHeaders != null && !SocketConnector.supportsUpgradeHeaders) {
+        throw const GraphQLTransportException(
+          'WebSocket upgradeHeaders are unsupported in browsers. '
+          'Use connectionParams instead.',
+        );
+      }
+      final headers = getHeaders == null
+          ? null
+          : Map<String, String>.of(await getHeaders());
+      if (_closed) return;
       final params = await transport.connectionParams?.call();
-      if (_output.isClosed) return;
+      if (_closed) return;
       final init = _encode({'type': 'connection_init', 'payload': ?params});
       final channel = _channel = _connector.connect(
         transport.endpoint,
         _protocol,
+        headers,
       );
       // Connection failures can surface on both ready and the stream.
       // Keep reading control messages even while event delivery is paused.
       _incoming = channel.stream.listen(
         _receive,
-        onError: (Object error, StackTrace trace) => _fail(error, trace),
+        onError: _socketError,
         onDone: () => _fail(
           GraphQLTransportException(
             'The WebSocket closed before the operation finished.',
             closeCode: channel.closeCode,
           ),
           StackTrace.current,
+          transient: _transientCloseCodes.contains(channel.closeCode),
         ),
       );
       _deadline = Timer(transport.connectTimeout, () {
         _fail(
           const GraphQLTransportException('WebSocket handshake timed out.'),
           StackTrace.current,
+          transient: true,
         );
       });
-      await channel.ready;
+      try {
+        await channel.ready;
+      } catch (error, trace) {
+        _socketError(error, trace);
+        return;
+      }
+      if (_closed) return;
       _connector.close();
       _deadline?.cancel();
-      if (_output.isClosed) return;
       if (channel.protocol != _protocol) {
         throw const GraphQLProtocolException(
           'The server did not negotiate graphql-transport-ws.',
@@ -118,8 +202,21 @@ final class _SocketOperation {
     }
   }
 
+  void _socketError(Object error, StackTrace trace) {
+    final failure = _connector.classify(error);
+    _fail(
+      GraphQLTransportException(
+        'The GraphQL WebSocket failed.',
+        statusCode: failure.status,
+        cause: error,
+      ),
+      trace,
+      transient: failure.transient,
+    );
+  }
+
   void _receive(Object? frame) {
-    if (_output.isClosed) return;
+    if (_closed) return;
     try {
       if (frame is! String) {
         throw const GraphQLProtocolException(
@@ -150,13 +247,7 @@ final class _SocketOperation {
               );
             }
             _deadline!.cancel();
-            _channel!.sink.add(
-              _encode({
-                'id': _id,
-                'type': 'subscribe',
-                'payload': request.toJson(),
-              }),
-            );
+            _channel!.sink.add(operation._subscribe);
             _phase = _Phase.subscribed;
           }
         case 'next':
@@ -171,15 +262,15 @@ final class _SocketOperation {
             if (payload is! Map<String, Object?>) {
               throw const GraphQLProtocolException('Invalid next payload.');
             }
-            _output.add(payload);
+            operation._output.add(payload);
           } else {
             if (type == 'error') {
               if (payload is! List<Object?> || payload.isEmpty) {
                 throw const GraphQLProtocolException('Invalid error payload.');
               }
-              _output.add({'errors': payload});
+              operation._output.add({'errors': payload});
             }
-            unawaited(_finish());
+            unawaited(operation._finish());
           }
         default:
           throw const GraphQLProtocolException(
@@ -196,9 +287,14 @@ final class _SocketOperation {
     }
   }
 
-  void _fail(Object error, StackTrace trace, {int? closeCode}) {
-    if (_output.isClosed) return;
-    _output.addError(
+  void _fail(
+    Object error,
+    StackTrace trace, {
+    int? closeCode,
+    bool transient = false,
+  }) {
+    if (_closed || (transient && operation._retry())) return;
+    operation._output.addError(
       error is GraphQLProtocolException || error is GraphQLTransportException
           ? error
           : GraphQLTransportException(
@@ -208,16 +304,16 @@ final class _SocketOperation {
       trace,
     );
     unawaited(
-      _finish(
+      operation._finish(
         code: closeCode ?? (error is GraphQLProtocolException ? 4400 : 1000),
       ),
     );
   }
 
-  Future<void> _finish({bool cancel = false, int code = 1000}) async {
-    if (_output.isClosed) return;
+  Future<void> close({bool cancel = false, int code = 1000}) async {
+    if (_closed) return;
+    _closed = true;
     _deadline?.cancel();
-    unawaited(_output.close());
     _connector.close();
     final channel = _channel;
     if (channel == null) return;

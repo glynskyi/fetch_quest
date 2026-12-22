@@ -8,7 +8,7 @@ query Search($details: Boolean!) {
 subscription WatchCatalog {
   updated {
     id
-    ... on Book { title }
+    ... on Book { title availability }
     ... on Author { name }
   }
 }

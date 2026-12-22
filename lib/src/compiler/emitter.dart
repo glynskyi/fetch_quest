@@ -2,19 +2,22 @@ import 'dart:convert';
 
 import 'package:gql/ast.dart';
 
+import 'enum_policy.dart';
 import 'model.dart';
 import 'scalars.dart';
 
 String emitDart(
   Program program, {
   Map<String, ScalarMapping> scalars = const {},
-}) => _Emitter(program, scalars).emit();
+  UnknownEnumPolicy unknownEnums = UnknownEnumPolicy.reject,
+}) => _Emitter(program, scalars, unknownEnums).emit();
 
 final class _Emitter {
-  _Emitter(this.program, this._scalars);
+  _Emitter(this.program, this._scalars, this._unknownEnums);
 
   final Program program;
   final Map<String, ScalarMapping> _scalars;
+  final UnknownEnumPolicy _unknownEnums;
   final _imports = <String, String>{};
   bool _usesScalarDecoder = false;
 
@@ -26,6 +29,11 @@ final class _Emitter {
   final _enums = <String, String>{};
   final _inputs = <String, String>{};
   late final _typeNames = _Names(
+    reserved: [
+      if (_unknownEnums == UnknownEnumPolicy.preserve &&
+          program.enums.isNotEmpty)
+        'RegExp',
+    ],
     originals: [
       for (final operation in program.operations) operation.name,
       ...program.enums.keys,
@@ -61,12 +69,21 @@ final class _Emitter {
         ),
     };
     for (final name in program.enums.keys) {
-      _enums[name] = _typeNames.claim(name, reserved: _enumMembers);
+      _enums[name] = _typeNames.claim(
+        name,
+        reserved: {
+          ..._enumMembers,
+          if (_unknownEnums == UnknownEnumPolicy.preserve) 'isKnown',
+        },
+      );
     }
     for (final name in program.inputs.keys) {
       _inputs[name] = _typeNames.claim(name, reserved: _inputMembers);
     }
 
+    if (program.fragments case final fragments?) {
+      _nameFragments(fragments);
+    }
     for (final entry in operationNames.entries) {
       final operation = entry.key;
       final name = entry.value;
@@ -74,8 +91,23 @@ final class _Emitter {
       _writeOperation(name, operation, resultName);
       _writeResult(resultName, operation.fields);
     }
+    for (final entry in _fragmentNames.entries) {
+      _writeFragment(entry.value, entry.key);
+    }
     for (final entry in program.enums.entries) {
       _writeEnum(_enums[entry.key]!, entry.value);
+    }
+    if (_unknownEnums == UnknownEnumPolicy.preserve && _enums.isNotEmpty) {
+      _output.writeln();
+      _output.writeln(
+        r"final _enumName = RegExp(r'^[_A-Za-z][_0-9A-Za-z]*$');",
+      );
+      _output.writeln('bool _validEnumName(String value) =>');
+      _output.writeln("    !value.startsWith('__') &&");
+      _output.writeln(
+        "    value != 'true' && value != 'false' && value != 'null' &&",
+      );
+      _output.writeln('    _enumName.hasMatch(value);');
     }
     for (final entry in program.inputs.entries) {
       _writeInput(_inputs[entry.key]!, entry.value);
@@ -174,6 +206,92 @@ final class _Emitter {
     _output.writeln(';');
   }
 
+  final _fragmentNames = Map<List<FieldModel>, String>.identity();
+  final _getters = <String, String>{};
+
+  void _nameFragments(FragmentContracts fragments) {
+    // All implementations need the same spelling even if just one operation
+    // uses a conflicting alias. Reserve those spellings for result classes too.
+    final keys = <String>{};
+    void collect(List<FieldModel> fields) {
+      for (final field in fields) {
+        keys.add(field.key);
+        if (field.composite) collect(field.children);
+      }
+    }
+
+    for (final fields in fragments.definitions.values) {
+      collect(fields);
+    }
+    final getters = _memberNames(
+      '',
+      [
+        ...keys,
+        for (final fields in fragments.interfaces.keys)
+          for (final field in fields) field.key,
+      ],
+      reserved: ['fromJson', 'gqlTypeName', 'rawData', ..._enums.values],
+    );
+    for (final key in keys) {
+      _getters[key] = getters.claim(key);
+    }
+    _typeNames.reserve(_getters.values);
+    for (final entry in fragments.definitions.entries) {
+      if (entry.value.isNotEmpty) {
+        _fragmentNames[entry.value] = _typeNames.claim(
+          'Fragment${_capitalized(entry.key)}',
+        );
+      }
+    }
+    void nameChildren(List<FieldModel> fields) {
+      for (final field in fields) {
+        if (!field.composite) continue;
+        _fragmentNames[field.children] = _typeNames.claim(
+          '${_fragmentNames[fields]}${_capitalized(field.key)}',
+        );
+        nameChildren(field.children);
+      }
+    }
+
+    for (final fields in fragments.definitions.values) {
+      nameChildren(fields);
+    }
+  }
+
+  Iterable<List<FieldModel>> _interfaces(List<FieldModel> fields) =>
+      program.fragments?.interfaces[fields] ?? const [];
+
+  void _writeFragment(String name, List<FieldModel> fields) {
+    final parents = _interfaces(fields);
+    final overrides = {
+      for (final parent in parents)
+        for (final field in parent) field.key,
+    };
+    _output.writeln();
+    _output.write('abstract interface class $name');
+    if (parents.isNotEmpty) {
+      _output.write(
+        ' implements ${parents.map((p) => _fragmentNames[p]).join(', ')}',
+      );
+    }
+    _output.writeln(' {');
+    for (final field in fields) {
+      final type = _dartType(field.type, _fragmentNames[field.children]);
+      if (overrides.contains(field.key)) _output.writeln('  @override');
+      _output.writeln('  $type get ${_getters[field.key]};');
+    }
+    _output.writeln('}');
+  }
+
+  void _bindGetters(_Names names, List<FieldModel> fields) {
+    for (final parent in _interfaces(fields)) {
+      for (final field in parent) {
+        final getter = _getters[field.key]!;
+        names.bind(field.key, getter);
+      }
+    }
+  }
+
   void _writeAbstract(String name, FieldModel field, Variants variants) {
     final cases = {
       for (final type in variants.cases.keys)
@@ -197,14 +315,28 @@ final class _Emitter {
         ..._enums.values,
       ],
     );
-    for (final key in keys) {
-      names.claim(key);
+    _bindGetters(names, field.children);
+    for (final fields in variants.cases.values) {
+      _bindGetters(names, fields);
     }
+    names.claimRemaining();
 
+    final parents = _interfaces(field.children);
+    final inherited = {
+      for (final parent in parents)
+        for (final part in parent) part.key,
+    };
     _output.writeln();
-    _output.writeln('sealed class $name {');
+    _output.write('sealed class $name');
+    if (parents.isNotEmpty) {
+      _output.write(
+        ' implements ${parents.map((p) => _fragmentNames[p]).join(', ')}',
+      );
+    }
+    _output.writeln(' {');
     _output.writeln('  String get gqlTypeName;');
     for (final part in field.children) {
+      if (inherited.contains(part.key)) _output.writeln('  @override');
       _output.writeln('  ${_dartType(part.type)} get ${names[part.key]};');
     }
     _output.writeln();
@@ -231,6 +363,7 @@ final class _Emitter {
         variants.cases[entry.key]!,
         interfaceName: name,
         concrete: entry.key,
+        inherited: parents,
         shared: names,
         overrides: {for (final part in field.children) names[part.key]},
       );
@@ -273,13 +406,22 @@ final class _Emitter {
     List<FieldModel> fields, {
     String? interfaceName,
     String? concrete,
+    Iterable<List<FieldModel>> inherited = const [],
     _Names? shared,
     Set<String> overrides = const {},
   }) {
+    // Abstract variants already share getter spellings. A response alias
+    // must not shadow a nested class in the variant's decoder.
+    final sharedGetters = shared == null
+        ? const <String>{}
+        : {for (final field in fields) shared[field.key]};
     final children = {
       for (final field in fields)
         if (field.composite)
-          field.key: _typeNames.claim('$name${_capitalized(field.key)}'),
+          field.key: _typeNames.claim(
+            '$name${_capitalized(field.key)}',
+            reserved: sharedGetters,
+          ),
     };
     final types = {
       for (final field in fields) _namedType(field.type, children[field.key]),
@@ -291,19 +433,33 @@ final class _Emitter {
           fields.map((field) => field.key),
           reserved: ['fromJson', ...types],
         );
+    if (shared == null) {
+      _bindGetters(names, fields);
+      names.claimRemaining();
+    }
+    final parents = _interfaces(fields);
+    final interfaces = [
+      ?interfaceName,
+      for (final parent in parents)
+        if (!inherited.contains(parent)) _fragmentNames[parent]!,
+    ];
     _output.writeln();
     _writeClass(
       name,
       [
         for (final field in fields)
           (
-            name: shared == null ? names.claim(field.key) : names[field.key],
+            name: names[field.key],
             type: _dartType(field.type, children[field.key]),
             optional: false,
           ),
       ],
-      interfaceName: interfaceName,
-      overrides: overrides,
+      interfaceName: interfaces.isEmpty ? null : interfaces.join(', '),
+      overrides: {
+        ...overrides,
+        for (final parent in parents)
+          for (final field in parent) names[field.key],
+      },
     );
     if (concrete != null) {
       _output.writeln('  @override');
@@ -338,17 +494,75 @@ final class _Emitter {
   }
 
   void _writeEnum(String name, List<String> values) {
+    final preserve = _unknownEnums == UnknownEnumPolicy.preserve;
+    final known = preserve ? _typeNames.claim('${name}Known') : name;
+    final unknown = preserve ? _typeNames.claim('${name}Unknown') : null;
     final names = _memberNames(
       name,
       values,
-      reserved: [..._enumMembers, 'index', 'name'],
+      reserved: [
+        ..._enumMembers,
+        'index',
+        'name',
+        if (preserve) ...['isKnown', known, unknown!],
+      ],
     );
+    for (final value in values) {
+      names.claim(value);
+    }
     _output.writeln();
-    _output.writeln('enum $name(final String value) {');
+    if (preserve) {
+      _output.writeln('sealed class $name {');
+      _output.writeln('  String get value;');
+      _output.writeln('  bool get isKnown;');
+      _output.writeln('  static const values = $known.values;');
+      for (final value in values) {
+        _output.writeln(
+          '  static const ${names[value]} = $known.${names[value]};',
+        );
+      }
+      _enumDecoder(name, values, names, unknown);
+      _output.writeln('}');
+      _output.writeln();
+      _output.writeln(
+        'enum $known(@override final String value) implements $name {',
+      );
+    } else {
+      _output.writeln('enum $name(final String value) {');
+    }
     for (final value in values) {
       final end = value == values.last ? ';' : ',';
-      _output.writeln('  ${names.claim(value)}(${_literal(value)})$end');
+      _output.writeln('  ${names[value]}(${_literal(value)})$end');
     }
+    if (preserve) {
+      _output.writeln();
+      _output.writeln('  @override');
+      _output.writeln('  bool get isKnown => true;');
+      _output.writeln('}');
+      _output.writeln();
+      _output.writeln(
+        'final class const $unknown._(@override final String value) implements $name {',
+      );
+      _output.writeln('  @override');
+      _output.writeln('  bool get isKnown => false;');
+      _output.writeln('  @override');
+      _output.writeln(
+        '  bool operator ==(Object other) => other is $unknown && value == other.value;',
+      );
+      _output.writeln('  @override');
+      _output.writeln('  int get hashCode => value.hashCode;');
+    } else {
+      _enumDecoder(name, values, names, null);
+    }
+    _output.writeln('}');
+  }
+
+  void _enumDecoder(
+    String name,
+    List<String> values,
+    _Names names,
+    String? unknown,
+  ) {
     _output.writeln();
     _output.writeln(
       '  static $name fromJson(Object? value) => switch (value) {',
@@ -356,11 +570,15 @@ final class _Emitter {
     for (final value in values) {
       _output.writeln('    ${_literal(value)} => ${names[value]},');
     }
+    if (unknown != null) {
+      _output.writeln(
+        '    String raw when _validEnumName(raw) => $unknown._(raw),',
+      );
+    }
     _output.writeln(
       "    _ => throw FormatException('Unknown $name value: \$value'),",
     );
     _output.writeln('  };');
-    _output.writeln('}');
   }
 
   void _writeInput(String name, List<Parameter> fields) {
@@ -571,6 +789,19 @@ final class _Names {
 
   String operator [](String name) => _assigned[name]!;
 
+  void reserve(Iterable<String> names) => _used.addAll(names);
+
+  void bind(String name, String spelling) {
+    _assigned[name] = spelling;
+    _used.add(spelling);
+  }
+
+  void claimRemaining() {
+    for (final name in _originals) {
+      if (!_assigned.containsKey(name)) claim(name);
+    }
+  }
+
   String claim(String name, {Set<String> reserved = const {}}) {
     final base = name.startsWith('_') ? 'gql$name' : name;
     var candidate = base;
@@ -580,8 +811,7 @@ final class _Names {
         (candidate != name && _originals.contains(candidate))) {
       candidate = '$base${suffix++}';
     }
-    _used.add(candidate);
-    _assigned[name] = candidate;
+    bind(name, candidate);
     return candidate;
   }
 }

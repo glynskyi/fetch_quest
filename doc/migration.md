@@ -41,7 +41,7 @@ try {
 }
 ```
 
-A field alias like `label: title` appears as `label` in the model. Named fragments contribute fields to each response model. They do not generate standalone fragment interfaces.
+A field alias like `label: title` appears as `label` in the model. When two operations share a fragment, generate them together and change the mapper parameter to the [fragment interface](fragments.md), for example `FragmentBookSummary`. Keep operation-specific fields on the concrete result type.
 
 ## Check behavior before switching traffic
 
@@ -53,6 +53,13 @@ A field alias like `label: title` appears as `label` in the model. Named fragmen
 - Keep existing code for normalized caching, Flutter hooks and pagination helpers until you have replacements. See the [support table](../README.md#supported-features).
 - Add `--check` to the generation command in CI. Remove previous dependencies and build configuration only after the remaining app no longer uses them.
 
-## Upgrade from Fetch Quest 0.0.1
+## Upgrade to Fetch Quest 0.0.3
 
-Pin `fetch_quest: ^0.0.2` and run `flutter pub get`. Regenerate and analyze your library. Flutter 3.50.0 and Dart 3.14.0 are the minimum versions. The validator now checks interface contracts and schema extensions even for types outside your operations. Repair invalid SDL before regenerating. Existing raw and typed HTTP calls keep their signatures.
+Set `fetch_quest: ^0.0.3` and run `flutter pub get`. Flutter 3.50.0 and Dart 3.14.0 remain the minimum versions. Regenerate and analyze your operations. The new fragment interfaces can affect names where declarations collide.
+
+- If your local schema uses `@deprecated(reason: null)`, remove the argument or use a string. Check built-in directive locations, unique use and the required URL string for `@specifiedBy`.
+- With the default enum setting, old code can keep using Dart enums. To handle new server values, switch to [preserve mode](enums.md), regenerate and add a branch for each unknown type.
+- Pass `upgradeHeaders` only on native platforms. A finite `reconnectDelays` list opts in to reconnects. If your existing connection manager already retries, use one retry policy to avoid duplicate subscriptions.
+- If an existing transport emits `errors: null`, [normalize it in your bridge](subscriptions.md#custom-transports). The client expects a nonempty list whenever the key is present.
+
+When coming from 0.0.1, also review the interface and extension checks introduced in 0.0.2. Existing raw and typed HTTP calls keep their signatures.

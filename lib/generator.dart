@@ -3,22 +3,27 @@ library;
 
 import 'src/compiler/compiler.dart';
 import 'src/compiler/emitter.dart';
+import 'src/compiler/enum_policy.dart';
 import 'src/compiler/scalars.dart';
 
+export 'src/compiler/enum_policy.dart';
 export 'src/compiler/scalars.dart' show ScalarMapping;
 
 /// Generates Dart operations for one GraphQL [document] against [schema] SDL.
 ///
 /// [scalars] maps custom GraphQL scalar names to Dart types and codecs.
+/// [unknownEnums] controls forward compatibility for enum response values.
 /// Throws [FormatException] for invalid definitions or scalar mappings.
 String generate({
   required String schema,
   required String document,
   Map<String, ScalarMapping> scalars = const {},
+  UnknownEnumPolicy unknownEnums = UnknownEnumPolicy.reject,
 }) => generateSources(
   schema: schema,
   documents: {'operations.graphql': document},
   scalars: scalars,
+  unknownEnums: unknownEnums,
 );
 
 /// Validates a single GraphQL [document] against [schema] without emitting code.
@@ -38,12 +43,14 @@ void validate({
 ///
 /// Keys of [documents] and [schemaName] label diagnostics. Named fragments may
 /// be shared across files. [scalars] maps custom GraphQL scalar names to Dart
-/// types and codecs. Throws [FormatException] if validation fails.
+/// types and codecs. [unknownEnums] applies to every enum in this library.
+/// Throws [FormatException] if validation fails.
 String generateSources({
   required String schema,
   required Map<String, String> documents,
   String schemaName = 'schema.graphql',
   Map<String, ScalarMapping> scalars = const {},
+  UnknownEnumPolicy unknownEnums = UnknownEnumPolicy.reject,
 }) {
   validateMappings(scalars);
   final program = compile(
@@ -52,7 +59,7 @@ String generateSources({
     documents,
     scalarNames: scalars.keys,
   );
-  return emitDart(program, scalars: scalars);
+  return emitDart(program, scalars: scalars, unknownEnums: unknownEnums);
 }
 
 /// Checks named GraphQL [documents] with the same rules as [generateSources].

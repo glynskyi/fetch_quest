@@ -1,17 +1,34 @@
 import 'dart:io';
 
 import 'package:web_socket_channel/io.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
 
 /// Owns the HTTP upgrade until the native WebSocket detaches its socket.
 final class SocketConnector {
+  static const supportsUpgradeHeaders = true;
+
   HttpClient? _client;
 
-  IOWebSocketChannel connect(Uri endpoint, String protocol) =>
-      IOWebSocketChannel.connect(
-        endpoint,
-        protocols: [protocol],
-        customClient: _client = HttpClient(),
-      );
+  IOWebSocketChannel connect(
+    Uri endpoint,
+    String protocol,
+    Map<String, String>? headers,
+  ) => IOWebSocketChannel.connect(
+    endpoint,
+    protocols: [protocol],
+    headers: headers,
+    customClient: _client = HttpClient(),
+  );
+
+  ({int? status, bool transient}) classify(Object error) {
+    final cause = error is WebSocketChannelException ? error.inner : error;
+    final status = cause is WebSocketException ? cause.httpStatusCode : null;
+    return (
+      status: status,
+      transient:
+          cause is SocketException || const {502, 503, 504}.contains(status),
+    );
+  }
 
   // Closing a channel's sink alone waits indefinitely for a stalled upgrade.
   void close() {

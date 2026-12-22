@@ -82,7 +82,10 @@ void main() {
     'error frame delivers a final GraphQL result without waiting for complete',
     () async {
       final server = await _Server.bind();
-      final result = server.client().subscribeRaw(_document).single;
+      final result = server
+          .client(reconnectDelays: [Duration.zero])
+          .subscribeRaw(_document)
+          .single;
       final peer = await server.peer;
       final id = await peer.acknowledge();
       peer.send({
@@ -147,7 +150,7 @@ void main() {
     () async {
       final server = await _Server.bind();
       final check = expectLater(
-        server.client().subscribeRaw(_document),
+        server.client(reconnectDelays: [Duration.zero]).subscribeRaw(_document),
         emitsError(
           isA<GraphQLTransportException>()
               .having((error) => error.closeCode, 'code', 4403)
@@ -174,7 +177,7 @@ void main() {
     ]) {
       final server = await _Server.bind();
       final check = expectLater(
-        server.client().subscribeRaw(_document),
+        server.client(reconnectDelays: [Duration.zero]).subscribeRaw(_document),
         emitsInOrder([emitsError(isA<GraphQLProtocolException>()), emitsDone]),
       );
       final peer = await server.peer;
@@ -301,6 +304,238 @@ void main() {
     await peer.expectClosed(4400);
   });
 
+  test(
+    'refreshes both credentials and repeats the same request after loss',
+    () async {
+      final server = await _Server.bind();
+      var headers = 0;
+      var params = 0;
+      final client = server.client(
+        upgradeHeaders: () async => {'Authorization': 'Bearer ${++headers}'},
+        connectionParams: () async => {'token': ++params},
+        reconnectDelays: [Duration.zero, Duration.zero],
+      );
+      const document = r'subscription Watch($ids: [ID!]!) { value(ids: $ids) }';
+      final ids = ['42'];
+      final results = client
+          .subscribeRaw(
+            document,
+            operationName: 'Watch',
+            variables: {'ids': ids},
+          )
+          .toList();
+
+      for (final attempt in [1, 2]) {
+        final peer = await server.peer;
+        expect(peer.authorization, 'Bearer $attempt');
+        expect(await peer.read(), {
+          'type': 'connection_init',
+          'payload': {'token': attempt},
+        });
+        peer.send({'type': 'connection_ack'});
+        final request = await peer.read();
+        expect(request['type'], 'subscribe');
+        expect(request['payload'], {
+          'query': document,
+          'operationName': 'Watch',
+          'variables': {
+            'ids': ['42'],
+          },
+        });
+        peer.send({
+          'id': request['id'],
+          'type': 'next',
+          'payload': {
+            'data': {'value': attempt},
+          },
+        });
+        if (attempt == 1) {
+          ids.clear();
+          await peer.socket.close(1001);
+        } else {
+          peer.send({'id': request['id'], 'type': 'complete'});
+          await peer.expectClosed(1000);
+        }
+      }
+      expect((await results).map((event) => event.data?['value']), [1, 2]);
+      expect(server.attempts, 2);
+    },
+  );
+
+  for (final retries in [0, 2]) {
+    test(
+      'stops after $retries retries even after successful subscriptions',
+      () async {
+        final server = await _Server.bind();
+        final client = retries == 0
+            ? server.client()
+            : server.client(
+                reconnectDelays: List.filled(retries, Duration.zero),
+              );
+        final check = expectLater(
+          client.subscribeRaw(_document),
+          emitsInOrder([
+            emitsError(
+              isA<GraphQLTransportException>().having(
+                (e) => e.closeCode,
+                'code',
+                1011,
+              ),
+            ),
+            emitsDone,
+          ]),
+        );
+        for (var i = 0; i <= retries; i++) {
+          final peer = await server.peer;
+          await peer.acknowledge();
+          await peer.socket.close(1011);
+        }
+        await check;
+        expect(server.attempts, retries + 1);
+      },
+    );
+  }
+
+  for (final closeClient in [true, false]) {
+    test(
+      '${closeClient ? "client close" : "cancel"} stops a pending reconnect',
+      () async {
+        final server = await _Server.bind();
+        const delay = Duration(minutes: 3);
+        final backoff = Completer<Timer>();
+        final client = server.client(reconnectDelays: [delay]);
+        // Observe the actual backoff timer so cancellation cannot race socket EOF.
+        final listener = runZoned(
+          () => client.subscribeRaw(_document).listen(null),
+          zoneSpecification: ZoneSpecification(
+            createTimer: (self, parent, zone, duration, callback) {
+              final timer = parent.createTimer(zone, duration, callback);
+              if (duration == delay) backoff.complete(timer);
+              return timer;
+            },
+          ),
+        );
+        final peer = await server.peer;
+        await peer.acknowledge();
+        await peer.socket.close(1001);
+        final timer = await backoff.future;
+        expect(timer.isActive, isTrue);
+        if (closeClient) {
+          client.close();
+        } else {
+          await listener.cancel();
+        }
+        expect(timer.isActive, isFalse);
+        expect(server.attempts, 1);
+      },
+    );
+  }
+
+  test('pausing defers a reconnect until resume', () async {
+    final server = await _Server.bind();
+    final client = server.client(reconnectDelays: [Duration.zero]);
+    final listener = client.subscribeRaw(_document).listen(null);
+    final first = await server.peer;
+    await first.acknowledge();
+    listener.pause();
+    await first.socket.close(1001);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(server.attempts, 1);
+    listener.resume();
+    final second = await server.peer;
+    final id = await second.acknowledge();
+    await listener.cancel();
+    expect(await second.read(), {'type': 'complete', 'id': id});
+    await second.expectClosed(1000);
+  });
+
+  test(
+    'credential errors are terminal even when they resemble socket loss',
+    () async {
+      final server = await _Server.bind();
+      var calls = 0;
+      final client = server.client(
+        upgradeHeaders: () async {
+          calls++;
+          throw const SocketException('secret');
+        },
+        reconnectDelays: [Duration.zero],
+      );
+      await expectLater(
+        client.subscribeRaw(_document),
+        emitsInOrder([
+          emitsError(
+            isA<GraphQLTransportException>().having(
+              (error) => error.toString(),
+              'message',
+              isNot(contains('secret')),
+            ),
+          ),
+          emitsDone,
+        ]),
+      );
+      expect(calls, 1);
+      expect(server.attempts, 0);
+    },
+  );
+
+  test('cancel during header refresh suppresses later work', () async {
+    final server = await _Server.bind();
+    final headers = Completer<Map<String, String>>();
+    final started = Completer<void>();
+    var params = 0;
+    final client = server.client(
+      upgradeHeaders: () {
+        if (params == 0) return const {};
+        started.complete();
+        return headers.future;
+      },
+      connectionParams: () => {'token': ++params},
+      reconnectDelays: [Duration.zero],
+    );
+    final listener = client.subscribeRaw(_document).listen(null);
+    final first = await server.peer;
+    await first.read();
+    await first.socket.close(1011);
+    await started.future;
+    await listener.cancel();
+    headers.complete({'Authorization': 'late'});
+    await Future<void>.delayed(Duration.zero);
+    expect(params, 1);
+    expect(server.attempts, 1);
+  });
+
+  test(
+    'retries a transient handshake once and stops on HTTP rejection',
+    () async {
+      final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => http.close(force: true));
+      var attempts = 0;
+      http.listen((request) {
+        request.response.statusCode = ++attempts == 1 ? 503 : 403;
+        request.response.close();
+      });
+      final transport = WebSocketSubscriptionTransport(
+        Uri.parse('ws://127.0.0.1:${http.port}'),
+        reconnectDelays: [Duration.zero, Duration.zero],
+      );
+      await expectLater(
+        transport.subscribe(GraphQLRequest(_document)),
+        emitsInOrder([
+          emitsError(
+            isA<GraphQLTransportException>().having(
+              (e) => e.statusCode,
+              'status',
+              403,
+            ),
+          ),
+          emitsDone,
+        ]),
+      );
+      expect(attempts, 2);
+    },
+  );
+
   test('a failed WebSocket handshake reports one transport failure', () async {
     final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => http.close(force: true));
@@ -319,21 +554,30 @@ void main() {
 }
 
 final class _Server {
-  _Server(this.endpoint, this.peer, this._request);
+  _Server(this.endpoint, this._peers);
 
   final Uri endpoint;
-  final Future<_Peer> peer;
+  final StreamIterator<_Peer> _peers;
+  int attempts = 0;
+  bool get connected => attempts > 0;
 
-  final Completer<void> _request;
-  bool get connected => _request.isCompleted;
+  Future<_Peer> get peer async {
+    expect(await _peers.moveNext(), isTrue);
+    return _peers.current;
+  }
 
   static Future<_Server> bind({bool negotiate = true}) async {
     final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => http.close(force: true));
-    final peer = Completer<_Peer>();
-    final received = Completer<void>();
+    final peers = StreamController<_Peer>();
+    final server = _Server(
+      Uri.parse('ws://127.0.0.1:${http.port}/graphql'),
+      StreamIterator(peers.stream),
+    );
+    addTearDown(server._peers.cancel);
     http.listen((request) async {
-      received.complete();
+      server.attempts++;
+      final authorization = request.headers.value('authorization');
       final socket = await WebSocketTransformer.upgrade(
         request,
         protocolSelector: negotiate
@@ -344,17 +588,15 @@ final class _Server {
             : null,
       );
       addTearDown(socket.close);
-      peer.complete(_Peer(socket));
+      peers.add(_Peer(socket, authorization));
     });
-    return _Server(
-      Uri.parse('ws://127.0.0.1:${http.port}/graphql'),
-      peer.future,
-      received,
-    );
+    return server;
   }
 
   GraphQLClient client({
     FutureOr<Map<String, Object?>> Function()? connectionParams,
+    FutureOr<Map<String, String>> Function()? upgradeHeaders,
+    List<Duration> reconnectDelays = const [],
     Duration ackTimeout = const Duration(seconds: 10),
   }) {
     final client = GraphQLClient.http(
@@ -362,6 +604,8 @@ final class _Server {
       subscriptionTransport: WebSocketSubscriptionTransport(
         endpoint,
         connectionParams: connectionParams,
+        upgradeHeaders: upgradeHeaders,
+        reconnectDelays: reconnectDelays,
         ackTimeout: ackTimeout,
       ),
     );
@@ -371,7 +615,10 @@ final class _Server {
 }
 
 final class _Peer {
-  _Peer(this.socket) : messages = StreamIterator<Object?>(socket);
+  _Peer(this.socket, this.authorization)
+    : messages = StreamIterator<Object?>(socket);
+
+  final String? authorization;
 
   final WebSocket socket;
   final StreamIterator<Object?> messages;
