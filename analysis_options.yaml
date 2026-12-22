@@ -1,6 +1,9 @@
 include: package:lints/recommended.yaml
 
 analyzer:
+  # Framecast is a separate Flutter app with its own dependencies and analysis.
+  exclude:
+    - example/showcase/**
   language:
     strict-casts: true
     strict-inference: true

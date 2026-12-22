@@ -9,6 +9,18 @@ print(result.data?.book?.label);
 
 Version **0.0.2** adds GraphQL subscriptions over WebSockets, sealed Dart models for unions and interfaces, custom scalar codecs and conditional selections. The code generator runs directly from the Dart CLI without `build_runner`. See the [supported features](#supported-features) and [migration guide for graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md) before moving an existing app.
 
+## Live Flutter example
+
+[Framecast](https://github.com/glynskyi/fetch_quest/tree/main/example/showcase) uses the public AniList GraphQL API. Browse anime and manga, select a poster to chart its audience scores, then open **Query** to see the generated document, variables and GraphQL union types in the response. No API key is required.
+
+From a clone of this repository, run the following commands.
+
+```sh
+cd example/showcase
+flutter pub get
+flutter run -d chrome
+```
+
 ## Quickstart
 
 Use **Flutter 3.50.0 or later** with **Dart 3.14 or later**. Resolve dependencies through Flutter. The generated library and client use Dart and have no widget dependencies. Add Fetch Quest as a regular dependency so generated code can import the runtime.

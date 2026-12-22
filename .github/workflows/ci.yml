@@ -20,6 +20,8 @@ jobs:
           channel: stable
           flutter-version: ${{ matrix.sdk != 'stable' && matrix.sdk || '' }}
       - run: flutter pub get
+      - run: flutter pub get
+        working-directory: example/showcase
       - run: dart format --output=none --set-exit-if-changed .
         if: matrix.sdk == 'stable'
       - run: dart analyze --fatal-infos
@@ -30,6 +32,15 @@ jobs:
       - run: dart run example/catalog.dart
       - run: dart compile js -O2 example/example.dart -o .dart_tool/example.js
       - run: dart compile js -O2 example/catalog.dart -o .dart_tool/catalog.js
+      - run: dart run fetch_quest generate --schema graphql/schema.graphql --output lib/data/operations.g.dart --check graphql/operations.graphql
+        working-directory: example/showcase
+      - run: dart analyze --fatal-infos
+        working-directory: example/showcase
+      - run: flutter test --no-pub
+        working-directory: example/showcase
+      - run: flutter build web --release --no-pub --no-web-resources-cdn
+        working-directory: example/showcase
+        if: matrix.sdk == 'stable'
       - run: dart run benchmark/benchmark.dart
         if: matrix.sdk == 'stable'
       - run: flutter pub publish --dry-run

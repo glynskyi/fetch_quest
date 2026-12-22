@@ -1,0 +1,90 @@
+# Excerpt of the public AniList schema at https://graphql.anilist.co.
+# Only fields and arguments used by the showcase are included.
+type Query {
+  Page(page: Int, perPage: Int): Page
+}
+
+type Page {
+  pageInfo: PageInfo
+  media(type: MediaType, isAdult: Boolean, search: String, sort: [MediaSort]): [Media]
+  activities(type: ActivityType, type_in: [ActivityType], sort: [ActivitySort]): [ActivityUnion]
+}
+
+type PageInfo {
+  hasNextPage: Boolean
+}
+
+type Media {
+  id: Int!
+  title: MediaTitle
+  format: MediaFormat
+  description(asHtml: Boolean): String
+  startDate: FuzzyDate
+  episodes: Int
+  chapters: Int
+  coverImage: MediaCoverImage
+  bannerImage: String
+  genres: [String]
+  weightedScore: Int
+  popularity: Int
+  stats: MediaStats
+  siteUrl: String
+}
+
+type MediaTitle {
+  english: String
+  romaji: String
+  native: String
+}
+
+type FuzzyDate {
+  year: Int
+}
+
+type MediaCoverImage {
+  large: String
+}
+
+type MediaStats {
+  scoreDistribution: [ScoreDistribution]
+}
+
+type ScoreDistribution {
+  score: Int
+  amount: Int
+}
+
+enum MediaType { ANIME MANGA }
+enum MediaFormat { TV TV_SHORT MOVIE SPECIAL OVA ONA MUSIC MANGA NOVEL ONE_SHOT }
+enum MediaSort {
+  ID ID_DESC TITLE_ROMAJI TITLE_ROMAJI_DESC TITLE_ENGLISH TITLE_ENGLISH_DESC
+  TITLE_NATIVE TITLE_NATIVE_DESC TYPE TYPE_DESC FORMAT FORMAT_DESC
+  START_DATE START_DATE_DESC END_DATE END_DATE_DESC SCORE SCORE_DESC
+  POPULARITY POPULARITY_DESC TRENDING TRENDING_DESC EPISODES EPISODES_DESC
+  DURATION DURATION_DESC STATUS STATUS_DESC CHAPTERS CHAPTERS_DESC
+  VOLUMES VOLUMES_DESC UPDATED_AT UPDATED_AT_DESC SEARCH_MATCH
+  FAVOURITES FAVOURITES_DESC
+}
+
+enum ActivityType { TEXT ANIME_LIST MANGA_LIST MESSAGE MEDIA_LIST }
+enum ActivitySort { ID ID_DESC PINNED }
+union ActivityUnion = TextActivity | ListActivity | MessageActivity
+
+type ListActivity {
+  id: Int!
+  type: ActivityType
+  replyCount: Int!
+  likeCount: Int!
+  createdAt: Int!
+}
+
+type TextActivity {
+  id: Int!
+  replyCount: Int!
+  likeCount: Int!
+  createdAt: Int!
+}
+
+type MessageActivity {
+  id: Int!
+}

@@ -1,0 +1,51 @@
+query Discover(
+  $medium: MediaType!
+  $sort: MediaSort!
+  $page: Int!
+  $search: String
+  $withPulse: Boolean!
+) {
+  catalog: Page(page: $page, perPage: 12) {
+    pageInfo { hasNextPage }
+    media(type: $medium, sort: [$sort], search: $search, isAdult: false) {
+      ...TitleDetails
+      stats {
+        scoreDistribution { score amount }
+      }
+    }
+  }
+  pulse: Page(page: 1, perPage: 4) @include(if: $withPulse) {
+    activities(type_in: [ANIME_LIST, MANGA_LIST, TEXT], sort: [ID_DESC]) {
+      ... on ListActivity { id category: type createdAt likeCount replyCount }
+      ...PostStats
+    }
+  }
+  posts: Page(page: 1, perPage: 2) @include(if: $withPulse) {
+    activities(type: TEXT, sort: [ID_DESC]) {
+      ...PostStats
+    }
+  }
+}
+
+fragment PostStats on TextActivity {
+  id
+  createdAt
+  likeCount
+  replyCount
+}
+
+fragment TitleDetails on Media {
+  id
+  title { english romaji native }
+  coverImage { large }
+  bannerImage
+  genres
+  startDate { year }
+  format
+  episodes
+  chapters
+  score: weightedScore
+  popularity
+  synopsis: description(asHtml: false)
+  siteUrl
+}

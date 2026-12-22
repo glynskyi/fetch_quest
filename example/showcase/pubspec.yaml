@@ -1,0 +1,31 @@
+name: framecast
+description: "A live Flutter GraphQL explorer powered by Fetch Quest and AniList."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  fetch_quest: 0.0.2
+  flutter:
+    sdk: flutter
+  gql: ^1.0.1
+  ktx: ^1.1.6
+  material_ui: ^1.1.0
+  plot_twist: ^1.0.0
+  url_launcher: ^6.3.2
+  vicodin: ^1.0.5
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/Manrope.ttf

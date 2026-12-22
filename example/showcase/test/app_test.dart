@@ -1,0 +1,168 @@
+import 'dart:convert';
+
+import 'package:fetch_quest/fetch_quest.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:framecast/main.dart';
+import 'package:framecast/score_chart.dart';
+import 'package:material_ui/material_ui.dart';
+
+const _longTitle =
+    'The Last Train from the Observatory at the Far Edge of the Universe';
+
+final class _Transport implements GraphQLTransport {
+  final requests = <GraphQLRequest>[];
+  bool failNext = false;
+
+  @override
+  Future<Map<String, Object?>> send(GraphQLRequest request) async {
+    requests.add(request);
+    if (failNext) {
+      failNext = false;
+      throw Exception('Offline');
+    }
+    return {
+      'data': {
+        'catalog': {
+          'pageInfo': {'hasNextPage': request.variables['page'] == 1},
+          'media': [
+            for (final (index, name) in ['Orbit', _longTitle].indexed)
+              {
+                'id': index + 1,
+                'title': {'english': name},
+                'startDate': {'year': 2026},
+                'genres': ['Science Fiction', 'Adventure', 'Drama', 'Mystery'],
+                'synopsis': 'Journey ${index + 1} begins.',
+                'score': 73 + index,
+                'stats': {
+                  'scoreDistribution': [
+                    {'score': 80, 'amount': 10 + index},
+                  ],
+                },
+              },
+          ],
+        },
+      },
+    };
+  }
+}
+
+Future<void> _launch(
+  WidgetTester tester,
+  Size size,
+  _Transport transport,
+) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    Framecast(services: services(client: GraphQLClient(transport))),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tap(WidgetTester tester, Finder target) async {
+  if (target.hitTestable().evaluate().isEmpty) {
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    // Use the app's font metrics for narrow layout checks.
+    final font = FontLoader('Manrope')
+      ..addFont(rootBundle.load('assets/Manrope.ttf'));
+    await font.load();
+  });
+
+  for (final size in [const Size(320, 640), const Size(1440, 900)]) {
+    group('${size.width.toInt()}px', () {
+      testWidgets('browse, search, sort, page and inspect the request', (
+        tester,
+      ) async {
+        final transport = _Transport();
+        await _launch(tester, size, transport);
+        const initial = {
+          'medium': 'ANIME',
+          'sort': 'TRENDING_DESC',
+          'page': 1,
+          'withPulse': true,
+        };
+        expect(transport.requests.single.variables, initial);
+        await _tap(tester, find.text('Manga'));
+        final manga = {...initial, 'medium': 'MANGA'};
+        expect(transport.requests.last.variables, manga);
+
+        await tester.enterText(find.byType(TextField), '  orbit  ');
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+        expect(find.text('Results for “orbit”'), findsOneWidget);
+        final search = {...manga, 'search': 'orbit', 'withPulse': false};
+        expect(transport.requests.last.variables, search);
+
+        await _tap(tester, find.text('Top rated'));
+        final ranked = {...search, 'sort': 'SCORE_DESC'};
+        expect(transport.requests.last.variables, ranked);
+        await _tap(tester, find.byTooltip('Next page'));
+        expect(find.text('Page 2'), findsOneWidget);
+        expect(transport.requests.last.variables, {...ranked, 'page': 2});
+
+        await _tap(tester, find.text('Query'));
+        expect(find.text('Query inspector'), findsOneWidget);
+        final code = tester.widgetList<SelectableText>(
+          find.byType(SelectableText),
+        );
+        expect(
+          jsonDecode(code.first.textSpan!.toPlainText()),
+          transport.requests.last.variables,
+        );
+        expect(code.last.textSpan!.toPlainText(), contains('query Discover'));
+        await _tap(tester, find.byTooltip('Close inspector'));
+        await _tap(tester, find.byTooltip('Previous page'));
+        expect(transport.requests.last.variables, ranked);
+        await _tap(tester, find.byTooltip('Clear search'));
+        expect(transport.requests.last.variables, {
+          ...manga,
+          'sort': 'SCORE_DESC',
+        });
+        expect(find.text('Explore manga'), findsOneWidget);
+      });
+
+      testWidgets(
+        'retry, select a poster, inspect its chart and open details',
+        (tester) async {
+          final transport = _Transport()..failNext = true;
+          await _launch(tester, size, transport);
+          expect(find.textContaining('Could not load data'), findsOneWidget);
+          await _tap(tester, find.text('Retry'));
+          expect(
+            transport.requests.last.variables,
+            transport.requests.first.variables,
+          );
+          expect(find.text('10 votes'), findsOneWidget);
+          await _tap(tester, find.text(_longTitle));
+          expect(find.text(_longTitle), findsNWidgets(2));
+          expect(find.text('11 votes'), findsOneWidget);
+          final chart = find.byType(ScoreChart);
+          await tester.ensureVisible(chart);
+          await tester.pumpAndSettle();
+          final bucket = find.descendant(of: chart, matching: find.text('80'));
+          await tester.tapAt(tester.getCenter(bucket) - const Offset(0, 50));
+          await tester.pumpAndSettle();
+          expect(find.text('Score 80 · 11 votes'), findsOneWidget);
+          await _tap(tester, find.text('View details'));
+          expect(find.text('Journey 2 begins.'), findsOneWidget);
+          await _tap(tester, find.byTooltip('Close details'));
+          expect(find.byType(Dialog), findsNothing);
+          await _tap(tester, find.byTooltip('Previous title'));
+          expect(find.text('10 votes'), findsOneWidget);
+          expect(transport.requests, hasLength(2));
+        },
+      );
+    });
+  }
+}
