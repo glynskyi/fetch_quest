@@ -105,6 +105,75 @@ void main() {
     },
   );
 
+  test(
+    'allowSingleError preserves error details and ends the stream',
+    () async {
+      final server = await _Server.bind();
+      final result = server
+          .client(allowSingleError: true, reconnectDelays: [Duration.zero])
+          .subscribeRaw(_document)
+          .single;
+      final peer = await server.peer;
+      final id = await peer.acknowledge();
+      peer.send({
+        'type': 'error',
+        'id': id,
+        'payload': {
+          'message': 'Forbidden',
+          'path': ['books', 0, 'title'],
+          'locations': [
+            {'line': 1, 'column': 2},
+          ],
+          'extensions': {'code': 'DENIED'},
+        },
+      });
+      final event = await result;
+      expect(event.data, isNull);
+      final error = event.errors.single;
+      expect(error.message, 'Forbidden');
+      expect(error.path, ['books', 0, 'title']);
+      expect(error.locations!.single.column, 2);
+      expect(error.extensions, {'code': 'DENIED'});
+      await peer.expectClosed(1000);
+      expect(server.attempts, 1);
+    },
+  );
+
+  test('allowSingleError keeps error and next frame validation', () async {
+    final server = await _Server.bind();
+    final client = server.client(allowSingleError: true);
+    for (final frame in <Map<String, Object?>>[
+      {'type': 'error', 'payload': 'Forbidden'},
+      {'type': 'error', 'payload': []},
+      {
+        'type': 'error',
+        'payload': {'message': 42},
+      },
+      {
+        'type': 'error',
+        'payload': {
+          'message': 'Invalid',
+          'path': [-1],
+        },
+      },
+      {
+        'type': 'next',
+        'payload': {
+          'errors': {'message': 'Invalid'},
+        },
+      },
+    ]) {
+      final check = expectLater(
+        client.subscribeRaw(_document),
+        emitsInOrder([emitsError(isA<GraphQLProtocolException>()), emitsDone]),
+      );
+      final peer = await server.peer;
+      final id = await peer.acknowledge();
+      peer.send({'id': id, ...frame});
+      await check;
+    }
+  });
+
   test('native pings retry a silent peer then exhaust the schedule', () async {
     final server = await _Server.bind();
     final client = server.client(
@@ -320,6 +389,10 @@ void main() {
         {'type': 'connection_ack'},
         {'type': 'next', 'payload': false},
         {'type': 'error', 'payload': []},
+        {
+          'type': 'error',
+          'payload': {'message': 'Forbidden'},
+        },
         {'type': 'complete', 'id': 'unexpected'},
       ]) {
         final server = await _Server.bind();
@@ -822,6 +895,7 @@ final class _Server {
   GraphQLClient client({
     FutureOr<Map<String, Object?>> Function()? connectionParams,
     FutureOr<Map<String, String>> Function()? upgradeHeaders,
+    bool allowSingleError = false,
     List<Duration> reconnectDelays = const [],
     bool repeatLastReconnectDelay = false,
     Duration? resetRetriesAfter,
@@ -834,6 +908,7 @@ final class _Server {
         endpoint,
         connectionParams: connectionParams,
         upgradeHeaders: upgradeHeaders,
+        allowSingleError: allowSingleError,
         reconnectDelays: reconnectDelays,
         repeatLastReconnectDelay: repeatLastReconnectDelay,
         resetRetriesAfter: resetRetriesAfter,

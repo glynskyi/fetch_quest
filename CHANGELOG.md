@@ -1,3 +1,11 @@
+## Unreleased
+
+- Read `GraphQLResult.dataOrThrow` for operations that require complete data. A `GraphQLResponseException` retains the original result. Typed decoding failures expose the parsed response through `GraphQLProtocolException.rawResult`.
+- Track failures before sending, while waiting for a response and after receiving one with `requestStage`. Both timed and untimed HTTP requests now go through `Client.send`. Subscription variable encoding failures arrive on the stream.
+- Omit null patch values with `Optional.ifNotNull` and serialize generated enums with `jsonEncode`, including preserved unknown values.
+- Generate sorted imports, explicit non-null reads and Dart 3.14 constructors. Suppress naming lints only where the schema requires it.
+- Allow a single GraphQL error object on a WebSocket `error` frame with `allowSingleError: true`. Strict list validation remains the default.
+
 ## 0.0.6
 
 - Configure a complete GraphQL library in one `*.fetch_quest.yaml` manifest. Both `validate` and `generate` accept `--config`. Use `generate --check` to verify committed output without changing it.

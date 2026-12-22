@@ -128,7 +128,7 @@ fragment Common on Book { id }
 """,
     );
     expect(
-      'abstract interface class FragmentCommon '.allMatches(source),
+      'abstract interface class FragmentCommon() '.allMatches(source),
       hasLength(1),
     );
     expect(
@@ -178,7 +178,7 @@ fragment Specific on Node { ... on Author { name } }
     expect(
       source,
       contains(
-        'abstract interface class FragmentDetails {\n  String get id;\n}',
+        'abstract interface class FragmentDetails() {\n  String get id;\n}',
       ),
     );
     expect(source, isNot(contains('FragmentSpecific')));
@@ -192,7 +192,7 @@ query More($show: Boolean!) { book { ...Maybe authors { id } } }
 fragment Maybe on Book { authors @include(if: $show) { name } }
 ''',
     );
-    expect(source, contains('abstract interface class FragmentMaybe {'));
+    expect(source, contains('abstract interface class FragmentMaybe() {'));
     expect(source, isNot(contains('implements FragmentMaybe')));
     expect(source, contains('required final String? name'));
   });

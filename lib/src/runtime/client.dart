@@ -23,7 +23,13 @@ final class GraphQLRequest {
   ) : variables = Map.unmodifiable(variables);
 
   final Completer<void>? _abort;
-  GraphQLTimeoutPhase _phase = GraphQLTimeoutPhase.transport;
+  GraphQLRequestStage? _stage;
+
+  GraphQLTimeoutPhase get _timeoutPhase => switch (_stage) {
+    null => GraphQLTimeoutPhase.transport,
+    GraphQLRequestStage.beforeSend => GraphQLTimeoutPhase.requestHeaders,
+    _ => GraphQLTimeoutPhase.http,
+  };
 
   /// Completes if this request times out. Null when there is no timeout.
   ///
@@ -152,10 +158,16 @@ final class GraphQLClient {
     Operation<T> operation, {
     Duration? timeout,
   }) async {
+    final Map<String, Object?> variables;
+    try {
+      variables = operation.variables;
+    } catch (error, stackTrace) {
+      Error.throwWithStackTrace(_variableError(error), stackTrace);
+    }
     final response = await executeRaw(
       operation.document,
       operationName: operation.operationName,
-      variables: operation.variables,
+      variables: variables,
       timeout: timeout,
     );
     return _decode(response, operation.decode);
@@ -171,6 +183,8 @@ final class GraphQLClient {
       Error.throwWithStackTrace(
         GraphQLProtocolException(
           'Could not decode the operation data.',
+          requestStage: GraphQLRequestStage.response,
+          rawResult: response,
           cause: error,
         ),
         stackTrace,
@@ -208,7 +222,8 @@ final class GraphQLClient {
                 abort!.complete();
                 throw GraphQLTransportException(
                   'The GraphQL request timed out.',
-                  timeoutPhase: request._phase,
+                  timeoutPhase: request._timeoutPhase,
+                  requestStage: request._stage,
                   cause: TimeoutException('Request timed out.', limit),
                 );
               },
@@ -231,16 +246,24 @@ final class GraphQLClient {
 
   /// Decodes each event from [operation] into a typed result.
   ///
-  /// For stream ownership and error behavior, see [subscribeRaw].
-  Stream<GraphQLResult<T>> subscribe<T>(Subscription<T> operation) =>
-      _subscribe(
-        GraphQLRequest(
-          operation.document,
-          operationName: operation.operationName,
-          variables: operation.variables,
-        ),
-        (event) => _decode(_parseResponse(event), operation.decode),
-      );
+  /// Variable encoding failures arrive as stream errors before a connection
+  /// is opened. For stream ownership and error behavior, see [subscribeRaw].
+  Stream<GraphQLResult<T>> subscribe<T>(Subscription<T> operation) {
+    final Map<String, Object?> variables;
+    try {
+      variables = operation.variables;
+    } catch (error, trace) {
+      return Stream.error(_variableError(error), trace);
+    }
+    return _subscribe(
+      GraphQLRequest(
+        operation.document,
+        operationName: operation.operationName,
+        variables: variables,
+      ),
+      (event) => _decode(_parseResponse(event), operation.decode),
+    );
+  }
 
   /// Returns a single-subscription stream of GraphQL results for [document].
   ///
@@ -365,6 +388,7 @@ final class _HttpTransport implements GraphQLTransport {
 
   @override
   Future<Map<String, Object?>> send(GraphQLRequest request) async {
+    request._stage = GraphQLRequestStage.beforeSend;
     final String encoded;
     try {
       encoded = jsonEncode(request.toJson());
@@ -372,37 +396,46 @@ final class _HttpTransport implements GraphQLTransport {
       Error.throwWithStackTrace(
         GraphQLProtocolException(
           'Could not encode the GraphQL request as JSON.',
+          requestStage: GraphQLRequestStage.beforeSend,
           cause: error,
         ),
         stackTrace,
       );
     }
-    var outgoing = headers;
-    if (requestHeaders case final provide?) {
-      request._phase = GraphQLTimeoutPhase.requestHeaders;
-      final extra = await provide(request);
-      // Future.timeout stops waiting, but the callback can still finish.
-      if (_closed || request.isAborted) {
-        throw const GraphQLTransportException(
-          'Request stopped before sending.',
-        );
-      }
-      outgoing = {
-        ...headers,
-        for (final entry in extra.entries) entry.key.toLowerCase(): entry.value,
-      };
-    }
-
-    final body = utf8.encode(encoded);
     final http.Response response;
-    if (request.abortTrigger case final abort?) {
-      final post = http.AbortableRequest('POST', endpoint, abortTrigger: abort)
-        ..headers.addAll(outgoing)
-        ..bodyBytes = body;
-      request._phase = GraphQLTimeoutPhase.http;
-      response = await http.Response.fromStream(await client.send(post));
-    } else {
-      response = await client.post(endpoint, headers: outgoing, body: body);
+    try {
+      final post = switch (request.abortTrigger) {
+        final abort? => http.AbortableRequest(
+          'POST',
+          endpoint,
+          abortTrigger: abort,
+        ),
+        null => http.Request('POST', endpoint),
+      };
+      post.headers.addAll(headers);
+      if (requestHeaders case final provide?) {
+        post.headers.addAll(await provide(request));
+      }
+      post.bodyBytes = utf8.encode(encoded);
+      // A timed-out asynchronous header lookup may still complete.
+      if (_closed || request.isAborted) {
+        throw StateError('Request stopped before sending.');
+      }
+      request._stage = GraphQLRequestStage.inFlight;
+      final incoming = await client.send(post);
+      request._stage = GraphQLRequestStage.response;
+      response = await http.Response.fromStream(incoming);
+    } catch (error, trace) {
+      // A nested request in a credential callback may itself have a status
+      // or timeout. That information belongs to the cause, not this POST.
+      Error.throwWithStackTrace(
+        GraphQLTransportException(
+          'Could not complete the GraphQL request.',
+          requestStage: request._stage,
+          cause: error,
+        ),
+        trace,
+      );
     }
     final mediaType = response.headers['content-type']
         ?.split(';')
@@ -414,6 +447,7 @@ final class _HttpTransport implements GraphQLTransport {
       throw GraphQLTransportException(
         'The server returned an unsuccessful status.',
         statusCode: response.statusCode,
+        requestStage: GraphQLRequestStage.response,
       );
     }
 
@@ -424,6 +458,7 @@ final class _HttpTransport implements GraphQLTransport {
       Error.throwWithStackTrace(
         GraphQLProtocolException(
           'The response is not valid UTF-8 JSON.',
+          requestStage: GraphQLRequestStage.response,
           cause: error,
         ),
         stackTrace,
@@ -433,21 +468,30 @@ final class _HttpTransport implements GraphQLTransport {
   }
 }
 
+GraphQLProtocolException _variableError(Object cause) =>
+    GraphQLProtocolException(
+      'Could not encode the operation variables.',
+      requestStage: GraphQLRequestStage.beforeSend,
+      cause: cause,
+    );
+
+GraphQLProtocolException _invalidResponse(String message) =>
+    GraphQLProtocolException(
+      message,
+      requestStage: GraphQLRequestStage.response,
+    );
+
 GraphQLResult<Map<String, Object?>> _parseResponse(
   Map<String, Object?> response,
 ) {
   final data = response['data'];
   final errors = response['errors'];
   if (!response.containsKey('data') && !response.containsKey('errors')) {
-    throw const GraphQLProtocolException(
-      'The response must contain data or errors.',
-    );
+    throw _invalidResponse('The response must contain data or errors.');
   }
   if (response.containsKey('errors') &&
       (errors is! List<Object?> || errors.isEmpty)) {
-    throw const GraphQLProtocolException(
-      'Response errors must be a non-empty list.',
-    );
+    throw _invalidResponse('Response errors must be a non-empty list.');
   }
   return GraphQLResult(
     data: data == null
@@ -462,9 +506,7 @@ GraphQLError _parseError(Object? entry) {
   final error = _jsonObject(entry, 'Each GraphQL error must be an object.');
   final message = error['message'];
   if (message is! String) {
-    throw const GraphQLProtocolException(
-      'Each GraphQL error must have a string message.',
-    );
+    throw _invalidResponse('Each GraphQL error must have a string message.');
   }
   return GraphQLError(
     message: message,
@@ -482,7 +524,7 @@ List<T>? _errorList<T>(
   if (!error.containsKey(field)) return null;
   final value = error[field];
   if (value is! List<Object?>) {
-    throw GraphQLProtocolException('GraphQL error $field must be a list.');
+    throw _invalidResponse('GraphQL error $field must be a list.');
   }
   return value.map(parse).toList();
 }
@@ -492,7 +534,7 @@ GraphQLErrorLocation _parseLocation(Object? entry) {
   final line = location['line'];
   final column = location['column'];
   if (line is! int || line < 1 || column is! int || column < 1) {
-    throw const GraphQLProtocolException(
+    throw _invalidResponse(
       'Error locations must have positive integer line and column numbers.',
     );
   }
@@ -501,7 +543,7 @@ GraphQLErrorLocation _parseLocation(Object? entry) {
 
 Object _parsePathSegment(Object? segment) {
   if (segment is String || (segment is int && segment >= 0)) return segment!;
-  throw const GraphQLProtocolException(
+  throw _invalidResponse(
     'Error paths must contain names and zero-based list indices.',
   );
 }
@@ -513,5 +555,5 @@ Map<String, Object?>? _extensions(Map<String, Object?> object) =>
 
 Map<String, Object?> _jsonObject(Object? value, String message) {
   if (value is Map<String, Object?>) return value;
-  throw GraphQLProtocolException(message);
+  throw _invalidResponse(message);
 }

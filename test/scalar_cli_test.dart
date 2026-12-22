@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support/cli.dart';
+
 const _config = '''
 scalars:
   Timestamp:
@@ -14,13 +16,12 @@ scalars:
 ''';
 
 void main() {
+  final cli = setUpCli();
   late Directory workspace;
   File file(String name) => File(p.join(workspace.path, name));
 
   Future<ProcessResult> run({bool validate = false, bool check = false}) =>
-      Process.run(Platform.resolvedExecutable, [
-        '--packages=${p.absolute('.dart_tool', 'package_config.json')}',
-        p.absolute('bin', 'fetch_quest.dart'),
+      cli(workspace, [
         validate ? 'validate' : 'generate',
         '--schema',
         'schema.graphql',
@@ -29,7 +30,7 @@ void main() {
         if (!validate) ...['--output', 'output.dart'],
         if (check) '--check',
         'query.graphql',
-      ], workingDirectory: workspace.path);
+      ]);
 
   setUp(() {
     workspace = Directory.systemTemp.createTempSync('fetch_quest_scalar_cli-');

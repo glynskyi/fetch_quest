@@ -45,6 +45,11 @@ code because the runner can replace manual edits.
 
 ## Edit and verify
 
+When adding or removing a builder in a project with several generators, start
+with a full `dart run build_runner build` and review the generated files. A
+fresh build can remove old outputs before regenerating only the filtered
+subset. Check that other generated libraries still exist before analyzing.
+
 For live updates to just this library, filter by **output** path. A second
 runner build can stop an active watcher in the same package.
 

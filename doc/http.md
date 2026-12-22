@@ -52,7 +52,20 @@ When a deadline expires, the client throws a `GraphQLTransportException` with a 
 
 For other failures, `timeoutPhase` is null. A timeout raised by an injected client or credential provider follows its own error handling.
 
-Timed HTTP calls use [Client.send with AbortableRequest](https://pub.dev/documentation/http/latest/http/AbortableRequest-class.html). Untimed HTTP calls keep using `Client.post`. Put client-specific behavior in `send` when extending `http.BaseClient`. Close an injected HTTP client yourself when its owner is finished. A custom `GraphQLTransport` can observe `request.abortTrigger` to stop I/O and check `request.isAborted` before sending.
+All HTTP calls go through `Client.send`. Timed calls use an [AbortableRequest](https://pub.dev/documentation/http/latest/http/AbortableRequest-class.html). Put client-specific behavior in `send` when extending `http.BaseClient`. Close an injected HTTP client yourself when its owner is finished. A custom `GraphQLTransport` can observe `request.abortTrigger` to stop I/O and check `request.isAborted` before sending.
+
+## How far did the request get?
+
+Both `GraphQLTransportException` and `GraphQLProtocolException` expose `requestStage`. This is useful for mutations where a second POST could create a duplicate.
+
+| Stage | What Fetch Quest observed |
+| --- | --- |
+| `beforeSend` | Input encoding or header preparation failed. Fetch Quest did not hand the operation to the HTTP client. An error from a credential lookup belongs to that lookup and is available as `cause`. |
+| `inFlight` | Fetch Quest called `send`, which had yet to return a response. The request might have failed to connect, or the server might already have processed it. |
+| `response` | Fetch Quest received a response. It may have an unsuccessful status, an interrupted body, invalid JSON or a typed decoding error. |
+| `null` | No stage information is available, for example when a custom transport times out. |
+
+The stage describes delivery as observed by the client. A response alone cannot establish whether a write succeeded. If the outcome is uncertain, reconcile with the server before resubmitting it. Use `timeoutPhase` separately to check which part of the operation exceeded the deadline.
 
 ## Decide how to handle failures
 

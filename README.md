@@ -9,7 +9,7 @@ final result = await client.execute(const GetBook(id: '42'));
 print(result.data?.book?.label);
 ```
 
-Version **0.0.6** adds a shared YAML configuration for both workflows. Use the CLI on its own or install [fetch_quest_builder](https://pub.dev/packages/fetch_quest_builder) to regenerate Dart as you edit GraphQL files. See the [supported features](#supported-features) and [side-by-side comparison with graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md).
+Both workflows share one YAML configuration. Use the CLI on its own or install [fetch_quest_builder](https://pub.dev/packages/fetch_quest_builder) to regenerate Dart as you edit GraphQL files. See the [supported features](#supported-features) and [side-by-side comparison with graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md).
 
 ## Live Flutter example
 
@@ -193,6 +193,13 @@ final result = await client.execute(
 
 Required variables and input fields are named constructor arguments. An omittable value uses `Optional<T>` and defaults to `Optional.absent()`. A non-null field with a default uses a non-null `T`, so callers can omit it but cannot pass null.
 
+Use `Optional.ifNotNull` when a missing form value means “leave unchanged”. It keeps an empty string, an empty list, zero or false. To clear a field explicitly, use `Optional.value(null)`.
+
+```dart
+BookPatch editSubtitle(String? subtitle) =>
+    BookPatch(subtitle: Optional.ifNotNull(subtitle));
+```
+
 ## Interfaces, unions and conditional fields
 
 The [catalog example](https://github.com/glynskyi/fetch_quest/blob/main/example/catalog.dart) searches for books and authors. Its [operations](https://github.com/glynskyi/fetch_quest/blob/main/example/catalog.graphql) use a union for search results and an interface for subscription events. The generator adds a type discriminator to the outgoing GraphQL document. Dart checks that the switch covers every generated case.
@@ -283,9 +290,17 @@ print(result.data?['book']);
 
 - A `GraphQLResult<T>` can hold both `data` and `errors`. Inspect each error's message, path, source locations and extensions. Response-level extensions are available separately.
 - A `GraphQLTransportException` reports a failed request or unsuccessful HTTP status. A response labeled `application/graphql-response+json` is parsed for GraphQL errors even on a non-2xx status.
-- A `GraphQLProtocolException` reports malformed JSON, an invalid response envelope or a failed typed decode. The underlying `cause` can contain application data.
+- A `GraphQLProtocolException` reports a failure during encoding, parsing or typed decoding. If the typed decoder failed, `rawResult` retains the parsed response, including any GraphQL errors. Both `rawResult` and `cause` can contain application data.
+- For either failure, check [`requestStage`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#how-far-did-the-request-get) before deciding what to do with a failed mutation.
 
 ## Partial data
+
+When a call requires complete data, read `dataOrThrow`. It throws `GraphQLResponseException` for any GraphQL error or a null data object. The exception keeps the original result, including partial data, in `result`. A nullable field inside a valid data object can still be null.
+
+```dart
+final response = await client.execute(const GetBook(id: '42'));
+final book = response.dataOrThrow.book;
+```
 
 Use `mapData` when a repository needs to return a smaller model and keep the errors and extensions from the server. The same method works on query results, mutation results and individual subscription events.
 

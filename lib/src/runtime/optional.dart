@@ -7,6 +7,13 @@ sealed class Optional<T> {
 
   /// Includes [value] in input, including a null value when [T] is nullable.
   const factory Optional.value(T value) = Present<T>;
+
+  /// Includes a non-null [value] and omits the field for null.
+  ///
+  /// Useful for a patch where null means "leave unchanged". Use
+  /// `Optional.value(null)` to explicitly clear a nullable field.
+  factory Optional.ifNotNull(T? value) =>
+      value == null ? Absent<T>() : Present<T>(value);
 }
 
 /// An omitted input value.

@@ -23,6 +23,19 @@ final class GraphQLResult<T> {
   /// Whether this result has both non-null data and GraphQL errors.
   bool get isPartial => data != null && errors.isNotEmpty;
 
+  /// Returns non-null data only if the server reported no errors.
+  ///
+  /// Throws [GraphQLResponseException] with this response for partial data,
+  /// errors without data, or a null result (including a null from [mapData]).
+  /// Read [data] directly when partial results are useful.
+  T get dataOrThrow {
+    final value = data;
+    if (errors.isNotEmpty || value == null) {
+      throw GraphQLResponseException(this);
+    }
+    return value;
+  }
+
   /// Transforms non-null [data] and retains all [errors] and [extensions].
   ///
   /// The mapper runs once, even for partial data. It is skipped when [data]
@@ -39,6 +52,26 @@ final class GraphQLResult<T> {
       extensions,
     );
   }
+}
+
+/// A response rejected by [GraphQLResult.dataOrThrow].
+///
+/// The original response retains partial data, ordered errors and extensions.
+/// Its contents are deliberately omitted from [toString].
+final class GraphQLResponseException implements Exception {
+  /// Records the original [result] without copying its data.
+  const GraphQLResponseException(this.result);
+
+  /// The response that failed the strict data check.
+  final GraphQLResult<Object?> result;
+
+  /// All server errors, in response order.
+  List<GraphQLError> get errors => result.errors;
+
+  @override
+  String toString() => errors.isEmpty
+      ? 'GraphQLResponseException: No data returned.'
+      : 'GraphQLResponseException: ${errors.length} GraphQL error(s).';
 }
 
 /// An error reported by the GraphQL server.
@@ -90,6 +123,20 @@ enum GraphQLTimeoutPhase {
   transport,
 }
 
+/// How far a request progressed when it failed.
+///
+/// Neither an HTTP handoff nor a response proves a mutation took effect.
+enum GraphQLRequestStage {
+  /// Failed before sending the operation, for example during input encoding.
+  beforeSend,
+
+  /// The HTTP client was invoked but has not returned a response to Fetch Quest.
+  inFlight,
+
+  /// A response was received, possibly with an incomplete or invalid body.
+  response,
+}
+
 /// A failure to send a request or receive a GraphQL response.
 final class GraphQLTransportException implements Exception {
   /// Creates a transport failure with an optional status and cause.
@@ -98,6 +145,7 @@ final class GraphQLTransportException implements Exception {
     this.statusCode,
     this.closeCode,
     this.timeoutPhase,
+    this.requestStage,
     this.cause,
   });
 
@@ -116,6 +164,9 @@ final class GraphQLTransportException implements Exception {
   /// did not hand the request to its HTTP client.
   final GraphQLTimeoutPhase? timeoutPhase;
 
+  /// Last known request stage, or null for failures with no delivery context.
+  final GraphQLRequestStage? requestStage;
+
   /// The underlying error, if available. It may contain request details.
   final Object? cause;
 
@@ -131,10 +182,25 @@ final class GraphQLTransportException implements Exception {
 /// A request encoding failure, invalid response, or operation decoding failure.
 final class GraphQLProtocolException implements Exception {
   /// Creates a protocol failure with an optional underlying cause.
-  const GraphQLProtocolException(this.message, {this.cause});
+  const GraphQLProtocolException(
+    this.message, {
+    this.cause,
+    this.requestStage,
+    this.rawResult,
+  });
 
   /// A description of the failure.
   final String message;
+
+  /// Last known request stage, or null for failures with no delivery context.
+  final GraphQLRequestStage? requestStage;
+
+  /// The validated envelope when the typed decoder failed.
+  ///
+  /// Includes any GraphQL errors and extensions, along with the original JSON
+  /// data. Treat the payload as sensitive. Null for invalid envelopes and
+  /// failures before decoding.
+  final GraphQLResult<Map<String, Object?>>? rawResult;
 
   /// The underlying error, if available. It may contain payload details.
   final Object? cause;

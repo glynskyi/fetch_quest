@@ -14,6 +14,8 @@ export 'src/runtime/result.dart'
         GraphQLError,
         GraphQLErrorLocation,
         GraphQLProtocolException,
+        GraphQLRequestStage,
+        GraphQLResponseException,
         GraphQLResult,
         GraphQLTimeoutPhase,
         GraphQLTransportException;

@@ -4,6 +4,8 @@ import 'package:fetch_quest/generator.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support/cli.dart';
+
 const _schema = '''
   type Query { statuses(filter: Filter, old: Status): [[Status]!]! }
   input Filter { include: [Status!]! }
@@ -17,6 +19,26 @@ const _document = r'''
 ''';
 
 void main() {
+  for (final policy in UnknownEnumPolicy.values) {
+    test(
+      'enum JSON uses the wire name with $policy and a toJson collision',
+      () async {
+        final source = generate(
+          schema: 'type Query { status: State! } enum State { toJson OPEN }',
+          document: 'query Check { status }',
+          unknownEnums: policy,
+        );
+        await _run(source, r'''
+        import 'dart:convert';
+        void main() {
+          assert(State.fromJson('toJson').toJson() == 'toJson');
+          assert(jsonEncode([State.OPEN]) == '["OPEN"]');
+        }
+      ''');
+      },
+    );
+  }
+
   test(
     'default output stays strict and literals must belong to the schema',
     () {
@@ -90,22 +112,20 @@ void main() {
     ''');
   });
 
+  final runCli = setUpCli();
   test('CLI honors the policy when checking stale output', () async {
     final dir = _workspace();
     File(p.join(dir.path, 'schema.graphql')).writeAsStringSync(_schema);
     File(p.join(dir.path, 'q.graphql')).writeAsStringSync(_document);
-    Future<ProcessResult> cli(List<String> flags) =>
-        Process.run(Platform.resolvedExecutable, [
-          '--packages=${p.absolute('.dart_tool', 'package_config.json')}',
-          p.absolute('bin', 'fetch_quest.dart'),
-          'generate',
-          '--schema',
-          'schema.graphql',
-          '--output',
-          'test.dart',
-          ...flags,
-          'q.graphql',
-        ], workingDirectory: dir.path);
+    Future<ProcessResult> cli(List<String> flags) => runCli(dir, [
+      'generate',
+      '--schema',
+      'schema.graphql',
+      '--output',
+      'test.dart',
+      ...flags,
+      'q.graphql',
+    ]);
     const preserve = ['--unknown-enums', 'preserve'];
     final initial = await cli(preserve);
     expect(initial.exitCode, 0, reason: '${initial.stderr}');
@@ -162,6 +182,7 @@ void main() {
   assert(first[3]!.isKnown && identical(first[3], Status.UNKNOWN));
   assert(first.skip(4).every((s) => s!.isKnown));
   assert(!future.isKnown && future.value == 'AWAITING_2');
+  assert(future.toJson() == 'AWAITING_2');
   assert(display(future) == 'future: AWAITING_2');
   assert(future == data.statuses.last[1]);
   assert({future, data.statuses.last[1], data.statuses.last[2]}.length == 2);

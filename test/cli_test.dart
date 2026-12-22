@@ -3,19 +3,14 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support/cli.dart';
+
 void main() {
-  final packageRoot = Directory.current.path;
+  final cli = setUpCli();
   late Directory workspace;
 
-  Future<ProcessResult> run(List<String> arguments) => Process.run(
-    Platform.resolvedExecutable,
-    [
-      '--packages=${p.join(packageRoot, '.dart_tool', 'package_config.json')}',
-      p.join(packageRoot, 'bin', 'fetch_quest.dart'),
-      ...arguments,
-    ],
-    workingDirectory: workspace.path,
-  );
+  Future<ProcessResult> run(List<String> arguments) =>
+      cli(workspace, arguments);
 
   File file(String name) => File(p.join(workspace.path, name));
 

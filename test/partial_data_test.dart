@@ -5,9 +5,100 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
+import '../example/books.g.dart' show GetBook;
 import '../example/partial_data.dart' show readingList;
 
 void main() {
+  test(
+    'a failed decoder preserves server errors and extensions privately',
+    () async {
+      final httpClient = MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'data': {
+              'book': {'label': 42},
+            },
+            'errors': [
+              {
+                'message': 'private error',
+                'path': ['book', 'label'],
+              },
+            ],
+            'extensions': {'trace': 'private id'},
+          }),
+          200,
+        ),
+      );
+      final client = GraphQLClient.http(
+        Uri.https('books.example', '/graphql'),
+        client: httpClient,
+      );
+      addTearDown(httpClient.close);
+      addTearDown(client.close);
+      await expectLater(
+        client.execute(const GetBook(id: '42')),
+        throwsA(
+          isA<GraphQLProtocolException>()
+              .having((e) => e.rawResult?.data?['book'], 'raw book', {
+                'label': 42,
+              })
+              .having((e) => e.rawResult?.errors.single.path, 'path', [
+                'book',
+                'label',
+              ])
+              .having(
+                (e) => e.rawResult?.extensions?['trace'],
+                'trace',
+                'private id',
+              )
+              .having(
+                (e) => e.toString(),
+                'summary',
+                isNot(contains('private')),
+              ),
+        ),
+      );
+    },
+  );
+
+  test('strict data access distinguishes a valid false value from null', () {
+    expect(GraphQLResult(data: false).dataOrThrow, isFalse);
+    final empty = GraphQLResult<String>(data: null);
+    expect(() => empty.dataOrThrow, throwsA(isA<GraphQLResponseException>()));
+    final mapped = GraphQLResult(data: true).mapData<String?>((_) => null);
+    expect(() => mapped.dataOrThrow, throwsA(isA<GraphQLResponseException>()));
+  });
+
+  test(
+    'strict access preserves the entire response without logging its contents',
+    () {
+      final errors = [
+        GraphQLError(message: 'private message', path: ['profile']),
+        GraphQLError(message: 'private detail'),
+      ];
+      for (final data in [null, 'private data']) {
+        final result = GraphQLResult(
+          data: data,
+          errors: errors,
+          extensions: {'trace': 'private id'},
+        );
+        expect(
+          () => result.dataOrThrow,
+          throwsA(
+            isA<GraphQLResponseException>()
+                .having((e) => e.result, 'response', same(result))
+                .having((e) => e.errors, 'ordered errors', errors)
+                .having(
+                  (e) => e.toString(),
+                  'safe summary',
+                  isNot(contains('private')),
+                ),
+          ),
+        );
+      }
+    },
+  );
+
   test('mapData retains all errors and snapshots without copying them', () {
     final first = GraphQLError(
       message: 'Missing title',

@@ -32,6 +32,8 @@ Both cases expose `value` and `isKnown`. Unknown instances compare by their exac
 
 ## Enum behavior
 
+Both enum policies generate `toJson()` for use outside generated inputs. For example, `jsonEncode({'status': Availability.ON_SHELF})` writes `{"status":"ON_SHELF"}`. A preserved unknown value also writes its original wire spelling.
+
 - Use `Availability.ON_SHELF` for a known constant. `Availability.values` lists only the known members.
 - The policy applies to all enums generated in one library, including inputs. Switches need a fallback or an explicit unknown case. Code requiring Dart's `Enum` API should first narrow to `AvailabilityKnown`.
 - Both policies reject unknown literals in an operation against the local schema. The preserve option accepts only strings that can name an enum member. It rejects malformed names, reserved introspection names, `true`, `false` and `null`.

@@ -165,6 +165,10 @@ A reconnect can miss events or deliver duplicates. Fetch Quest does not replay e
 - Cancellation stops any retry timer, sends `complete` for an active operation and closes its socket. Already running credential callbacks may finish, but their results are ignored. Leaving an `await for` loop with `break` cancels the listener.
 - `client.close()` stops all subscriptions started by that client. Injected transports and HTTP clients remain caller-owned. Listening after close or without a configured subscription transport yields a `StateError`.
 
+### Servers that send a single error object
+
+By default, an `error` frame must carry a non-empty list of GraphQL errors. If your server sends a bare object such as `{"message":"Forbidden"}` in the frame's `payload`, enable `WebSocketSubscriptionTransport(socketEndpoint, allowSingleError: true)`. The client validates the object as a one-element list, delivers one final result and closes the stream. Malformed errors still produce a `GraphQLProtocolException`. The option applies only to WebSocket `error` frames. The `errors` field in `next` messages and HTTP responses still requires a non-empty list.
+
 ## Custom transports
 
 Implement `GraphQLSubscriptionTransport.subscribe(GraphQLRequest request)` to use an existing connection pool or another streaming protocol. Return a `Stream<Map<String, Object?>>` of decoded GraphQL response objects, such as `{'data': {'bookChanged': null}}`. Deliver GraphQL errors in the response's `errors` field. Reserve stream errors for terminal failures and release the operation when the listener cancels. Both `GraphQLClient.http` and `GraphQLClient` accept the resulting `subscriptionTransport`.

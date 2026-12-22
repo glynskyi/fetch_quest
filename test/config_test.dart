@@ -5,6 +5,8 @@ import 'package:fetch_quest/generator.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support/cli.dart';
+
 const _manifest = 'lib/books.fetch_quest.yaml';
 const _schema = 'enum Status { OPEN } type Query { status: Status! }';
 const _config = '''
@@ -112,12 +114,8 @@ void main() {
   group('CLI --config', () {
     late Directory dir;
     File file(String path) => File(p.join(dir.path, path));
-    Future<ProcessResult> run(List<String> args) =>
-        Process.run(Platform.resolvedExecutable, [
-          '--packages=$packageConfig',
-          p.absolute('bin', 'fetch_quest.dart'),
-          ...args,
-        ], workingDirectory: dir.path);
+    final cli = setUpCli();
+    Future<ProcessResult> run(List<String> args) => cli(dir, args);
     const generate = ['generate', '--config', _manifest];
     const check = [...generate, '--check'];
     const output = 'lib/books.fetch_quest.dart';
@@ -213,5 +211,3 @@ void main() {
     }, skip: Platform.isWindows);
   });
 }
-
-final packageConfig = p.absolute('.dart_tool', 'package_config.json');

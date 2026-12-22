@@ -13,6 +13,26 @@ import 'package:test/test.dart';
 import '../example/books.g.dart';
 
 void main() {
+  test(
+    'optional patch shorthand preserves explicit clears and empty values',
+    () {
+      BookPatch patch(String? text, Status? status) => BookPatch(
+        subtitle: Optional.ifNotNull(text),
+        status: Optional.ifNotNull(status),
+      );
+      expect(patch(null, null).toJson(), isEmpty);
+      expect(patch('', Status.DRAFT).toJson(), {
+        'subtitle': '',
+        'status': 'DRAFT',
+      });
+      expect(const BookPatch(subtitle: Optional.value(null)).toJson(), {
+        'subtitle': null,
+      });
+      expect(Optional.ifNotNull(0), isA<Present<int>>());
+      expect(Optional.ifNotNull(false), isA<Present<bool>>());
+    },
+  );
+
   test('the checked-in example comes from the current compiler', () {
     final source = generate(
       schema: File('example/schema.graphql').readAsStringSync(),

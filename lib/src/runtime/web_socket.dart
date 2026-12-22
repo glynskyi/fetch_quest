@@ -22,6 +22,7 @@ final class WebSocketSubscriptionTransport
     this.endpoint, {
     this.connectionParams,
     this.upgradeHeaders,
+    this.allowSingleError = false,
     this.reconnectDelays = const [],
     this.repeatLastReconnectDelay = false,
     this.resetRetriesAfter,
@@ -41,6 +42,13 @@ final class WebSocketSubscriptionTransport
   /// Browsers reject this option with a [GraphQLTransportException] before
   /// calling either callback. Use [connectionParams] for browser credentials.
   final FutureOr<Map<String, String>> Function()? upgradeHeaders;
+
+  /// Accepts a single GraphQL error object as the payload of an `error` frame.
+  ///
+  /// Defaults to false, requiring the protocol's non-empty list. When enabled,
+  /// the client validates the object as a one-element list. This option does
+  /// not change how `next` frames are parsed.
+  final bool allowSingleError;
 
   /// Delays before successive retries after transient connection failures.
   ///
@@ -333,10 +341,17 @@ final class _SocketAttempt {
             operation._output.add(payload);
           } else {
             if (type == 'error') {
-              if (payload is! List<Object?> || payload.isEmpty) {
-                throw const GraphQLProtocolException('Invalid error payload.');
-              }
-              operation._output.add({'errors': payload});
+              final errors = switch (payload) {
+                List<Object?> list when list.isNotEmpty => list,
+                Map<String, Object?> error
+                    when transport.allowSingleError &&
+                        error['message'] is String =>
+                  [error],
+                _ => throw const GraphQLProtocolException(
+                  'Invalid error payload.',
+                ),
+              };
+              operation._output.add({'errors': errors});
             }
             unawaited(operation._finish());
           }

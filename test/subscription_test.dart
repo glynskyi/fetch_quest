@@ -143,6 +143,36 @@ void main() {
   );
 
   test(
+    'an invalid scalar fails on the stream before opening a socket',
+    () async {
+      final transport = _Transport((_) => throw StateError('Unexpected start'));
+      final failure = FormatException('private input');
+      final events = _client(transport).subscribe(_InvalidWatch(failure));
+      await expectLater(
+        events,
+        emitsInOrder([
+          emitsError(
+            isA<GraphQLProtocolException>()
+                .having(
+                  (e) => e.requestStage,
+                  'stage',
+                  GraphQLRequestStage.beforeSend,
+                )
+                .having((e) => e.cause, 'cause', same(failure))
+                .having(
+                  (e) => e.toString(),
+                  'message',
+                  isNot(contains('private input')),
+                ),
+          ),
+          emitsDone,
+        ]),
+      );
+      expect(transport.starts, 0);
+    },
+  );
+
+  test(
     'malformed response and decoder failures terminate the source',
     () async {
       for (final event in <Map<String, Object?>>[
@@ -162,7 +192,13 @@ void main() {
         await expectLater(
           client.subscribe(_Watch()),
           emitsInOrder([
-            emitsError(isA<GraphQLProtocolException>()),
+            emitsError(
+              isA<GraphQLProtocolException>().having(
+                (error) => error.requestStage,
+                'stage',
+                GraphQLRequestStage.response,
+              ),
+            ),
             emitsDone,
           ]),
         );
@@ -222,6 +258,12 @@ final class _Watch implements Subscription<int> {
 
   @override
   int decode(Map<String, Object?> data) => data['value'] as int;
+}
+
+final class _InvalidWatch(this.failure) extends _Watch {
+  final FormatException failure;
+  @override
+  Map<String, Object?> get variables => throw failure;
 }
 
 final class _Transport

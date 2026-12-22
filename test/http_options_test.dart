@@ -22,6 +22,119 @@ final _timedOut = isA<GraphQLTransportException>().having(
 
 void main() {
   test(
+    'nested token request errors cannot masquerade as a mutation response',
+    () async {
+      const failure = GraphQLTransportException(
+        'private token URL',
+        statusCode: 403,
+        requestStage: GraphQLRequestStage.response,
+      );
+      var posts = 0;
+      final httpClient = MockClient((_) async {
+        posts++;
+        return http.Response('{}', 200);
+      });
+      final client = GraphQLClient.http(
+        _endpoint,
+        client: httpClient,
+        requestHeaders: (_) => throw failure,
+      );
+      addTearDown(httpClient.close);
+      addTearDown(client.close);
+      await expectLater(
+        client.execute(_edit),
+        throwsA(
+          isA<GraphQLTransportException>()
+              .having(
+                (e) => e.requestStage,
+                'stage',
+                GraphQLRequestStage.beforeSend,
+              )
+              .having((e) => e.statusCode, 'status', isNull)
+              .having((e) => e.cause, 'original error', same(failure))
+              .having(
+                (e) => e.toString(),
+                'message',
+                isNot(contains('private')),
+              ),
+        ),
+      );
+      expect(posts, 0);
+    },
+  );
+
+  test(
+    'network failures distinguish handoff from a broken response body',
+    () async {
+      for (final stage in [
+        GraphQLRequestStage.inFlight,
+        GraphQLRequestStage.response,
+      ]) {
+        final failure = http.ClientException('connection dropped');
+        var calls = 0;
+        final httpClient = MockClient.streaming((request, bytes) async {
+          calls++;
+          await bytes.drain<void>();
+          if (stage == GraphQLRequestStage.inFlight) throw failure;
+          return http.StreamedResponse(Stream.error(failure), 200);
+        });
+        final client = GraphQLClient.http(_endpoint, client: httpClient);
+        addTearDown(httpClient.close);
+        addTearDown(client.close);
+        for (final timeout in [null, _long]) {
+          await expectLater(
+            client.execute(_edit, timeout: timeout),
+            throwsA(
+              isA<GraphQLTransportException>()
+                  .having((e) => e.requestStage, 'stage', stage)
+                  .having((e) => e.timeoutPhase, 'timeout', isNull)
+                  .having((e) => e.cause, 'cause', same(failure)),
+            ),
+          );
+        }
+        expect(calls, 2);
+      }
+    },
+  );
+
+  test(
+    'protocol failures distinguish variable encoding from response decoding',
+    () async {
+      final replies = ['{', '[]', '{}', '{"errors":[]}', '{"data":{"book":5}}'];
+      var posts = 0;
+      final httpClient = MockClient(
+        (_) async => http.Response(replies[posts++], 200),
+      );
+      final client = GraphQLClient.http(_endpoint, client: httpClient);
+      addTearDown(httpClient.close);
+      addTearDown(client.close);
+      Matcher stage(GraphQLRequestStage value) => throwsA(
+        isA<GraphQLProtocolException>().having(
+          (e) => e.requestStage,
+          'stage',
+          value,
+        ),
+      );
+      await expectLater(
+        client.execute(_InvalidVariables()),
+        stage(GraphQLRequestStage.beforeSend),
+      );
+      await expectLater(
+        client.executeRaw('mutation Edit { edit }', variables: {'v': Object()}),
+        stage(GraphQLRequestStage.beforeSend),
+      );
+      expect(posts, 0);
+      for (final _ in replies) {
+        await expectLater(
+          client.execute(const GetBook(id: '42')),
+          stage(GraphQLRequestStage.response),
+        );
+      }
+      expect(posts, replies.length);
+    },
+  );
+
+  test(
     'per-operation headers override defaults without leaking between calls',
     () async {
       final auth = Completer<String>();
@@ -132,11 +245,17 @@ void main() {
       await expectLater(
         client.execute(_edit, timeout: _short),
         throwsA(
-          _timedOut.having(
-            (e) => e.timeoutPhase,
-            'phase',
-            GraphQLTimeoutPhase.requestHeaders,
-          ),
+          _timedOut
+              .having(
+                (e) => e.timeoutPhase,
+                'phase',
+                GraphQLTimeoutPhase.requestHeaders,
+              )
+              .having(
+                (e) => e.requestStage,
+                'stage',
+                GraphQLRequestStage.beforeSend,
+              ),
         ),
       );
       expect(captured.isAborted, isTrue);
@@ -171,6 +290,36 @@ void main() {
     },
   );
 
+  test(
+    'a deadline while waiting for a response does not retry the POST',
+    () async {
+      final pending = Completer<http.Response>();
+      var calls = 0;
+      final httpClient = MockClient((_) {
+        calls++;
+        return pending.future;
+      });
+      final client = GraphQLClient.http(_endpoint, client: httpClient);
+      addTearDown(httpClient.close);
+      addTearDown(client.close);
+      await expectLater(
+        client.execute(_edit, timeout: _short),
+        throwsA(
+          _timedOut
+              .having((e) => e.timeoutPhase, 'phase', GraphQLTimeoutPhase.http)
+              .having(
+                (e) => e.requestStage,
+                'stage',
+                GraphQLRequestStage.inFlight,
+              ),
+        ),
+      );
+      pending.complete(http.Response('{"data":{}}', 200));
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, 1);
+    },
+  );
+
   test('the default deadline covers the body even if the HTTP client ignores abort', () async {
     final body = StreamController<List<int>>();
     final aborted = Completer<void>();
@@ -189,11 +338,13 @@ void main() {
     await expectLater(
       client.executeRaw('{ id }'),
       throwsA(
-        _timedOut.having(
-          (e) => e.timeoutPhase,
-          'phase',
-          GraphQLTimeoutPhase.http,
-        ),
+        _timedOut
+            .having((e) => e.timeoutPhase, 'phase', GraphQLTimeoutPhase.http)
+            .having(
+              (e) => e.requestStage,
+              'stage',
+              GraphQLRequestStage.response,
+            ),
       ),
     );
     await aborted.future.timeout(_long);
@@ -227,6 +378,11 @@ void main() {
       throwsA(
         isA<GraphQLTransportException>()
             .having((e) => e.statusCode, 'HTTP status', 401)
+            .having(
+              (e) => e.requestStage,
+              'stage',
+              GraphQLRequestStage.response,
+            )
             .having((e) => e.timeoutPhase, 'phase', isNull),
       ),
     );
@@ -249,11 +405,13 @@ void main() {
       await expectLater(
         client.executeRaw('{ id }'),
         throwsA(
-          _timedOut.having(
-            (e) => e.timeoutPhase,
-            'phase',
-            GraphQLTimeoutPhase.transport,
-          ),
+          _timedOut
+              .having(
+                (e) => e.timeoutPhase,
+                'phase',
+                GraphQLTimeoutPhase.transport,
+              )
+              .having((e) => e.requestStage, 'stage', isNull),
         ),
       );
       expect(observed.toJson(), {
@@ -298,4 +456,15 @@ final class _Transport(
   @override
   Future<Map<String, Object?>> send(GraphQLRequest request) =>
       sendRequest(request);
+}
+
+final class _InvalidVariables implements Operation<bool> {
+  @override
+  String get document => 'mutation Edit { edit }';
+  @override
+  String get operationName => 'Edit';
+  @override
+  Map<String, Object?> get variables => throw const FormatException('codec');
+  @override
+  bool decode(Map<String, Object?> data) => true;
 }
