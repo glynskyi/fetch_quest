@@ -6,6 +6,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 /// Owns the HTTP upgrade until the native WebSocket detaches its socket.
 final class SocketConnector {
   static const supportsUpgradeHeaders = true;
+  static const supportsPingInterval = true;
 
   HttpClient? _client;
 
@@ -13,10 +14,12 @@ final class SocketConnector {
     Uri endpoint,
     String protocol,
     Map<String, String>? headers,
+    Duration? pingInterval,
   ) => IOWebSocketChannel.connect(
     endpoint,
     protocols: [protocol],
     headers: headers,
+    pingInterval: pingInterval,
     customClient: _client = HttpClient(),
   );
 

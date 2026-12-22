@@ -15,5 +15,6 @@ export 'src/runtime/result.dart'
         GraphQLErrorLocation,
         GraphQLProtocolException,
         GraphQLResult,
+        GraphQLTimeoutPhase,
         GraphQLTransportException;
 export 'src/runtime/web_socket.dart' show WebSocketSubscriptionTransport;

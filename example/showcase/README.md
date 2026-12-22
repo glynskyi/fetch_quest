@@ -36,7 +36,7 @@ No API key or account is required. The app contacts `https://graphql.anilist.co`
 - [Generated Dart](lib/data/operations.g.dart) supplies the typed constructor, request document and sealed response cases. [Catalog](lib/data/catalog.dart) switches over the variants. It samples posts separately because list updates dominate the public feed, and deduplicates entries by ID. Unknown variants get a fallback row.
 - The same `PostStats` fragment appears in two activity lists. Both generated text post classes implement `FragmentPostStats`, so one `_postStats` function maps them to a row.
 - With `--unknown-enums preserve`, a new format from AniList reaches the `MediaFormatUnknown` branch. The app displays its wire name with spaces in place of underscores. The [data tests](test/data_test.dart) simulate this case.
-- [ktx](https://pub.dev/packages/ktx) indexes sparse score buckets and groups the returned activity types. [plot_twist](https://pub.dev/packages/plot_twist) renders the [interactive chart](lib/score_chart.dart). [vicodin](https://pub.dev/packages/vicodin) registers a shared GraphQL client and catalog in [main.dart](lib/main.dart).
+- [ktx 2.0](https://pub.dev/packages/ktx) indexes sparse score buckets with `associateBy` and counts the unique activities per union type with `groupingBy(...).eachCount()`. [plot_twist](https://pub.dev/packages/plot_twist) renders the [interactive chart](lib/score_chart.dart). [vicodin](https://pub.dev/packages/vicodin) registers a shared GraphQL client and catalog in [main.dart](lib/main.dart).
 - The UI displays partial data with an error message, handles empty results and retries failed requests. It ignores responses superseded by later searches.
 
 ## Regenerate and test

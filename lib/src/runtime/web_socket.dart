@@ -23,6 +23,8 @@ final class WebSocketSubscriptionTransport
     this.connectionParams,
     this.upgradeHeaders,
     this.reconnectDelays = const [],
+    this.resetRetriesAfter,
+    this.pingInterval,
     this.ackTimeout = const Duration(seconds: 10),
     this.connectTimeout = const Duration(seconds: 30),
   });
@@ -42,15 +44,56 @@ final class WebSocketSubscriptionTransport
   /// One delay per retry after a transient connection failure.
   ///
   /// The default empty list disables reconnects. Each subscription snapshots
-  /// this schedule once. A successful connection does not reset the budget.
+  /// this schedule once. By default the budget lasts for the whole stream.
   /// Resubscribing can skip or repeat events. There is no replay or deduplication.
   final List<Duration> reconnectDelays;
+
+  /// Restores the full [reconnectDelays] schedule after this much uninterrupted
+  /// time subscribed on one socket. Must be positive when supplied.
+  ///
+  /// Time starts when the client sends `subscribe`, even for quiet streams.
+  /// Defaults to null, which keeps the retry budget fixed.
+  final Duration? resetRetriesAfter;
+
+  /// Sends native WebSocket control pings to detect unresponsive peers.
+  ///
+  /// The peer has one interval to return a pong before the socket closes
+  /// and the usual [reconnectDelays] apply. Defaults to null (disabled).
+  /// Requires at least one millisecond. Browsers reject this option with
+  /// a [GraphQLTransportException] before either credential callback runs.
+  final Duration? pingInterval;
 
   /// The maximum wait for the server to acknowledge connection_init.
   final Duration ackTimeout;
 
   /// The maximum wait for the WebSocket handshake.
   final Duration connectTimeout;
+
+  void _validateOptions() {
+    final interval = pingInterval;
+    if (interval != null && !SocketConnector.supportsPingInterval) {
+      throw const GraphQLTransportException(
+        'WebSocket pingInterval is unsupported in browsers.',
+      );
+    }
+    if (interval != null && interval.inMilliseconds < 1) {
+      throw const GraphQLTransportException(
+        'WebSocket pingInterval must be at least one millisecond.',
+      );
+    }
+    final resetAfter = resetRetriesAfter;
+    if (resetAfter != null && resetAfter <= Duration.zero) {
+      throw const GraphQLTransportException(
+        'WebSocket resetRetriesAfter must be positive.',
+      );
+    }
+    if (upgradeHeaders != null && !SocketConnector.supportsUpgradeHeaders) {
+      throw const GraphQLTransportException(
+        'WebSocket upgradeHeaders are unsupported in browsers. '
+        'Use connectionParams instead.',
+      );
+    }
+  }
 
   @override
   Stream<Map<String, Object?>> subscribe(GraphQLRequest request) =>
@@ -66,7 +109,7 @@ enum _Phase { connecting, awaitingAck, subscribed }
 
 final class _SocketOperation {
   _SocketOperation(this.transport, this.request)
-    : _delays = List<Duration>.of(transport.reconnectDelays).iterator {
+    : _delays = List<Duration>.of(transport.reconnectDelays) {
     _output.onListen = _connect;
     _output.onCancel = () => _finish(cancel: true);
   }
@@ -74,7 +117,8 @@ final class _SocketOperation {
   final WebSocketSubscriptionTransport transport;
   final GraphQLRequest request;
   final _output = StreamController<Map<String, Object?>>();
-  final Iterator<Duration> _delays;
+  final List<Duration> _delays;
+  int _nextDelay = 0;
   // Reuse the exact wire variables even if a nested input changes later.
   late final _subscribe = _encode({
     'id': _id,
@@ -92,9 +136,15 @@ final class _SocketOperation {
   }
 
   bool _retry() {
-    if (!_delays.moveNext()) return false;
+    // Check only on failure, so an idle subscription needs no reset timer.
+    final resetAfter = transport.resetRetriesAfter;
+    final elapsed = _attempt._subscribedFor?.elapsed;
+    if (resetAfter != null && elapsed != null && elapsed >= resetAfter) {
+      _nextDelay = 0;
+    }
+    if (_nextDelay == _delays.length) return false;
     unawaited(_attempt.close());
-    _backoff = Timer(_delays.current, () {
+    _backoff = Timer(_delays[_nextDelay++], () {
       if (_output.isPaused) {
         _output.onResume = () {
           _output.onResume = null;
@@ -128,17 +178,13 @@ final class _SocketAttempt {
   WebSocketChannel? _channel;
   StreamSubscription<Object?>? _incoming;
   Timer? _deadline;
+  Stopwatch? _subscribedFor;
   var _phase = _Phase.connecting;
 
   Future<void> connect() async {
     try {
+      transport._validateOptions();
       final getHeaders = transport.upgradeHeaders;
-      if (getHeaders != null && !SocketConnector.supportsUpgradeHeaders) {
-        throw const GraphQLTransportException(
-          'WebSocket upgradeHeaders are unsupported in browsers. '
-          'Use connectionParams instead.',
-        );
-      }
       final headers = getHeaders == null
           ? null
           : Map<String, String>.of(await getHeaders());
@@ -150,6 +196,7 @@ final class _SocketAttempt {
         transport.endpoint,
         _protocol,
         headers,
+        transport.pingInterval,
       );
       // Connection failures can surface on both ready and the stream.
       // Keep reading control messages even while event delivery is paused.
@@ -249,6 +296,9 @@ final class _SocketAttempt {
             _deadline!.cancel();
             _channel!.sink.add(operation._subscribe);
             _phase = _Phase.subscribed;
+            if (transport.resetRetriesAfter != null) {
+              _subscribedFor = Stopwatch()..start();
+            }
           }
         case 'next':
         case 'error':

@@ -2,14 +2,14 @@
 
 # Fetch Quest
 
-Fetch Quest is a schema-first GraphQL code generator and typed client for Dart and Flutter. Give it a local schema and your GraphQL operations. It checks them together and generates Dart constructors for your variables and response models for the fields you selected.
+Fetch Quest is a schema-first GraphQL code generator and typed client for Dart and Flutter. The CLI validates your operations against a local schema and generates typed variables and response models without `build_runner`. Requires Flutter 3.50.0 and Dart 3.14 or later.
 
 ```dart
 final result = await client.execute(const GetBook(id: '42'));
 print(result.data?.book?.label);
 ```
 
-Version **0.0.3** adds reusable Dart interfaces for GraphQL fragments, optional handling of unknown enum values and authenticated WebSocket reconnects. The generator runs directly from the Dart CLI without `build_runner`. See the [supported features](#supported-features) and [migration guide for graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md) before moving an existing app.
+Version **0.0.4** adds [per-request HTTP headers and timeouts](#http-errors-and-raw-documents) and [native WebSocket pings and retry recovery](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#long-running-subscriptions). See the [supported features](#supported-features) and [migration guide for graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md) before moving an existing app.
 
 ## Live Flutter example
 
@@ -206,11 +206,31 @@ try {
 }
 ```
 
-Each listener opens its own socket. Cancel the listener or leave the loop to release it. Use `connectionParams` for protocol authentication or `upgradeHeaders` for native HTTP upgrade credentials. To opt in to bounded retries, pass `reconnectDelays`. The [subscription guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md) explains when retries occur and how to bridge an existing streaming transport.
+Each listener opens its own socket. Cancel the listener or leave the loop to release it. Use `connectionParams` for protocol authentication or `upgradeHeaders` for native HTTP upgrade credentials.
+
+On native platforms, `pingInterval` checks that the socket still responds even when a subscription has no new events. Set `reconnectDelays` to opt in to retries. Add `resetRetriesAfter` to restore the retry budget after a stable subscription. The [subscription guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md) covers browser support, missed events and cancellation.
 
 ## HTTP, errors and raw documents
 
-Reuse a `GraphQLClient` across requests and close it when finished. `GraphQLClient.http` sends UTF-8 JSON POST requests. Set `headers` for static headers, or inject a [package:http](https://pub.dev/packages/http) client to control authentication, timeouts and platform behavior. The caller owns an injected client. To replace the entire request transport, implement `GraphQLTransport.send` and pass it to `GraphQLClient(transport)`.
+Reuse a `GraphQLClient` across requests and close it when finished. `GraphQLClient.http` sends UTF-8 JSON POST requests. Set `headers` for fixed values. Use `requestHeaders` to read a fresh token from your sign-in provider before each request.
+
+```dart
+final client = GraphQLClient.http(
+  endpoint,
+  requestHeaders: (request) async => {
+    'Authorization': 'Bearer ${await readFreshToken()}',
+  },
+  requestTimeout: const Duration(seconds: 15),
+);
+final book = await client.execute(
+  const GetBook(id: '42'),
+  timeout: const Duration(seconds: 5),
+);
+```
+
+The timeout includes waiting for credentials and reading the response body. A mutation might already have reached the server when a timeout occurs. Fetch Quest does not retry HTTP requests. Run `dart run example/authenticated.dart` for an [offline example](https://github.com/glynskyi/fetch_quest/blob/main/example/authenticated.dart) that shares one token lookup between concurrent requests.
+
+You can inject a [package:http](https://pub.dev/packages/http) client or implement `GraphQLTransport.send`. You own injected clients. The [HTTP guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md) covers cancellation, timeouts and header precedence.
 
 For a one-off request, `executeRaw` sends text without local validation or generation.
 
@@ -229,14 +249,14 @@ print(result.data?['book']);
 
 ## Supported features
 
-| Area | Available in 0.0.3 | Limits |
+| Area | Available in 0.0.4 | Limits |
 | --- | --- | --- |
 | Schema | Local SDL with roots, type extensions, objects, interfaces, unions, enums, inputs and scalars | Supply one SDL file. No introspection downloads or OneOf inputs. |
 | Operations | Named queries, mutations and subscriptions, aliases, variables, defaults, `__typename`, `@skip` and `@include` | No other executable directives, conditional subscription roots or anonymous operations in generated code. |
 | Fragments | Named and inline fragments, merged fields and reusable Dart interfaces for guaranteed selections | Use every supplied fragment. A conditional spread alone cannot guarantee an interface. |
 | Types | Sealed variants, nested list nullability, typed enums, opt-in preservation of new enum members and scalar codecs | Use variables for structured custom scalar inputs. |
 | Validation | Interface contracts, built-in directive checks, input coercion, required arguments, variable positions, field merging and cycles | Partial specification coverage. Custom schema directives are unchecked. The compiler limits nesting and selection expansion. |
-| Execution | Generated and raw operations, HTTP POST, WebSocket subscriptions with opt-in reconnects and replaceable transports | No normalized cache, event replay or built-in HTTP/2 or HTTP/3 negotiation controls. Browser upgrade headers are unsupported. |
+| Execution | Generated and raw operations, HTTP POST with dynamic headers and timeouts, WebSocket subscriptions with optional retry recovery and native pings | No normalized cache, event replay or built-in HTTP/2 or HTTP/3 negotiation controls. Browsers cannot set upgrade headers or control pings. |
 
 `ID` and `String` map to `String`, `Int` to `int`, `Float` to `double`, and `Boolean` to `bool`. Generated identifiers retain GraphQL spelling when possible. A leading underscore gains a `gql` prefix. Reserved names and collisions gain numeric suffixes. JSON keys and operation names keep their wire spelling.
 

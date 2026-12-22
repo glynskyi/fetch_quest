@@ -1,0 +1,301 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:fetch_quest/fetch_quest.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:test/test.dart';
+
+import '../example/authenticated.dart' show SessionHeaders;
+import '../example/books.g.dart';
+
+final _endpoint = Uri.https('example.test', '/graphql');
+const _edit = EditBook(id: '42', patch: BookPatch());
+const _short = Duration(milliseconds: 25);
+const _long = Duration(seconds: 10);
+
+final _timedOut = isA<GraphQLTransportException>().having(
+  (e) => e.cause,
+  'cause',
+  isA<TimeoutException>(),
+);
+
+void main() {
+  test(
+    'per-operation headers override defaults without leaking between calls',
+    () async {
+      final auth = Completer<String>();
+      final sent = <http.Request>[];
+      final defaults = {'Authorization': 'initial', 'X-Version': '1'};
+      final httpClient = MockClient((req) async {
+        sent.add(req);
+        return http.Response('{"data":{"book":null}}', 200);
+      });
+      final client = GraphQLClient.http(
+        _endpoint,
+        client: httpClient,
+        headers: defaults,
+        requestHeaders: (request) async => switch (request.operationName) {
+          'GetBook' => {
+            'AUTHORIZATION': await auth.future,
+            'X-Id': request.variables['id']! as String,
+          },
+          _ => {},
+        },
+      );
+      addTearDown(httpClient.close);
+      addTearDown(client.close);
+      defaults['Authorization'] = 'changed';
+      final first = client.execute(const GetBook(id: '42'));
+      await client.executeRaw('{ book { id } }');
+      auth.complete('fresh');
+      await first;
+      await client.executeRaw('{ book { id } }');
+      expect(sent.map((r) => r.headers['authorization']), [
+        'initial',
+        'fresh',
+        'initial',
+      ]);
+      expect(sent.map((r) => r.headers['x-id']), [null, '42', null]);
+      expect(sent[1].headers['x-version'], '1');
+      expect(
+        sent[1].headers['content-type'],
+        'application/json; charset=utf-8',
+      );
+      expect(
+        sent[1].headers.keys.where((s) => s.toLowerCase() == 'authorization'),
+        hasLength(1),
+      );
+    },
+  );
+
+  test(
+    'concurrent refresh fails once and clears before a later call',
+    () async {
+      var lookups = 0, posts = 0;
+      final session = SessionHeaders(() async {
+        if (++lookups == 1) throw StateError('sensitive context');
+        return 'new';
+      });
+      final httpClient = MockClient((req) async {
+        posts++;
+        expect(req.headers['authorization'], 'Bearer new');
+        return http.Response('{"data":{}}', 200);
+      });
+      final client = GraphQLClient.http(
+        _endpoint,
+        client: httpClient,
+        requestHeaders: session.call,
+      );
+      addTearDown(httpClient.close);
+      addTearDown(client.close);
+      final failure = throwsA(
+        isA<GraphQLTransportException>().having(
+          (e) => e.toString(),
+          'message',
+          isNot(contains('sensitive context')),
+        ),
+      );
+      await Future.wait([
+        expectLater(client.execute(_edit), failure),
+        expectLater(client.executeRaw('{ id }'), failure),
+      ]);
+      expect(posts, 0);
+      expect(lookups, 1);
+      await client.executeRaw('{ id }');
+      expect(posts, 1);
+      expect(lookups, 2);
+    },
+  );
+
+  test(
+    'a timed-out edit cannot start a POST when its headers arrive late',
+    () async {
+      final pending = Completer<Map<String, String>>();
+      var posts = 0;
+      late GraphQLRequest captured;
+      final httpClient = MockClient((_) async {
+        posts++;
+        return http.Response('{"data":{}}', 200);
+      });
+      final client = GraphQLClient.http(
+        _endpoint,
+        client: httpClient,
+        requestTimeout: _long,
+        requestHeaders: (request) {
+          captured = request;
+          return pending.future;
+        },
+      );
+      addTearDown(httpClient.close);
+      addTearDown(client.close);
+      await expectLater(
+        client.execute(_edit, timeout: _short),
+        throwsA(
+          _timedOut.having(
+            (e) => e.timeoutPhase,
+            'phase',
+            GraphQLTimeoutPhase.requestHeaders,
+          ),
+        ),
+      );
+      expect(captured.isAborted, isTrue);
+      pending.complete({'Authorization': 'new'});
+      await Future<void>.delayed(Duration.zero);
+      expect(posts, 0);
+    },
+  );
+
+  test(
+    'closing during a header lookup prevents a late edit on a shared client',
+    () async {
+      final pending = Completer<Map<String, String>>();
+      var posts = 0;
+      final httpClient = MockClient((_) async {
+        posts++;
+        return http.Response('{"data":{}}', 200);
+      });
+      final client = GraphQLClient.http(
+        _endpoint,
+        client: httpClient,
+        requestHeaders: (_) => pending.future,
+      );
+      addTearDown(httpClient.close);
+      final call = client.execute(_edit);
+      client.close();
+      pending.complete({});
+      await expectLater(call, throwsA(isA<GraphQLTransportException>()));
+      expect(posts, 0);
+      await httpClient.get(_endpoint);
+      expect(posts, 1);
+    },
+  );
+
+  test('the default deadline covers the body even if the HTTP client ignores abort', () async {
+    final body = StreamController<List<int>>();
+    final aborted = Completer<void>();
+    final httpClient = MockClient.streaming((request, bytes) async {
+      await bytes.drain<void>();
+      (request as http.Abortable).abortTrigger!.then((_) => aborted.complete());
+      return http.StreamedResponse(body.stream, 200);
+    });
+    final client = GraphQLClient.http(
+      _endpoint,
+      client: httpClient,
+      requestTimeout: _short,
+    );
+    addTearDown(httpClient.close);
+    addTearDown(client.close);
+    await expectLater(
+      client.executeRaw('{ id }'),
+      throwsA(
+        _timedOut.having(
+          (e) => e.timeoutPhase,
+          'phase',
+          GraphQLTimeoutPhase.http,
+        ),
+      ),
+    );
+    await aborted.future.timeout(_long);
+    body.addError(StateError('ignored late failure'));
+    await body.close();
+  });
+
+  test('an HTTP 401 never replays the timed mutation', () async {
+    var posts = 0;
+    final httpClient = MockClient((request) async {
+      posts++;
+      expect(request.method, 'POST');
+      expect(request.headers['authorization'], 'Bearer demo');
+      expect(jsonDecode(request.body), {
+        'query': _edit.document,
+        'operationName': _edit.operationName,
+        'variables': _edit.variables,
+      });
+      return http.Response('Unauthorized', 401);
+    });
+    final client = GraphQLClient.http(
+      _endpoint,
+      client: httpClient,
+      requestTimeout: _long,
+      requestHeaders: (_) => {'authorization': 'Bearer demo'},
+    );
+    addTearDown(httpClient.close);
+    addTearDown(client.close);
+    await expectLater(
+      client.execute(_edit),
+      throwsA(
+        isA<GraphQLTransportException>()
+            .having((e) => e.statusCode, 'HTTP status', 401)
+            .having((e) => e.timeoutPhase, 'phase', isNull),
+      ),
+    );
+    expect(posts, 1);
+  });
+
+  test(
+    'custom transports observe timeouts without sending local metadata',
+    () async {
+      final pending = Completer<Map<String, Object?>>();
+      late GraphQLRequest observed;
+      final client = GraphQLClient(
+        _Transport((request) {
+          observed = request;
+          return pending.future;
+        }),
+        requestTimeout: _short,
+      );
+      addTearDown(client.close);
+      await expectLater(
+        client.executeRaw('{ id }'),
+        throwsA(
+          _timedOut.having(
+            (e) => e.timeoutPhase,
+            'phase',
+            GraphQLTimeoutPhase.transport,
+          ),
+        ),
+      );
+      expect(observed.toJson(), {
+        'query': '{ id }',
+        'variables': <String, Object?>{},
+      });
+      expect(observed.isAborted, isTrue);
+      await observed.abortTrigger!;
+      pending.complete({'data': {}});
+    },
+  );
+
+  test('non-positive timeouts fail before any callback or send', () async {
+    var calls = 0;
+    final transport = _Transport((_) async {
+      calls++;
+      return {'data': {}};
+    });
+    for (final invalid in [Duration.zero, const Duration(seconds: -1)]) {
+      expect(
+        () => GraphQLClient(transport, requestTimeout: invalid),
+        throwsArgumentError,
+      );
+      expect(
+        () => GraphQLClient.http(_endpoint, requestTimeout: invalid),
+        throwsArgumentError,
+      );
+      final client = GraphQLClient(transport);
+      await expectLater(
+        client.executeRaw('{ id }', timeout: invalid),
+        throwsArgumentError,
+      );
+      client.close();
+    }
+    expect(calls, 0);
+  });
+}
+
+final class _Transport(
+  final Future<Map<String, Object?>> Function(GraphQLRequest) sendRequest,
+) implements GraphQLTransport {
+  @override
+  Future<Map<String, Object?>> send(GraphQLRequest request) =>
+      sendRequest(request);
+}

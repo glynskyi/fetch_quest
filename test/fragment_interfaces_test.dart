@@ -36,6 +36,7 @@ fragment Details on Book {
   authors { id }
 }
 fragment Optional on Book { title @include(if: $show) }
+fragment MaybeId on Node { class: id @include(if: $show) }
 fragment Clashes on Book {
   class: title
   _x: id
@@ -54,6 +55,9 @@ query Guard($show: Boolean!) {
   node { ... @skip(if: $show) { ...Identity } }
 }
 query FragmentClashes { book { ...Clashes } }
+query Mixed($show: Boolean!) {
+  node { ...MaybeId ... on Book { class: id } class2: id }
+}
 ''',
   'write.graphql': '''
 mutation Write { save { ...BookFields @skip(if: false) ...Clashes } }
@@ -243,5 +247,15 @@ void main() {
   final Object absent = guard.book;
   final Object unknown = guard.node;
   assert(absent is! FragmentBookFields && unknown is! FragmentIdentity);
+
+  // Only Book has an unconditional occurrence of the reserved alias.
+  const mixed = Mixed(show2: false);
+  final selected = mixed.decode({'node': book}).node as MixedDataNodeBook;
+  final String requiredId = selected.class3;
+  assert(requiredId == 'a' && selected.class2 == 'f');
+  final other = mixed.decode({
+    'node': {'__typename': 'Author', 'class2': 'b'},
+  }).node as MixedDataNodeAuthor;
+  assert(other.class3 == null && other.class2 == 'b');
 }
 ''';

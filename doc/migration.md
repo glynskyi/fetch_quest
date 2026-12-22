@@ -53,6 +53,14 @@ A field alias like `label: title` appears as `label` in the model. When two oper
 - Keep existing code for normalized caching, Flutter hooks and pagination helpers until you have replacements. See the [support table](../README.md#supported-features).
 - Add `--check` to the generation command in CI. Remove previous dependencies and build configuration only after the remaining app no longer uses them.
 
+## Upgrade to Fetch Quest 0.0.4
+
+Set `fetch_quest: ^0.0.4`, run `flutter pub get` and check generated files with your usual `--check` command. The new options are opt-in. The minimum versions remain Flutter 3.50.0 and Dart 3.14.
+
+- If your current client refreshes a token for each request, pass that lookup through [`requestHeaders`](http.md). Keep your existing sign-in provider and error policy.
+- For a timed operation, the HTTP client uses `send` with an abort signal. If your injected client overrides only `post`, move its custom behavior to `send` before enabling timeouts. Avoid adding automatic retries for edits.
+- To check a quiet socket, pass `pingInterval` on native platforms only. To recover the retry budget after a stable connection, pass `resetRetriesAfter` along with `reconnectDelays`. See [long-running subscriptions](subscriptions.md#long-running-subscriptions) for the timing rules.
+
 ## Upgrade to Fetch Quest 0.0.3
 
 Set `fetch_quest: ^0.0.3` and run `flutter pub get`. Flutter 3.50.0 and Dart 3.14.0 remain the minimum versions. Regenerate and analyze your operations. The new fragment interfaces can affect names where declarations collide.

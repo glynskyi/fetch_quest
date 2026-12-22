@@ -2,7 +2,7 @@ name: fetch_quest
 description: >-
   GraphQL code generator and typed client for Flutter. Run codegen without
   build_runner to turn validated queries, mutations and subscriptions into Dart models.
-version: 0.0.3
+version: 0.0.4
 repository: https://github.com/glynskyi/fetch_quest
 issue_tracker: https://github.com/glynskyi/fetch_quest/issues
 screenshots:

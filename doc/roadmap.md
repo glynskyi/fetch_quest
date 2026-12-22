@@ -7,10 +7,12 @@ Fetch Quest starts with a local GraphQL schema and the operations an application
 | 1 · 0.0.1 | Parse SDL and named queries and mutations, validate the supported subset, generate typed Dart operations and models, execute text and typed HTTP requests. | Compile a generated app for VM and web. Exercise defaulted and nullable inputs, merged fragments, errors alongside data and stale output. Record generation and decoding throughput. |
 | 2 · [0.0.2](release-0.0.2.md) | Add interface and union selections, sealed response variants, conditional fields, schema extensions, configurable scalar codecs and WebSocket subscriptions. | Verify possible spreads, future runtime types, omitted selections, scalar round trips and cancellation against a local protocol server. |
 | 3 · [0.0.3](release-0.0.3.md) | Share named fragment interfaces, preserve future enum values on request and refresh native credentials on bounded reconnects. | Compile multiple operations against one Dart mapper, decode a future enum and force a socket disconnect with fresh credentials. |
-| 4 · Project and transport integration | Start with the [0.0.4 priorities](release-0.0.3.md#priorities-for-004). Then evaluate incremental generation, schema snapshots, persisted documents, shared sockets and protocol adapters for HTTP/2 and HTTP/3. | Compare cold generation and one-file rebuilds on the same corpus. Verify negotiated protocols per platform, backpressure and cancellation before claiming support. |
+| 4 · [0.0.4](release-0.0.4.md) | Add native WebSocket pings, retry recovery, dynamic HTTP headers and operation timeouts. Reduce the cost of generating Dart. | Simulate a silent peer, force repeated disconnects, abort a stalled POST and compare output and timing with 0.0.3. |
 | 5 · 1.0 readiness | Close validation gaps, test interoperation with existing Dart clients, document compatibility and stabilize public APIs. | Check supported GraphQL rules against a published corpus, audit breaking changes, rerun migration examples and profile representative apps. |
 
 Release each increment after its checks pass. Include a changelog and migration instructions at each step. Test the exact hosted package in a clean consumer project and prioritize the next milestone by observed migration failures.
+
+Further integration work includes incremental generation, schema snapshots, persisted documents, shared sockets and HTTP/2 or HTTP/3 adapters. Compare cold generation with one-file rebuilds. Verify protocol negotiation, backpressure and cancellation on each platform before claiming support.
 
 ## Architecture
 

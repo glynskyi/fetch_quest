@@ -10,10 +10,29 @@ import 'result.dart';
 final class GraphQLRequest {
   /// Creates a request with the given document, operation name and variables.
   GraphQLRequest(
-    this.document, {
-    this.operationName,
+    String document, {
+    String? operationName,
     Map<String, Object?> variables = const {},
-  }) : variables = Map.unmodifiable(variables);
+  }) : this._(document, operationName, variables, null);
+
+  GraphQLRequest._(
+    this.document,
+    this.operationName,
+    Map<String, Object?> variables,
+    this._abort,
+  ) : variables = Map.unmodifiable(variables);
+
+  final Completer<void>? _abort;
+  GraphQLTimeoutPhase _phase = GraphQLTimeoutPhase.transport;
+
+  /// Completes if this request times out. Null when there is no timeout.
+  ///
+  /// Custom transports can pass this to [http.AbortableRequest] or use it
+  /// to stop pending work. This signal is never serialized.
+  Future<void>? get abortTrigger => _abort?.future;
+
+  /// Whether this request timed out while awaiting transport work.
+  bool get isAborted => _abort?.isCompleted ?? false;
 
   /// The GraphQL document to execute.
   final String document;
@@ -53,40 +72,74 @@ abstract interface class GraphQLSubscriptionTransport {
 /// Executes GraphQL documents and typed operations.
 final class GraphQLClient {
   /// Creates a client with caller-managed transports.
+  ///
+  /// [requestTimeout] bounds how long to wait for queries and mutations.
+  /// Transports can observe [GraphQLRequest.abortTrigger] to cancel I/O.
   GraphQLClient(
     GraphQLTransport transport, {
     GraphQLSubscriptionTransport? subscriptionTransport,
-  }) : this._(transport, null, subscriptionTransport);
+    Duration? requestTimeout,
+  }) : this._(
+         transport,
+         null,
+         subscriptionTransport,
+         _checkTimeout(requestTimeout, 'requestTimeout'),
+       );
 
   GraphQLClient._(
     this._transport,
     this._closeTransport,
     this._subscriptionTransport,
+    this._requestTimeout,
   );
 
   /// Creates a client that sends JSON POST requests to [endpoint].
   ///
-  /// Supply [headers] to add or override request headers. A supplied [client]
-  /// remains caller-managed. If omitted, this instance creates an HTTP client
-  /// and closes it when [close] is called. Subscriptions use the separate,
-  /// caller-managed [subscriptionTransport] and do not inherit HTTP headers.
+  /// [headers] are copied once. [requestHeaders] runs before each POST and
+  /// can override those headers case-insensitively. A failed callback
+  /// prevents sending the operation. Fetch Quest never retries an HTTP POST.
+  ///
+  /// [requestTimeout] includes waiting for headers and the full response.
+  /// Override it for one call with [execute] or [executeRaw]. By default
+  /// there is no time limit. A timeout signals cancellation to HTTP clients
+  /// that support [http.AbortableRequest]. A server may already have applied
+  /// a mutation when the timeout occurs.
+  ///
+  /// A supplied [client] remains caller-managed. Otherwise this instance
+  /// creates an HTTP client and closes it when [close] is called.
+  /// Subscriptions use the caller-managed [subscriptionTransport] and do
+  /// not inherit HTTP headers.
   factory GraphQLClient.http(
     Uri endpoint, {
     http.Client? client,
     GraphQLSubscriptionTransport? subscriptionTransport,
     Map<String, String> headers = const {},
+    FutureOr<Map<String, String>> Function(GraphQLRequest)? requestHeaders,
+    Duration? requestTimeout,
   }) {
+    _checkTimeout(requestTimeout, 'requestTimeout');
     final httpClient = client ?? http.Client();
+    final transport = _HttpTransport(
+      endpoint,
+      httpClient,
+      headers,
+      requestHeaders,
+    );
     return GraphQLClient._(
-      _HttpTransport(endpoint, httpClient, headers),
-      client == null ? httpClient.close : null,
+      transport,
+      () {
+        transport._closed = true;
+        if (client == null) httpClient.close();
+      },
       subscriptionTransport,
+      requestTimeout,
     );
   }
 
   final GraphQLTransport _transport;
   final void Function()? _closeTransport;
   final GraphQLSubscriptionTransport? _subscriptionTransport;
+  final Duration? _requestTimeout;
   final _active = <Future<void> Function()>{};
   bool _closed = false;
 
@@ -94,11 +147,16 @@ final class GraphQLClient {
   ///
   /// GraphQL errors are returned with any available data. If decoding fails,
   /// throws a [GraphQLProtocolException].
-  Future<GraphQLResult<T>> execute<T>(Operation<T> operation) async {
+  /// [timeout] overrides the transport wait limit for this operation.
+  Future<GraphQLResult<T>> execute<T>(
+    Operation<T> operation, {
+    Duration? timeout,
+  }) async {
     final response = await executeRaw(
       operation.document,
       operationName: operation.operationName,
       variables: operation.variables,
+      timeout: timeout,
     );
     return _decode(response, operation.decode);
   }
@@ -133,22 +191,37 @@ final class GraphQLClient {
   ///
   /// Throws a [GraphQLTransportException] for transport failures or a
   /// [GraphQLProtocolException] for encoding failures and malformed responses.
+  /// [timeout] overrides the default wait limit. A timeout throws a
+  /// [GraphQLTransportException] with a [TimeoutException] cause and a
+  /// [GraphQLTransportException.timeoutPhase].
   Future<GraphQLResult<Map<String, Object?>>> executeRaw(
     String document, {
     String? operationName,
     Map<String, Object?> variables = const {},
+    Duration? timeout,
   }) async {
     if (_closed) {
       throw StateError('The GraphQL client is closed.');
     }
-    final request = GraphQLRequest(
-      document,
-      operationName: operationName,
-      variables: variables,
-    );
+    final limit = _checkTimeout(timeout, 'timeout') ?? _requestTimeout;
+    final abort = limit == null ? null : Completer<void>();
+    final request = GraphQLRequest._(document, operationName, variables, abort);
     final Map<String, Object?> response;
     try {
-      response = await _transport.send(request);
+      final pending = _transport.send(request);
+      response = limit == null
+          ? await pending
+          : await pending.timeout(
+              limit,
+              onTimeout: () {
+                abort!.complete();
+                throw GraphQLTransportException(
+                  'The GraphQL request timed out.',
+                  timeoutPhase: request._phase,
+                  cause: TimeoutException('Request timed out.', limit),
+                );
+              },
+            );
     } on GraphQLTransportException {
       rethrow;
     } on GraphQLProtocolException {
@@ -273,9 +346,20 @@ final class GraphQLClient {
   }
 }
 
+Duration? _checkTimeout(Duration? timeout, String name) {
+  if (timeout != null && timeout <= Duration.zero) {
+    throw ArgumentError.value(timeout, name, 'Must be positive.');
+  }
+  return timeout;
+}
+
 final class _HttpTransport implements GraphQLTransport {
-  _HttpTransport(this.endpoint, this.client, Map<String, String> headers)
-    : headers = {
+  _HttpTransport(
+    this.endpoint,
+    this.client,
+    Map<String, String> headers,
+    this.requestHeaders,
+  ) : headers = {
         'accept': 'application/graphql-response+json, application/json',
         'content-type': 'application/json; charset=utf-8',
         for (final entry in headers.entries)
@@ -285,6 +369,8 @@ final class _HttpTransport implements GraphQLTransport {
   final Uri endpoint;
   final http.Client client;
   final Map<String, String> headers;
+  final FutureOr<Map<String, String>> Function(GraphQLRequest)? requestHeaders;
+  bool _closed = false;
 
   @override
   Future<Map<String, Object?>> send(GraphQLRequest request) async {
@@ -300,11 +386,33 @@ final class _HttpTransport implements GraphQLTransport {
         stackTrace,
       );
     }
-    final response = await client.post(
-      endpoint,
-      headers: headers,
-      body: utf8.encode(encoded),
-    );
+    var outgoing = headers;
+    if (requestHeaders case final provide?) {
+      request._phase = GraphQLTimeoutPhase.requestHeaders;
+      final extra = await provide(request);
+      // Future.timeout stops waiting, but the callback can still finish.
+      if (_closed || request.isAborted) {
+        throw const GraphQLTransportException(
+          'Request stopped before sending.',
+        );
+      }
+      outgoing = {
+        ...headers,
+        for (final entry in extra.entries) entry.key.toLowerCase(): entry.value,
+      };
+    }
+
+    final body = utf8.encode(encoded);
+    final http.Response response;
+    if (request.abortTrigger case final abort?) {
+      final post = http.AbortableRequest('POST', endpoint, abortTrigger: abort)
+        ..headers.addAll(outgoing)
+        ..bodyBytes = body;
+      request._phase = GraphQLTimeoutPhase.http;
+      response = await http.Response.fromStream(await client.send(post));
+    } else {
+      response = await client.post(endpoint, headers: outgoing, body: body);
+    }
     final mediaType = response.headers['content-type']
         ?.split(';')
         .first

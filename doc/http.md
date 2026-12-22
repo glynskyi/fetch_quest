@@ -1,0 +1,62 @@
+# Authentication and timeouts for GraphQL over HTTP
+
+Run `dart run example/authenticated.dart` from the repository root. The [example](../example/authenticated.dart) makes two simultaneous reads and one edit using the generated [book operations](../example/books.graphql) and an injected HTTP client. Everything runs offline.
+
+## Read credentials at request time
+
+```dart
+GraphQLClient createClient(Uri endpoint, Future<String> Function() readToken) {
+  return GraphQLClient.http(
+    endpoint,
+    headers: const {'Accept-Language': 'en'},
+    requestHeaders: (request) async => {
+      'Authorization': 'Bearer ${await readToken()}',
+      if (request.operationName case final name?) 'X-Operation-Name': name,
+    },
+    requestTimeout: const Duration(seconds: 15),
+  );
+}
+```
+
+Pass a function that returns a valid token for the current session. Use your provider's refresh logic and an HTTPS endpoint. The callback runs once per valid request, after JSON encoding and before the POST. It sees the operation document, optional operation name and variables. Keep credentials out of variables, diagnostics and error messages.
+
+The constructor copies `headers` once. The result of `requestHeaders` overrides matching names for that operation, ignoring case. Every call starts from the original defaults. To sign out, dispose the session client and create a new one. Avoid storing a short-lived token in the static defaults.
+
+The [example's SessionHeaders](../example/authenticated.dart) shares a single in-flight lookup among concurrent operations. Once it finishes, the next operation asks the provider again. Use separate instances for different accounts. If token acquisition fails, the request fails before it reaches the network. A later call can try a new lookup.
+
+For subscriptions, configure [upgrade headers or connection parameters](subscriptions.md#native-upgrade-headers-and-reconnects) separately.
+
+## Choose a deadline
+
+```dart
+final result = await client.execute(
+  const GetBook(id: '42'),
+  timeout: const Duration(seconds: 5),
+);
+
+for (final error in result.errors) {
+  print(error.message);
+}
+if (result.data?.book case final book?) print(book.label);
+```
+
+Both `execute` and `executeRaw` accept a positive `timeout` that overrides the client's `requestTimeout`. Omitting both leaves the operation without a Fetch Quest deadline. The deadline covers asynchronous header lookup, network I/O and reading the response body. It cannot interrupt synchronous Dart code. It does not apply to subscription streams.
+
+When a deadline expires, the client throws a `GraphQLTransportException` with a `TimeoutException` cause. Check its `timeoutPhase` before deciding how to recover from a failed mutation.
+
+| `GraphQLTimeoutPhase` | What happened |
+| --- | --- |
+| `requestHeaders` | Fetch Quest was waiting for headers. It did not start a POST, even if credentials arrived later. |
+| `http` | Fetch Quest handed the request to the HTTP client. The server may already have applied the change. Check the server state before repeating an edit. |
+| `transport` | A custom transport was running. Consult its delivery and cancellation behavior. |
+
+For other failures, `timeoutPhase` is null. A timeout raised by an injected client or credential provider follows its own error handling.
+
+Timed HTTP calls use [Client.send with AbortableRequest](https://pub.dev/documentation/http/latest/http/AbortableRequest-class.html). Untimed HTTP calls keep using `Client.post`. Put client-specific behavior in `send` when extending `http.BaseClient`. Close an injected HTTP client yourself when its owner is finished. A custom `GraphQLTransport` can observe `request.abortTrigger` to stop I/O and check `request.isAborted` before sending.
+
+## Decide how to handle failures
+
+- Fetch Quest sends a single POST. If your HTTP client has its own retry middleware, check whether it can replay a mutation.
+- An ordinary HTTP 401 is a transport error. A response with the `application/graphql-response+json` media type is decoded even on a non-success status. Check the GraphQL errors and extensions your server uses to signal an expired session.
+- A successful HTTP exchange may include both usable data and GraphQL errors. The example displays each error. For an edit, check the operation's success field and any errors before committing local changes.
+- A malformed envelope or invalid typed response throws `GraphQLProtocolException`. Log only information that is safe to disclose. Underlying causes can contain request or response data.

@@ -145,10 +145,10 @@ packages:
     dependency: "direct main"
     description:
       name: ktx
-      sha256: "6b591e080d6b13fb275df40f416b1a1de58871469cbd0ce2d922c384c6bd4b01"
+      sha256: "104d66e60a2fda64cbfe73a5d039b2a32b36c2d145e7cf67e522cc2b3cc6c589"
       url: "https://pub.dev"
     source: hosted
-    version: "1.1.6"
+    version: "2.0.0"
   leak_tracker:
     dependency: transitive
     description:

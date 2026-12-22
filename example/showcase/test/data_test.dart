@@ -88,6 +88,11 @@ void main() {
       expect(result.activities[1].kind, 'FutureActivity');
       expect(result.activities[1].time, isNull);
       expect(result.activities.where((item) => item.id == 81), hasLength(1));
+      expect(result.activityCounts, {
+        'ListActivity': 1,
+        'FutureActivity': 1,
+        'TextActivity': 1,
+      });
       expect(result.activities.last.replies, 1);
     },
   );
@@ -133,6 +138,7 @@ void main() {
       'withPulse': false,
     });
     expect(result.activities, isEmpty);
+    expect(result.activityCounts, isEmpty);
     expect(result.warnings, ['Banner unavailable']);
     final item = result.titles.single;
     expect(item.title, 'On Air');

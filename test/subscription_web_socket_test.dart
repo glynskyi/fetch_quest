@@ -105,6 +105,92 @@ void main() {
     },
   );
 
+  test('native pings retry a silent peer then exhaust the schedule', () async {
+    final server = await _Server.bind();
+    final client = server.client(
+      pingInterval: const Duration(milliseconds: 150),
+      reconnectDelays: [Duration.zero],
+    );
+    final check = expectLater(
+      client.subscribeRaw(_document),
+      emitsInOrder([
+        emitsError(
+          isA<GraphQLTransportException>().having(
+            (error) => error.closeCode,
+            'code',
+            WebSocketStatus.goingAway,
+          ),
+        ),
+        emitsDone,
+      ]),
+    );
+    final silent = <_Peer>[];
+    for (var i = 0; i < 2; i++) {
+      final peer = await server.peer;
+      await peer.acknowledge();
+      // Leave the server's StreamIterator paused after subscribe. Its native
+      // socket stays open but stops reading and answering control pings.
+      silent.add(peer);
+    }
+    await check;
+    for (final peer in silent) {
+      await peer.expectClosed(WebSocketStatus.goingAway);
+    }
+    expect(server.attempts, 2);
+  });
+
+  test('native pings keep a quiet paused subscription alive', () async {
+    const interval = Duration(milliseconds: 150);
+    final server = await _Server.bind();
+    final listener = server
+        .client(pingInterval: interval, resetRetriesAfter: interval)
+        .subscribeRaw(_document)
+        .listen(null);
+    final peer = await server.peer;
+    final id = await peer.acknowledge();
+    listener.pause();
+    // Keep reading so dart:io can answer control pings automatically.
+    final complete = peer.read();
+    await Future<void>.delayed(interval * 3);
+    await listener.cancel();
+    expect(await complete, {'type': 'complete', 'id': id});
+    await peer.expectClosed(1000);
+    expect(server.attempts, 1);
+  });
+
+  test('invalid intervals fail before either credential callback', () async {
+    final server = await _Server.bind();
+    for (final (option, value) in [
+      ('pingInterval', Duration.zero),
+      ('pingInterval', const Duration(milliseconds: -1)),
+      ('pingInterval', const Duration(microseconds: 1)),
+      ('resetRetriesAfter', Duration.zero),
+      ('resetRetriesAfter', const Duration(milliseconds: -1)),
+    ]) {
+      final client = server.client(
+        upgradeHeaders: () => fail('Unexpected header callback'),
+        connectionParams: () => fail('Unexpected params callback'),
+        pingInterval: option == 'pingInterval' ? value : null,
+        resetRetriesAfter: option == 'resetRetriesAfter' ? value : null,
+        reconnectDelays: [Duration.zero],
+      );
+      await expectLater(
+        client.subscribeRaw(_document),
+        emitsInOrder([
+          emitsError(
+            isA<GraphQLTransportException>().having(
+              (error) => error.message,
+              'message',
+              contains(option),
+            ),
+          ),
+          emitsDone,
+        ]),
+      );
+    }
+    expect(server.attempts, 0);
+  });
+
   test('cancellation sends complete even for an idle paused stream', () async {
     final server = await _Server.bind();
     final listener = server.client().subscribeRaw(_document).listen(null);
@@ -362,6 +448,46 @@ void main() {
     },
   );
 
+  test('a stable quiet subscription restores only its own budget', () async {
+    final server = await _Server.bind();
+    const threshold = Duration(milliseconds: 200);
+    final delays = [Duration.zero];
+    final client = server.client(
+      reconnectDelays: delays,
+      resetRetriesAfter: threshold,
+    );
+    final results = client.subscribeRaw(_document).toList();
+    final first = await server.peer;
+    await first.acknowledge();
+    await first.socket.close(1001);
+    final stable = await server.peer;
+    await stable.acknowledge();
+
+    final check = expectLater(
+      client.subscribeRaw(_document),
+      emitsInOrder([emitsError(isA<GraphQLTransportException>()), emitsDone]),
+    );
+    final other = await server.peer;
+    await other.acknowledge();
+    await other.socket.close(1001);
+    final unstable = await server.peer;
+    expect(await unstable.read(), {'type': 'connection_init'});
+    // Both sockets stay open. Only the first listener is subscribed.
+    await Future<void>.delayed(threshold * 2);
+    // The restored budget must come from the original schedule snapshot.
+    delays.clear();
+    await stable.socket.close(1001);
+    final recovered = await server.peer;
+    final id = await recovered.acknowledge();
+    unstable.send({'type': 'connection_ack'});
+    expect((await unstable.read())['type'], 'subscribe');
+    await unstable.socket.close(1011);
+    await check;
+    recovered.send({'id': id, 'type': 'complete'});
+    expect(await results, isEmpty);
+    expect(server.attempts, 5);
+  });
+
   for (final retries in [0, 2]) {
     test(
       'stops after $retries retries even after successful subscriptions',
@@ -459,6 +585,7 @@ void main() {
           calls++;
           throw const SocketException('secret');
         },
+        resetRetriesAfter: const Duration(milliseconds: 1),
         reconnectDelays: [Duration.zero],
       );
       await expectLater(
@@ -597,6 +724,8 @@ final class _Server {
     FutureOr<Map<String, Object?>> Function()? connectionParams,
     FutureOr<Map<String, String>> Function()? upgradeHeaders,
     List<Duration> reconnectDelays = const [],
+    Duration? resetRetriesAfter,
+    Duration? pingInterval,
     Duration ackTimeout = const Duration(seconds: 10),
   }) {
     final client = GraphQLClient.http(
@@ -606,6 +735,8 @@ final class _Server {
         connectionParams: connectionParams,
         upgradeHeaders: upgradeHeaders,
         reconnectDelays: reconnectDelays,
+        resetRetriesAfter: resetRetriesAfter,
+        pingInterval: pingInterval,
         ackTimeout: ackTimeout,
       ),
     );

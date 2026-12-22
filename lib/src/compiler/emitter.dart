@@ -781,7 +781,7 @@ final class _Names {
     required Iterable<String> originals,
     Iterable<String> reserved = const [],
   }) : _originals = originals.toSet(),
-       _used = {..._reserved, ...reserved};
+       _used = reserved.toSet();
 
   final Set<String> _originals;
   final Set<String> _used;
@@ -806,7 +806,9 @@ final class _Names {
     final base = name.startsWith('_') ? 'gql$name' : name;
     var candidate = base;
     var suffix = 2;
-    while (_used.contains(candidate) ||
+    // Keep Dart's reserved names shared across all generated classes.
+    while (_reserved.contains(candidate) ||
+        _used.contains(candidate) ||
         reserved.contains(candidate) ||
         (candidate != name && _originals.contains(candidate))) {
       candidate = '$base${suffix++}';

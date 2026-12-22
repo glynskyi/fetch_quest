@@ -55,6 +55,18 @@ final class GraphQLErrorLocation {
   final int column;
 }
 
+/// The work in progress when a Fetch Quest request deadline expired.
+enum GraphQLTimeoutPhase {
+  /// The header callback was pending. Fetch Quest did not start a POST.
+  requestHeaders,
+
+  /// The HTTP client was invoked. The server may have applied the operation.
+  http,
+
+  /// A custom transport was running. Delivery depends on that transport.
+  transport,
+}
+
 /// A failure to send a request or receive a GraphQL response.
 final class GraphQLTransportException implements Exception {
   /// Creates a transport failure with an optional status and cause.
@@ -62,6 +74,7 @@ final class GraphQLTransportException implements Exception {
     this.message, {
     this.statusCode,
     this.closeCode,
+    this.timeoutPhase,
     this.cause,
   });
 
@@ -73,6 +86,12 @@ final class GraphQLTransportException implements Exception {
 
   /// The WebSocket close code if a socket closed unexpectedly.
   final int? closeCode;
+
+  /// Where a Fetch Quest deadline expired, or null for other failures.
+  ///
+  /// Only [GraphQLTimeoutPhase.requestHeaders] guarantees that Fetch Quest
+  /// did not hand the request to its HTTP client.
+  final GraphQLTimeoutPhase? timeoutPhase;
 
   /// The underlying error, if available. It may contain request details.
   final Object? cause;

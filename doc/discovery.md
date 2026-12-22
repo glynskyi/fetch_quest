@@ -1,6 +1,23 @@
 # Finding Fetch Quest on pub.dev
 
-## Search preview for the next release
+## Baseline for 0.0.4
+
+On 22 December 2026 at 01:32 UTC, [pub.dev](https://pub.dev/api/packages/fetch_quest) served **0.0.3**. The [score report](https://pub.dev/api/packages/fetch_quest/score) showed 160/160 points, four likes and no 30-day download figure. Positions use the first two pages in default order. A dash means absent from the first 20.
+
+| Search | 0.0.3 position | First result |
+| --- | ---: | --- |
+| [package:fetch_quest](https://pub.dev/api/search?q=package%3Afetch_quest) | 1 | fetch_quest |
+| [fetch quest](https://pub.dev/api/search?q=fetch%20quest) | 1 | fetch_quest |
+| [graphql code generator](https://pub.dev/api/search?q=graphql%20code%20generator) | 8 | graphlink |
+| [graphql codegen](https://pub.dev/api/search?q=graphql%20codegen) | 15 | graphql_codegen |
+| [graphql client sdk:flutter](https://pub.dev/api/search?q=graphql%20client%20sdk%3Aflutter) | — | ferry |
+| [topic:graphql topic:codegen](https://pub.dev/api/search?q=topic%3Agraphql%20topic%3Acodegen) | 14 | gql_build |
+
+Keep both “GraphQL code generator” and “codegen without build_runner” in the description. These snapshots cannot explain the ranking changes or measure installs.
+
+Developers migrating from [graphql’s SocketClientConfig](https://pub.dev/documentation/graphql/latest/graphql/SocketClientConfig-class.html) may look for an inactivity timeout and a reconnect delay. Show how a quiet subscription can stay connected while [Dart’s native WebSocket](https://api.dart.dev/dart-io/WebSocket/pingInterval.html) receives pongs. Explain separately when `resetRetriesAfter` restores the retry budget and how to recover missed events after reconnecting.
+
+## Search preview for 0.0.4
 
 The narrow 0.0.3 screenshot made code hard to read at search-result size. [Pub.dev uses the first screenshot as its thumbnail](https://dart.dev/tools/pub/pubspec#screenshots) and asks authors to keep logos out of the screenshot list. The [retriever logo](https://github.com/glynskyi/fetch_quest/tree/main/doc/brand) appears in the README.
 

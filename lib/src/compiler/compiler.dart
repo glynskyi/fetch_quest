@@ -513,20 +513,23 @@ final class _OperationCompiler {
       if (concrete.isEmpty && entry.value.first.node.selectionSet != null) {
         continue;
       }
-      final occurrences = entry.value
-          .where((f) => f.applies?.contains(concrete) ?? true)
-          .toList();
+      // Resolve the concrete declaration and guards while filtering the
+      // group. Any unconditional occurrence preserves declared nullability.
+      final occurrences = <_Occurrence>[];
+      TypeNode? concreteType;
+      var conditional = true;
+      for (final field in entry.value) {
+        if (field.applies?.contains(concrete) == false) continue;
+        occurrences.add(field);
+        if (field.owner == concrete) {
+          concreteType ??= _definitions[field.node]!.type;
+        }
+        if (!field.conditional) conditional = false;
+      }
       if (occurrences.isEmpty) continue;
       final first = occurrences.first.node;
-      final declared =
-          occurrences
-              .where((f) => f.owner == concrete)
-              .map((f) => _definitions[f.node]!.type)
-              .firstOrNull ??
-          _definitions[first]!.type;
-      final type = occurrences.every((f) => f.conditional)
-          ? _nullable(declared)
-          : declared;
+      final declared = concreteType ?? _definitions[first]!.type;
+      final type = conditional ? _nullable(declared) : declared;
       final name = baseType(type);
       if (first.selectionSet == null) {
         fields.add(FieldModel(entry.key, type, const []));

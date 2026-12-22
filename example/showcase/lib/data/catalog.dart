@@ -14,7 +14,11 @@ final class const Snapshot({
   required final Map<String, Object?> variables,
   required final List<String> warnings,
   required final List<Activity> activities,
-});
+}) {
+  // Count each union type after merging the two aliased activity lists.
+  Map<String, int> get activityCounts =>
+      activities.groupingBy((activity) => activity.kind).eachCount();
+}
 
 final class const TitleInfo({
   required final int id,

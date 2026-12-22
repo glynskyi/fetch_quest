@@ -1,3 +1,13 @@
+## 0.0.4
+
+- Check native WebSocket connections with `pingInterval`. Restore a subscription's reconnect schedule after a stable connection with `resetRetriesAfter`. Both options are off by default.
+- Read fresh headers before each HTTP operation with `requestHeaders`. Set a client-wide `requestTimeout` or override it with `timeout` on a typed or raw operation. Custom transports can observe `GraphQLRequest.abortTrigger`.
+- Use `GraphQLTransportException.timeoutPhase` to distinguish a deadline that expired before the POST from one that expired after calling the HTTP client.
+- Reduce work in the compiler when merging selections and allocating Dart identifiers. Both benchmark workloads generate the same output as 0.0.3.
+- Add an offline [authentication example](https://github.com/glynskyi/fetch_quest/blob/main/example/authenticated.dart) and a [Flutter example](https://github.com/glynskyi/fetch_quest/tree/main/example/showcase) chart of GraphQL union results using ktx 2.0.
+
+Existing clients keep their defaults. See the [migration guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md#upgrade-to-fetch-quest-004) for HTTP client overrides and browser limits.
+
 ## 0.0.3
 
 - Generate shared read-only fragment interfaces, including nested objects and lists. Operations with unconditional spreads can reuse a typed mapper.

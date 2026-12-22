@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:fetch_quest/fetch_quest.dart';
-import 'package:ktx/ktx.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vicodin/vicodin.dart';
 
@@ -136,9 +135,7 @@ class _HomeState extends State<_Home> {
           : QueryInspector(
               document: result.document,
               variables: result.variables,
-              types: result.activities
-                  .groupBy((a) => a.kind)
-                  .map((kind, items) => MapEntry(kind, items.length)),
+              types: result.activityCounts,
             ),
       body: SafeArea(
         child: Column(

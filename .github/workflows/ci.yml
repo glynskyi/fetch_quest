@@ -26,11 +26,12 @@ jobs:
         if: matrix.sdk == 'stable'
       - run: dart analyze --fatal-infos
       - run: dart test
-      - run: dart test -p chrome test/subscription_browser_test.dart
+      - run: dart test -p chrome test/subscription_browser_test.dart test/http_options_test.dart
         if: matrix.sdk == 'stable'
       - run: dart run fetch_quest generate --schema example/schema.graphql --output example/books.g.dart --check example/books.graphql
       - run: dart run fetch_quest generate --schema example/catalog.graphqls --output example/catalog.g.dart --unknown-enums preserve --check example/catalog.graphql
       - run: dart run example/example.dart
+      - run: dart run example/authenticated.dart
       - run: dart run example/catalog.dart
       - run: dart compile js -O2 example/example.dart -o .dart_tool/example.js
       - run: dart compile js -O2 example/catalog.dart -o .dart_tool/catalog.js
