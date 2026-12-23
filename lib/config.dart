@@ -43,6 +43,7 @@ final class FetchQuestProject {
   /// [find] must return package-relative file paths without `..` segments.
   /// Both slash styles, repeated separators and `.` segments are normalized
   /// before matching, excluding inputs and deduplicating files.
+  /// A backslash always separates path components, even on POSIX.
   /// Each operation pattern must match at least one document besides the
   /// schema. Overlapping patterns load a file once, in filename order.
   ///

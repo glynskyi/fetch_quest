@@ -200,6 +200,19 @@ void main() {
     tearDown(() => dir.deleteSync(recursive: true));
 
     test(
+      'rejects a literal backslash that aliases another file on POSIX',
+      () async {
+        file(r'lib/nested\read.graphql')
+            .writeAsStringSync('query Other { status }');
+        final result = await run(generate);
+        expect(result.exitCode, 1);
+        expect(result.stderr, contains('literal backslash'));
+        expect(file(output).existsSync(), isFalse);
+      },
+      skip: Platform.isWindows,
+    );
+
+    test(
       'reports operations separately from files and shared fragments',
       () async {
         const operations = 'query A { ...Status } query B { ...Status }';

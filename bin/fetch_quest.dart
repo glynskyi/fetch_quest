@@ -113,7 +113,16 @@ Future<void> main(List<String> arguments) async {
         find: (glob) => Glob(glob.pattern, caseSensitive: true)
             .list(followLinks: false)
             .where((file) => file is File)
-            .map((file) => p.split(p.relative(file.path)).join('/')),
+            .map((file) {
+              // A literal POSIX backslash would alias a Windows separator
+              // when the project loader normalizes finder paths.
+              if (!Platform.isWindows && file.path.contains('\\')) {
+                throw FormatException(
+                  'Rename the file containing a literal backslash: ${file.path}.',
+                );
+              }
+              return p.split(p.relative(file.path)).join('/');
+            }),
       );
       if (command.name == 'validate') {
         _report(project.validate());

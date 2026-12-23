@@ -63,7 +63,7 @@ void main() {
 
     final output = file('lib/generated.dart');
     final previous = output.readAsStringSync();
-    final stale = '${previous}// stale\n';
+    final stale = '$previous// stale\n';
     output.writeAsStringSync(stale);
     final check = await run(generate(check: true));
     expect(check.exitCode, 1);
