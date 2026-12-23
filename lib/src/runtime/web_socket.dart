@@ -60,6 +60,10 @@ final class WebSocketSubscriptionTransport
 
   /// Called after each repeat `subscribe` frame is queued for a listener.
   ///
+  /// This transport-wide observer runs before the individual callback on
+  /// [GraphQLClient.subscribe] or [GraphQLClient.subscribeRaw]. Closing the
+  /// client here also disables the individual callback.
+  ///
   /// This runs even on quiet streams, without waiting for an event. It does
   /// not confirm server receipt or replay missed events. The first send is
   /// excluded, even if it took several attempts to establish the connection.
@@ -180,8 +184,12 @@ final class _SocketOperation {
   }
 
   void _didSubscribe() {
-    if (_subscribedOnce) _onResubscribe?.call(request);
-    _subscribedOnce = true;
+    if (!_subscribedOnce) {
+      _subscribedOnce = true;
+      return;
+    }
+    _onResubscribe?.call(request);
+    request.notifyResubscribed();
   }
 
   bool _retry() {

@@ -1,6 +1,30 @@
-# One GraphQL operation in two Dart clients
+# Migrate one GraphQL operation at a time
 
-This example compares the generated API for the same named query in graphql_codegen and Fetch Quest.
+Keep the existing repository methods while you move individual requests to Fetch Quest. Try the [offline example](../example/migration.dart) from this checkout after `flutter pub get`.
+
+```sh
+dart run example/migration.dart
+dart test test/migration_test.dart
+```
+
+The example uses [generated Books operations](../example/books.g.dart) with a mock HTTP server. A callback prints the old client's arguments and returns success. In your app, pass the existing repository method as `legacyPublish` and keep its error handling. The example runs without installing a second GraphQL client or running two generators.
+
+## Move the preview first
+
+Construct `Books(client, legacyPublish: oldBooks.publish)`. Fetch Quest now runs `GetBook`, and the old client still handles `EditBook`. The preview uses `result.mapData((data) => data.book?.label)`. When the server reports a subtitle error for book 41, the preview shows the title and a warning. The mapped result keeps the errors, extensions and HTTP status. Check `errors` even if the title is null.
+
+## Switch the edit
+
+Change the constructor call to `Books(client)`. The caller still uses `books.publish(id, clearSubtitle: ...)`. The example prints the variables sent for two different edits.
+
+| Book | Subtitle argument | Patch sent | Outcome |
+| --- | --- | --- | --- |
+| 42 | `Optional.value(null)` | `{"subtitle":null,"status":"PUBLISHED"}` | Clear the subtitle and confirm publication. |
+| 43 | `Optional.absent()` | `{"status":"PUBLISHED"}` | Leave the subtitle alone. A subtitle error prevents confirmation. |
+
+If the old call used `parsedDataOrThrow`, review its failure handler when switching to `result.dataOrThrow`. The new getter throws `GraphQLResponseException` for null data or any GraphQL error, even when the response includes a published book. The original result is available as `error.result`. On success, check the returned ID, status and requested changes.
+
+Handle `GraphQLTransportException` and `GraphQLProtocolException` separately. As the [mutation example](../example/mutation_outcome.dart) shows, a lost or unreadable reply can follow a successful write. Send each edit through one client and check the server state before retrying.
 
 ## Reuse the GraphQL source
 
@@ -12,7 +36,7 @@ dart run fetch_quest validate --schema example/schema.graphql example/books.grap
 dart run fetch_quest generate --schema example/schema.graphql --output lib/books.fetch.dart example/books.graphql
 ```
 
-The paths above refer to the sample files in this repository. The generated library is written to `lib/books.fetch.dart`.
+Run these commands in the consuming app, substituting your own paths for the sample files. Choose a separate output such as `lib/books.fetch.dart` so the existing generated library stays intact.
 
 ## Compare the call sites
 
@@ -31,11 +55,9 @@ With Fetch Quest, import the generated library and `package:fetch_quest/fetch_qu
 final client = GraphQLClient.http(endpoint);
 try {
   final result = await client.execute(const GetBook(id: '42'));
-  final label = result.data?.book?.label;
-  for (final error in result.errors) {
-    print(error.message);
-  }
-  print(label);
+  final preview = result.mapData((data) => data.book?.label);
+  print(preview.data ?? 'No preview');
+  if (preview.errors.isNotEmpty) print('Some details are unavailable.');
 } finally {
   client.close();
 }

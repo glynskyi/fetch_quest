@@ -25,6 +25,7 @@ final class GraphQLRequest {
   final Completer<void>? _abort;
   GraphQLRequestStage? _stage;
   int? _statusCode;
+  void Function()? _onResubscribe;
 
   GraphQLTimeoutPhase get _timeoutPhase => switch (_stage) {
     null => GraphQLTimeoutPhase.transport,
@@ -40,6 +41,15 @@ final class GraphQLRequest {
 
   /// Whether this request timed out while awaiting transport work.
   bool get isAborted => _abort?.isCompleted ?? false;
+
+  /// Signals that a subscription transport has queued a repeat subscription.
+  ///
+  /// Custom transports should call this once per repeat send, never for the
+  /// initial send, a failed connection attempt or an ordinary data event.
+  /// The listener's callback runs synchronously. This is a no-op for HTTP
+  /// requests, inactive subscriptions and listeners without a callback.
+  /// The notification is local and is omitted from [toJson].
+  void notifyResubscribed() => _onResubscribe?.call();
 
   /// The GraphQL document to execute.
   final String document;
@@ -73,6 +83,8 @@ abstract interface class GraphQLSubscriptionTransport {
   ///
   /// Yield GraphQL errors inside response objects. Use stream errors for
   /// transport and protocol failures, which terminate the subscription.
+  /// If the transport reconnects, call [GraphQLRequest.notifyResubscribed]
+  /// whenever it queues another subscription for the same listener.
   Stream<Map<String, Object?>> subscribe(GraphQLRequest request);
 }
 
@@ -253,8 +265,13 @@ final class GraphQLClient {
   ///
   /// If reading [Subscription.variables] throws, the stream reports the error
   /// before opening a connection. A transport can still encounter JSON encoding
-  /// errors after connecting. For stream ownership, see [subscribeRaw].
-  Stream<GraphQLResult<T>> subscribe<T>(Subscription<T> operation) {
+  /// errors after connecting. Use [onResubscribe] to refresh this operation
+  /// after a reconnect, even if the server sends no further events. See
+  /// [subscribeRaw] for notification timing and stream ownership.
+  Stream<GraphQLResult<T>> subscribe<T>(
+    Subscription<T> operation, {
+    void Function()? onResubscribe,
+  }) {
     final Map<String, Object?> variables;
     try {
       variables = operation.variables;
@@ -268,6 +285,7 @@ final class GraphQLClient {
         variables: variables,
       ),
       (event) => _decode(_streamParser.parse(event), operation.decode),
+      onResubscribe,
     );
   }
 
@@ -277,10 +295,17 @@ final class GraphQLClient {
   /// client or missing subscription transport produces a [StateError] on the
   /// stream. GraphQL errors are part of each result. A transport, protocol or
   /// decoding failure emits a stream error and terminates the operation.
+  ///
+  /// [onResubscribe] runs when the transport signals a repeat subscription
+  /// for this listener via [GraphQLRequest.notifyResubscribed]. It may run
+  /// while the stream is paused. It does not confirm delivery or replay.
+  /// Callback errors go to the listener's zone. Handle refresh errors and
+  /// discard late responses after cancellation in your application.
   Stream<GraphQLResult<Map<String, Object?>>> subscribeRaw(
     String document, {
     String? operationName,
     Map<String, Object?> variables = const {},
+    void Function()? onResubscribe,
   }) => _subscribe(
     GraphQLRequest(
       document,
@@ -288,11 +313,13 @@ final class GraphQLClient {
       variables: variables,
     ),
     _streamParser.parse,
+    onResubscribe,
   );
 
   Stream<GraphQLResult<T>> _subscribe<T>(
     GraphQLRequest request,
     GraphQLResult<T> Function(Map<String, Object?>) parse,
+    void Function()? onResubscribe,
   ) {
     final output = StreamController<GraphQLResult<T>>();
     StreamSubscription<GraphQLResult<T>>? input;
@@ -302,6 +329,7 @@ final class GraphQLClient {
     Future<void> stop() async {
       if (output.isClosed) return;
       _active.remove(stop);
+      request._onResubscribe = null;
       unawaited(output.close());
       await input?.cancel();
     }
@@ -335,6 +363,13 @@ final class GraphQLClient {
       }
       _active.add(stop);
       try {
+        if (onResubscribe != null) {
+          request._onResubscribe = Zone.current.bindCallbackGuarded(() {
+            // Closing one listener can synchronously signal another before
+            // close() has detached all of this client's requests.
+            if (!_closed) onResubscribe();
+          });
+        }
         final events = transport.subscribe(request).map(parse);
         input = events.listen(
           output.add,

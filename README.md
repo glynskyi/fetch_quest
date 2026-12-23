@@ -27,7 +27,7 @@ Run codegen without build_runner using the standalone CLI, or add the optional [
 - **Run queries and mutations.** Set [HTTP headers and timeouts](#http-errors-and-raw-documents) for authenticated requests. Read [partial data and errors](#partial-data) together. For a patch mutation, [omit an input or send an explicit null](#mutations-and-optional-inputs).
 - **Receive real-time updates.** Listen to [WebSocket subscriptions](#subscriptions) as typed Dart streams. The transport uses `graphql-transport-ws` and can [reconnect and resubscribe](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#reconcile-after-reconnecting) after a disconnect.
 
-See the [supported features](#supported-features) and [side-by-side comparison with graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md).
+See the [supported features](#supported-features) or [migrate one operation at a time from graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md).
 
 ## Offline example
 
@@ -46,6 +46,8 @@ A Small Planet (PUBLISHED)
 ```
 
 To try streaming without a server, run `dart run example/catalog.dart`. The [mock subscription transport](https://github.com/glynskyi/fetch_quest/blob/main/example/catalog.dart) sends a book update with an unknown enum value. The client prints `New status: ON_HOLD`.
+
+To try an incremental migration, run `dart run example/migration.dart`. The [example](https://github.com/glynskyi/fetch_quest/blob/main/example/migration.dart) moves the book preview first and keeps edits on a callback that stands in for the existing client. Then it switches the edit to Fetch Quest. Each edit goes through one client.
 
 ## Live Flutter example
 
@@ -156,7 +158,7 @@ For tooling, import `package:fetch_quest/generator.dart`. The `validate` and `ge
 To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
 
 ```sh
-flutter pub add 'dev:fetch_quest_builder:^0.0.4' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'dev:fetch_quest_builder:^0.0.5' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
@@ -288,7 +290,9 @@ Each listener opens its own socket. Cancel the listener or leave the loop to rel
 
 The example waits one second after the first transient failure, then 15 seconds after each subsequent failure. Cancel the listener to stop retrying. By default, retries stop at the end of `reconnectDelays`, and an empty schedule disables retries. A reconnect can skip or repeat events.
 
-Use [`onResubscribe`](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#reconcile-after-reconnecting) to schedule a fresh query after the client queues a repeat subscription, even if no new event arrives. The callback receives the original request. The server may still reject the subscription.
+Pass [`onResubscribe`](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#reconcile-after-reconnecting) to `subscribe` or `subscribeRaw` to refresh one listener after a reconnect. Only that listener gets the callback, even when two screens watch the same item. It runs when the client queues a repeat subscription. The server may still reject it.
+
+Run `dart run example/reconcile.dart` to see a quiet feed recover a missed update. The [offline example](https://github.com/glynskyi/fetch_quest/blob/main/example/reconcile.dart) queries the latest book and compares server revisions so a slow response cannot replace a newer event.
 
 On native platforms, `pingInterval` checks that the socket still responds even when a subscription has no new events. Add `resetRetriesAfter` to restart the schedule after a stable subscription. The [subscription guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md) covers terminal errors, browser support and recovering missed updates.
 
@@ -357,7 +361,7 @@ for (final error in title.errors) {
 
 ## Supported features
 
-| Area | Available in 0.0.10 | Limits |
+| Area | Available in 0.0.11 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
 | Schema | Local SDL with roots, type extensions, objects, interfaces, unions, enums, inputs and scalars | Supply one SDL file. No introspection downloads or OneOf inputs. |

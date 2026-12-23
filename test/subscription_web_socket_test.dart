@@ -505,6 +505,7 @@ void main() {
   test('only repeated subscribe frames notify, even without events', () async {
     final server = await _Server.bind();
     final notices = <GraphQLRequest>[];
+    final repeats = <int>[];
     final client = server.client(
       reconnectDelays: List.filled(4, Duration.zero),
       onResubscribe: notices.add,
@@ -514,6 +515,7 @@ void main() {
           _document,
           operationName: 'Watch',
           variables: {'id': '42'},
+          onResubscribe: () => repeats.add(notices.length),
         )
         .toList();
 
@@ -523,6 +525,7 @@ void main() {
     final first = await server.peer;
     await first.acknowledge();
     expect(notices, isEmpty);
+    expect(repeats, isEmpty);
     await first.socket.close(1001);
 
     final interrupted = await server.peer;
@@ -543,7 +546,40 @@ void main() {
     third.send({'id': id, 'type': 'complete'});
     expect(await results, isEmpty);
     expect(notices, hasLength(2));
+    expect(repeats, [1, 2]);
   });
+
+  test(
+    'only the reconnected listener refreshes on a shared transport',
+    () async {
+      final server = await _Server.bind();
+      final client = server.client(reconnectDelays: [Duration.zero]);
+      final refreshed = <String>[];
+      Future<List<Object?>> watch(String screen) => client
+          .subscribeRaw(
+            _document,
+            variables: {'id': '42'},
+            onResubscribe: () => refreshed.add(screen),
+          )
+          .toList();
+      final a = watch('a');
+      final first = await server.peer;
+      final id = await first.acknowledge();
+      final b = watch('b');
+      final second = await server.peer;
+      await second.acknowledge();
+      expect(refreshed, isEmpty);
+      await second.socket.close(1001);
+      final replacement = await server.peer;
+      final nextId = await replacement.acknowledge();
+      expect(refreshed, ['b']);
+      replacement.send({'id': nextId, 'type': 'complete'});
+      first.send({'id': id, 'type': 'complete'});
+      expect(await a, isEmpty);
+      expect(await b, isEmpty);
+      expect(refreshed, ['b']);
+    },
+  );
 
   test('resubscribe observer errors reach the listener zone only', () async {
     final server = await _Server.bind();
@@ -583,7 +619,10 @@ void main() {
       reconnectDelays: [Duration.zero],
       onResubscribe: (_) => client.close(),
     );
-    final results = client.subscribeRaw(_document).toList();
+    var localCalls = 0;
+    final results = client
+        .subscribeRaw(_document, onResubscribe: () => localCalls++)
+        .toList();
     final first = await server.peer;
     await first.acknowledge();
     await first.socket.close(1001);
@@ -592,6 +631,7 @@ void main() {
     expect(await second.read(), {'id': id, 'type': 'complete'});
     await second.expectClosed(1000);
     expect(await results, isEmpty);
+    expect(localCalls, 0);
     expect(server.attempts, 2);
   });
 

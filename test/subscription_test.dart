@@ -98,19 +98,150 @@ void main() {
     },
   );
 
+  test('repeat notifications belong to the listener, even for identical operations', () async {
+    final requests = <GraphQLRequest>[];
+    final sources = <StreamController<Map<String, Object?>>>[];
+    final client = _client(
+      _Transport((request) {
+        requests.add(request);
+        final source = StreamController<Map<String, Object?>>();
+        sources.add(source);
+        return source.stream;
+      }),
+    );
+    final notifications = <String>[];
+    final watch = _Watch();
+    final first = client.subscribe(
+      watch,
+      onResubscribe: () => notifications.add('first'),
+    );
+    final second = client.subscribeRaw(
+      watch.document,
+      operationName: watch.operationName,
+      variables: watch.variables,
+      onResubscribe: () => notifications.add('second'),
+    );
+    expect(requests, isEmpty);
+    final listener = first.listen(null);
+    final events = second.toList();
+    expect(requests.first.toJson(), requests.last.toJson());
+    expect(
+      requests.first.toJson().keys,
+      unorderedEquals(['query', 'operationName', 'variables']),
+    );
+    requests.last.notifyResubscribed();
+    requests.first.notifyResubscribed();
+    expect(notifications, ['second', 'first']);
+    await listener.cancel();
+    requests.first.notifyResubscribed();
+    requests.last.notifyResubscribed();
+    await sources.last.close();
+    expect(await events, isEmpty);
+    requests.last.notifyResubscribed();
+    expect(notifications, ['second', 'first', 'second']);
+    await sources.first.close();
+  });
+
+  test(
+    'listener callback failures go to its zone and leave typed data flowing',
+    () async {
+      late GraphQLRequest request;
+      final source = StreamController<Map<String, Object?>>();
+      final client = _client(
+        _Transport((value) {
+          request = value;
+          return source.stream;
+        }),
+      );
+      final failure = StateError('refresh failed');
+      final errors = <Object>[];
+      final stream = client.subscribe(
+        _Watch(),
+        onResubscribe: () => throw failure,
+      );
+      final result = runZonedGuarded(
+        () => stream.single,
+        (error, _) => errors.add(error),
+      )!;
+      request.notifyResubscribed();
+      expect(errors, [same(failure)]);
+      source.add({
+        'data': {'value': 12},
+      });
+      await source.close();
+      expect((await result).data, 12);
+    },
+  );
+
+  test('a terminal stream error detaches the callback', () async {
+    late GraphQLRequest request;
+    final client = _client(
+      _Transport((value) {
+        request = value;
+        return Stream.error(StateError('disconnected'));
+      }),
+    );
+    var calls = 0;
+    final events = client.subscribe(_Watch(), onResubscribe: () => calls++);
+    await expectLater(
+      events,
+      emitsInOrder([emitsError(isA<GraphQLTransportException>()), emitsDone]),
+    );
+    request.notifyResubscribed();
+    expect(calls, 0);
+  });
+
+  test(
+    'closing the client disables all listeners before transport cleanup',
+    () async {
+      final requests = <GraphQLRequest>[];
+      final transport = _Transport((request) {
+        requests.add(request);
+        return StreamController<Map<String, Object?>>(
+          onCancel: () {
+            for (final other in requests) {
+              other.notifyResubscribed();
+            }
+          },
+        ).stream;
+      });
+      final client = _client(transport);
+      var calls = 0;
+      final listeners = [
+        for (var i = 0; i < 2; i++)
+          client.subscribe(_Watch(), onResubscribe: () => calls++).toList(),
+      ];
+      expect(requests, hasLength(2));
+      client.close();
+      await Future.wait(listeners);
+      expect(calls, 0);
+    },
+  );
+
   test('cancel waits for upstream cleanup even with an idle source', () async {
     final cleanup = Completer<void>();
+    late GraphQLRequest saved;
+    var calls = 0;
     final input = StreamController<Map<String, Object?>>(
       onCancel: () => cleanup.future,
     );
-    final client = _client(_Transport((_) => input.stream));
-    final sub = client.subscribe(_Watch()).listen(null);
+    final client = _client(
+      _Transport((request) {
+        saved = request;
+        return input.stream;
+      }),
+    );
+    final sub = client
+        .subscribe(_Watch(), onResubscribe: () => calls++)
+        .listen(null);
     expect(input.hasListener, isTrue);
     sub.pause();
     expect(input.isPaused, isTrue);
     sub.resume();
     final pending = sub.cancel();
     expect(input.hasListener, isFalse);
+    saved.notifyResubscribed();
+    expect(calls, 0);
     cleanup.complete();
     await pending;
   });

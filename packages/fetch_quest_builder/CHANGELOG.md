@@ -1,3 +1,9 @@
+## 0.0.5
+
+- Use Fetch Quest 0.0.11. Existing generated subscriptions can pass a listener-specific `onResubscribe` callback through the client without regenerating the library.
+- Test missing files, CRLF and UTF-8 byte order marks on build 4 and 5. Both freshness checks leave the output untouched, and a normal build restores the expected bytes.
+- Expand the [troubleshooting guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/build_runner.md#troubleshoot-stale-output-after-an-upgrade) with the CLI diagnostics for each case.
+
 ## 0.0.4
 
 - Use Fetch Quest 0.0.10 for shared manifest loading and generation. The matching CLI identifies a missing file, the first differing line or a line-ending mismatch.

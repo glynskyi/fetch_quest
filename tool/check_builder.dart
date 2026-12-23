@@ -116,16 +116,23 @@ String writeDate(DateTime value) => value.toIso8601String();
   }
   run(check);
 
-  // Both read-only checks must observe stale output and leave it intact.
-  void checkStale(String previous) {
-    final expected = base64Encode(utf8.encode(previous));
+  // Compare bytes because reading UTF-8 as text strips a leading BOM.
+  void checkStale(String? previous, {String? reason}) {
+    final missing = previous == null;
+    final expected = missing ? null : base64Encode(utf8.encode(previous));
+    final path = p.normalize(outputPath);
+    final detail = reason == null ? '' : ' ($reason)';
     for (final (command, diagnostic) in [
-      ([...cli, '--check'], 'stale at ${p.normalize(outputPath)}'),
-      (check, 'I $outputPath'),
+      (
+        [...cli, '--check'],
+        missing ? 'missing at $path' : 'stale at $path$detail',
+      ),
+      (check, missing ? 'M $outputPath' : 'I $outputPath'),
     ]) {
       run(command, failure: diagnostic);
-      if (outputBytes() != expected) {
-        throw StateError('${command.last} wrote stale output');
+      final actual = output.existsSync() ? outputBytes() : null;
+      if (actual != expected) {
+        throw StateError('${command.last} modified $outputPath');
       }
     }
   }
@@ -139,13 +146,28 @@ String writeDate(DateTime value) => value.toIso8601String();
       previous.contains('_checkedInt')) {
     throw StateError('Could not reconstruct the 0.0.7 Int decoder');
   }
-  output.writeAsStringSync(previous);
-  checkStale(previous);
-  generate(timing: 'Generator upgrade');
-  if (outputBytes() != coldBytes) {
-    throw StateError('Build did not restore the current library');
+  for (final (scenario, stale, reason) in [
+    ('Generator upgrade', previous, null),
+    ('Missing output', null, null),
+    (
+      'CRLF',
+      cold.replaceAll('\n', '\r\n'),
+      'only line endings differ, expected LF',
+    ),
+    ('UTF-8 BOM', '\uFEFF$cold', 'first difference on line 1'),
+  ]) {
+    if (stale == null) {
+      output.deleteSync();
+    } else {
+      output.writeAsStringSync(stale);
+    }
+    checkStale(stale, reason: reason);
+    generate(timing: scenario);
+    if (outputBytes() != coldBytes) {
+      throw StateError('$scenario failed to restore the current library');
+    }
+    run(check);
   }
-  run(check);
 
   // Watch a single operation change without touching its shared fragment.
   read.writeAsStringSync('query Read { entry: book { ...Fields } }');

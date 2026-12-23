@@ -1,3 +1,10 @@
+## 0.0.11
+
+- Pass `onResubscribe` to `GraphQLClient.subscribe` or `subscribeRaw` to refresh one listener after a reconnect. The transport-wide observer still runs first. Custom subscription transports can signal a repeat send with `GraphQLRequest.notifyResubscribed()`.
+- Run the [offline reconciliation example](https://github.com/glynskyi/fetch_quest/blob/main/example/reconcile.dart) to recover a missed update on a quiet stream. It uses server revisions to ignore old data and discards results after cancellation.
+- Try [migrating one operation at a time](https://github.com/glynskyi/fetch_quest/blob/main/example/migration.dart). The example keeps useful partial data for a preview, checks edits strictly and distinguishes omitted fields from explicit nulls.
+- Pair with [fetch_quest_builder 0.0.5](https://pub.dev/packages/fetch_quest_builder/versions/0.0.5). Both workflows now test recovery from missing output, CRLF line endings and UTF-8 byte order marks.
+
 ## 0.0.10
 
 - Fix schema exclusion and duplicate operations when a custom `FetchQuestProject.load` finder returns paths with `./`, repeated separators or Windows backslashes. Absolute paths and parent segments produce a configuration error.
