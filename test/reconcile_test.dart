@@ -16,12 +16,14 @@ void main() {
   late BookFeed feed;
   late List<Book> updates;
   late List<Object> errors;
+  late void Function(Object) report;
   late Completer<void> firstUpdate;
   late Completer<Json> snapshot;
 
   setUp(() {
     updates = [];
     errors = [];
+    report = errors.add;
     firstUpdate = Completer<void>();
     server = OfflineBooks((request) {
       expect(request.operationName, 'GetBook');
@@ -37,7 +39,7 @@ void main() {
         updates.add(value);
         if (!firstUpdate.isCompleted) firstUpdate.complete();
       },
-      onError: errors.add,
+      onError: (error) => report(error),
     );
     addTearDown(server.events.close);
     addTearDown(client.close);
@@ -111,6 +113,22 @@ void main() {
     expect(updates, [(revision: 7, title: 'Edition 7')]);
     expect(errors, [same(failure)]);
   });
+
+  test(
+    'a terminal stream error suppresses a pending snapshot immediately',
+    () async {
+      server.watch.notifyResubscribed();
+      const failure = GraphQLTransportException('Connection lost');
+      report = (error) {
+        errors.add(error);
+        snapshot.complete(book(8));
+      };
+      server.events.addError(failure);
+      await feed.latestRefresh;
+      expect(errors, [same(failure)]);
+      expect(updates, isEmpty);
+    },
+  );
 
   test('cancellation discards pending successes and failures', () async {
     server.watch.notifyResubscribed();

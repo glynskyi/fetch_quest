@@ -32,7 +32,15 @@ final class BookFeed {
             _latestRefresh = _refresh(++_generation);
           },
         )
-        .listen(_accept, onError: onError, onDone: () => _active = false);
+        .listen(
+          _accept,
+          onError: (Object error) {
+            // A stream error is terminal. A query may finish before onDone.
+            _active = false;
+            onError(error);
+          },
+          onDone: () => _active = false,
+        );
   }
 
   final GraphQLClient client;
