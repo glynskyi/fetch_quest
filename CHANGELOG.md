@@ -1,3 +1,8 @@
+## 0.0.9
+
+- Updated the pub.dev description to highlight the GraphQL HTTP client and WebSocket subscription streams.
+- Paired a GraphQL query with its generated Dart call in the README and added expected output for the offline examples. The API, generated code and runtime behavior are unchanged.
+
 ## 0.0.8
 
 - Read `statusCode` on results and exceptions after the HTTP client receives response headers. Mapping data, strict reads, decoding failures and interrupted response bodies retain the status.

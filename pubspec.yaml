@@ -1,9 +1,9 @@
 name: fetch_quest
 description: >-
-  GraphQL code generator and typed Flutter client. Generate Dart models for
-  queries, mutations, fragments and WebSocket subscriptions via the CLI or a
+  Flutter GraphQL code generator & typed HTTP client. Generate Dart models for
+  queries, mutations and fragments. Stream WebSocket subscriptions. CLI +
   builder for build_runner watch.
-version: 0.0.8
+version: 0.0.9
 repository: https://github.com/glynskyi/fetch_quest
 issue_tracker: https://github.com/glynskyi/fetch_quest/issues
 screenshots:

@@ -1,5 +1,33 @@
 # Finding Fetch Quest on pub.dev
 
+## Search baseline for 0.0.8
+
+On 23 December 2026 at 08:14 UTC, [Fetch Quest 0.0.8](https://pub.dev/packages/fetch_quest/versions/0.0.8) had [160/160 pub points, five likes and zero reported downloads in 30 days](https://pub.dev/api/packages/fetch_quest/score). These are observed positions in [default search order](https://pub.dev/help/search#ranking). A dash means the package did not match.
+
+| Search | 0.0.8 position |
+| --- | ---: |
+| `graphql` | Below 100 |
+| `graphql client` | 39 |
+| `graphql flutter` | 38 |
+| `graphql codegen` | 15 |
+| `graphql schema` | 10 |
+| `graphql code generator` | 8 |
+| `graphql subscriptions` | 7 |
+| `graphql code generation` | 6 |
+| `graphql build_runner` | 4 |
+| `graphql fragments` | 4 |
+| `graphql websocket client` | 3 |
+| `graphql validation` | 1 |
+| `graphql watch` | 1 |
+| `graphql http client` | 31 |
+| `graphql stream` | 29 |
+| `graphql transport ws` | — |
+| `graphql type safe` | — |
+
+Compared with 0.0.7, `graphql validation` moved from 16 to 1 and `graphql code generation` from 21 to 6. The broad term `graphql` already has a full text match. Version 0.0.9 keeps all five topics and names the HTTP client and stream support in the description. The README shows the generated Dart call beside its query and names the WebSocket protocol before the quickstart.
+
+After pub.dev indexes the next release, repeat these searches and record the new score and positions. Check `graphql http client`, `graphql stream` and `graphql transport ws` first. Compare the results again after the download count has had time to update.
+
 ## Search baseline for 0.0.7
 
 On 22 December 2026 at 20:10 UTC, [Fetch Quest 0.0.7](https://pub.dev/packages/fetch_quest/versions/0.0.7) had 160/160 pub points and four likes. These positions use the default [pub.dev search order](https://pub.dev/help/search#ranking) before the description and topic changes. A dash means the package did not match.

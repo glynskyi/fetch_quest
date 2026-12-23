@@ -2,20 +2,30 @@
 
 # Fetch Quest
 
-Fetch Quest is a schema-first GraphQL code generator and typed client for Dart and Flutter. It checks your operations against a local schema and generates Dart models for the fields you select. Requires Flutter 3.50.0 and Dart 3.14 or later.
+Fetch Quest is a typed GraphQL client and schema-first code generator for Flutter. It checks your `.graphql` or `.gql` operations against a local schema and generates type-safe Dart models for just the fields you select. Requires Flutter 3.50.0 and Dart 3.14 or later.
 
-Run codegen without build_runner using the standalone CLI, or add [fetch_quest_builder](https://pub.dev/packages/fetch_quest_builder) for [watch mode](#generate-with-build_runner). Both workflows can share one YAML file. The CLI also accepts file paths directly.
+The [quickstart](#quickstart) query requires an ID, so Dart checks that you pass `id` to `GetBook`. The alias `label: title` gives you a `label` field you can read without parsing JSON.
 
-The [quickstart](#quickstart) query selects `label: title`. The generated `GetBook` constructor requires an ID, and the alias becomes the Dart field `book.label`.
+```graphql
+query GetBook($id: ID!) {
+  book(id: $id) {
+    label: title
+    authors { name }
+  }
+}
+```
 
 ```dart
 final result = await client.execute(const GetBook(id: '42'));
 print(result.data?.book?.label);
 ```
 
-- **Validate in CI.** Check operations and shared fragments against your SDL schema with the [validator](#validation-and-generation). Use `generate --check` to catch stale Dart files.
-- **Model API types.** Map [custom scalars](#custom-scalars) to Dart types such as `DateTime` with a scalar codec. Switch over [unions and interfaces](#interfaces-unions-and-conditional-fields) with sealed classes.
-- **Handle partial data.** Run queries and mutations over HTTP and inspect [data and errors](#partial-data) together. For live updates, the [WebSocket transport](#subscriptions) returns a Dart stream for each subscription.
+Run codegen without build_runner using the standalone CLI, or add the optional [fetch_quest_builder](https://pub.dev/packages/fetch_quest_builder) for [watch mode](#generate-with-build_runner). Both workflows can share one YAML file. The CLI also accepts file paths directly.
+
+- **Validate in CI.** Check operations and shared [fragments](#share-a-fragment-across-operations) against your SDL schema with the [validator](#validation-and-generation). Use `generate --check` to catch stale Dart files.
+- **Model API types.** Map [custom scalars](#custom-scalars) to Dart types such as `DateTime` with a scalar codec. Switch over [unions and interfaces](#interfaces-unions-and-conditional-fields) with sealed classes. Opt in to [preserving unknown enum values](https://github.com/glynskyi/fetch_quest/blob/main/doc/enums.md) when the server adds new cases.
+- **Run queries and mutations.** Set [HTTP headers and timeouts](#http-errors-and-raw-documents) for authenticated requests. Read [partial data and errors](#partial-data) together. For a patch mutation, [omit an input or send an explicit null](#mutations-and-optional-inputs).
+- **Receive real-time updates.** Listen to [WebSocket subscriptions](#subscriptions) as typed Dart streams. The transport uses `graphql-transport-ws` and can [reconnect and resubscribe](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#reconcile-after-reconnecting) after a disconnect.
 
 See the [supported features](#supported-features) and [side-by-side comparison with graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md).
 
@@ -27,6 +37,15 @@ From the repository root, run a [query and mutation](https://github.com/glynskyi
 flutter pub get
 dart run example/example.dart
 ```
+
+Both operations use the same `BookSummary` fragment. The query reads the draft and the mutation publishes it.
+
+```text
+A Small Planet (DRAFT) by Ada Green
+A Small Planet (PUBLISHED)
+```
+
+To try streaming without a server, run `dart run example/catalog.dart`. The [mock subscription transport](https://github.com/glynskyi/fetch_quest/blob/main/example/catalog.dart) sends a book update with an unknown enum value. The client prints `New status: ON_HOLD`.
 
 ## Live Flutter example
 
@@ -334,7 +353,7 @@ for (final error in title.errors) {
 
 ## Supported features
 
-| Area | Available in 0.0.8 | Limits |
+| Area | Available in 0.0.9 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
 | Schema | Local SDL with roots, type extensions, objects, interfaces, unions, enums, inputs and scalars | Supply one SDL file. No introspection downloads or OneOf inputs. |
