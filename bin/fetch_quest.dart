@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
@@ -214,20 +215,35 @@ void _generate(
   ];
   final current = _readOutput(output, inputPaths);
   final generated = generate();
-  if (command.flag('check')) {
-    if (current != generated) {
-      throw FormatException(
-        'Generated output is missing or stale at ${output.path}. '
-        'Run generate without --check.',
-      );
-    }
+  if (current == generated) {
     stdout.writeln('Generated output is up to date at ${output.path}.');
     return;
   }
-  if (current != generated) {
-    _writeOutput(output, generated, inputPaths);
+  if (command.flag('check')) {
+    final problem = current == null
+        ? 'missing at ${output.path}'
+        : 'stale at ${output.path} (${_difference(current, generated)})';
+    throw FormatException(
+      'Generated output is $problem. Run generate without --check.',
+    );
   }
+  _writeOutput(output, generated, inputPaths);
   stdout.writeln('Generated ${output.path}.');
+}
+
+// Describe the mismatch without printing operation text or allocating a list
+// of lines for a potentially large generated library.
+String _difference(String current, String expected) {
+  if (current.contains('\r\n') &&
+      current.replaceAll('\r\n', '\n') == expected) {
+    return 'only line endings differ, expected LF';
+  }
+  var line = 1;
+  for (var i = 0; i < current.length && i < expected.length; i++) {
+    if (current.codeUnitAt(i) != expected.codeUnitAt(i)) break;
+    if (current.codeUnitAt(i) == 10) line++;
+  }
+  return 'first difference on line $line';
 }
 
 String? _readOutput(File output, List<String> inputPaths) {
@@ -244,7 +260,8 @@ String? _readOutput(File output, List<String> inputPaths) {
       'Output must differ from the input files: ${output.path}.',
     );
   }
-  final current = output.readAsStringSync();
+  final bytes = output.readAsBytesSync();
+  final current = utf8.decode(bytes);
   if (!current.startsWith('$_generatedHeader\n') &&
       !current.startsWith('${_generatedHeader.replaceAll('\n', '\r\n')}\r\n')) {
     throw FormatException(
@@ -252,7 +269,12 @@ String? _readOutput(File output, List<String> inputPaths) {
       'the existing file.',
     );
   }
-  return current;
+  // The decoder strips a UTF-8 BOM. Keep it visible to the freshness check
+  // so CLI and builder agree on the exact bytes.
+  return switch (bytes) {
+    [0xef, 0xbb, 0xbf, ...] => '\uFEFF$current',
+    _ => current,
+  };
 }
 
 void _writeOutput(File output, String generated, List<String> inputPaths) {

@@ -1,3 +1,8 @@
+## 0.0.4
+
+- Use Fetch Quest 0.0.10 for shared manifest loading and generation. The matching CLI identifies a missing file, the first differing line or a line-ending mismatch.
+- Verify that both read-only checks detect an older generated library even when the schema and operations are unchanged. Test that a normal build restores the current output on build 4 and 5.
+
 ## 0.0.3
 
 - Generate Dart with Fetch Quest 0.0.8. Conditional `__typename` selections use a separate discriminator when needed. Generated models validate GraphQL `Int` and `Float` values in inputs and responses.

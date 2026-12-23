@@ -18,7 +18,11 @@ unknown_enums: preserve
 ''';
 
 void main() {
-  Future<FetchQuestProject> load(String config, {String name = _manifest}) {
+  Future<FetchQuestProject> load(
+    String config, {
+    String name = _manifest,
+    Iterable<String>? found,
+  }) {
     final assets = {
       name: config,
       'lib/schema.graphql': _schema,
@@ -29,7 +33,7 @@ void main() {
       name,
       read: (path) async => assets[path]!,
       find: (pattern) =>
-          Stream.fromIterable(assets.keys.where(pattern.matches)),
+          Stream.fromIterable(found ?? assets.keys.where(pattern.matches)),
     );
   }
 
@@ -65,6 +69,66 @@ void main() {
   );
 
   test(
+    'normalizes finder paths before excluding inputs and duplicates',
+    () async {
+      final project = await load(
+        "schema: lib/schema.graphql\noperations: ['lib/*.graphql']",
+        found: [
+          './lib/schema.graphql',
+          './lib/another.graphql',
+          'lib//./another.graphql',
+          r'.\lib\another.graphql',
+          'lib/nested/read.graphql',
+        ],
+      );
+      expect(project.inputPaths, [
+        _manifest,
+        'lib/schema.graphql',
+        'lib/another.graphql',
+      ]);
+      expect(project.validate(), (
+        operationCount: 1,
+        fragmentCount: 0,
+        documentCount: 1,
+      ));
+    },
+  );
+
+  test('matches Windows finder paths against overlapping patterns', () async {
+    final project = await load(
+      _config,
+      found: [r'.\lib\schema.graphql', r'lib\nested\read.graphql'],
+    );
+    expect(project.inputPaths, [
+      _manifest,
+      'lib/schema.graphql',
+      'lib/nested/read.graphql',
+    ]);
+  });
+
+  test('rejects absolute paths and traversal from the finder', () async {
+    for (final unsafe in [
+      '/lib/another.graphql',
+      r'C:\lib\another.graphql',
+      r'\\host\share\another.graphql',
+      '../lib/another.graphql',
+      r'lib\..\lib\another.graphql',
+    ]) {
+      await expectLater(
+        load(_config, found: ['lib/nested/read.graphql', unsafe]),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('package-relative'),
+          ),
+        ),
+        reason: unsafe,
+      );
+    }
+  });
+
+  test(
     'rejects invalid manifests with the filename in the diagnostic',
     () async {
       for (final config in [
@@ -82,6 +146,7 @@ void main() {
         _config.replaceAll('preserve', 'null'),
         for (final path in [
           '../escape.graphql',
+          './lib/another.graphql',
           'lib/../query.gql',
           '/abs.gql',
           r'C:\work\query.gql',

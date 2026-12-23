@@ -145,7 +145,7 @@ dart run fetch_quest generate --schema schema.graphql --output lib/books.g.dart 
 
 Validation counts executable operations, named fragments and document files separately. For example, `dart run fetch_quest validate --schema example/schema.graphql example/books.graphql` reports `Validated 2 operations and 1 fragment in 1 file.` The fragment is counted once even though both operations use it.
 
-Use `--check` in CI to fail when the generated file is missing or stale. Run the same command without `--check` to update it. The CLI sorts the input paths and skips writes when the output matches. It refuses to overwrite a file without the Fetch Quest header.
+Use `--check` in CI to verify the generated file without writing it. A missing file gets its own error. For stale output the CLI reports the first differing line without printing the source. It also identifies differences caused solely by CRLF line endings. Run the same command without `--check` to regenerate the file. The CLI skips unchanged output and refuses to replace a file without the Fetch Quest header.
 
 Try removing `(id: $id)` from the `book` field above. Running `validate` reports `books.graphql:2:3: Missing required argument or input field "id" on book.` Validation stops at the first error and leaves existing output untouched. Invalid inputs and stale output exit with status 1. Invalid command usage exits with status 64.
 
@@ -156,7 +156,7 @@ For tooling, import `package:fetch_quest/generator.dart`. The `validate` and `ge
 To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
 
 ```sh
-flutter pub add 'dev:fetch_quest_builder:^0.0.3' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'dev:fetch_quest_builder:^0.0.4' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
@@ -180,6 +180,8 @@ The CLI can also use this manifest without either development dependency. Omit `
 dart run fetch_quest validate --config lib/books.fetch_quest.yaml
 dart run fetch_quest generate --config lib/books.fetch_quest.yaml --check
 ```
+
+For a custom build tool, use [`FetchQuestProject.load`](https://pub.dev/documentation/fetch_quest/latest/config/FetchQuestProject/load.html) from `package:fetch_quest/config.dart`. The loader treats `./lib/books.graphql` and `lib/books.graphql` as one file and excludes the schema even when your finder returns Windows paths. Keep manifest paths relative to the package root with forward slashes.
 
 See the [builder guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/build_runner.md) for scalar mappings, enum policy, multiple schemas, custom source directories, watch filters and instructions for coding agents.
 
@@ -310,6 +312,8 @@ final book = await client.execute(
 
 The timeout includes waiting for credentials and reading the response body. A mutation might already have reached the server when a timeout occurs. Fetch Quest does not retry HTTP requests. Run `dart run example/authenticated.dart` for an [offline example](https://github.com/glynskyi/fetch_quest/blob/main/example/authenticated.dart) that shares one token lookup between concurrent requests.
 
+Run `dart run example/mutation_outcome.dart` to see why a refused connection and a lost reply can look identical to the client. The [example](https://github.com/glynskyi/fetch_quest/blob/main/example/mutation_outcome.dart) uses a mock server to count writes and shows when to [check the result before resubmitting](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#can-i-submit-the-edit-again).
+
 You can inject a [package:http](https://pub.dev/packages/http) client or implement `GraphQLTransport.send`. You own injected clients. The [HTTP guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md) covers cancellation, timeouts and header precedence.
 
 For a one-off request, `executeRaw` sends text without local validation or generation.
@@ -353,7 +357,7 @@ for (final error in title.errors) {
 
 ## Supported features
 
-| Area | Available in 0.0.9 | Limits |
+| Area | Available in 0.0.10 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
 | Schema | Local SDL with roots, type extensions, objects, interfaces, unions, enums, inputs and scalars | Supply one SDL file. No introspection downloads or OneOf inputs. |

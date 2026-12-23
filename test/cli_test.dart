@@ -46,13 +46,15 @@ void main() {
 
     final sorted = await run(generate());
     expect(sorted.exitCode, 0, reason: '${sorted.stderr}');
+    expect(sorted.stdout, contains('up to date'));
     expect(file('lib/generated.dart').readAsStringSync(), generated);
   });
 
   test('check detects missing and stale output without writing', () async {
     final missing = await run(generate(check: true));
     expect(missing.exitCode, 1);
-    expect(missing.stderr, contains('missing or stale'));
+    expect(missing.stderr, contains('missing at'));
+    expect(missing.stderr, isNot(contains('stale')));
     expect(file('lib/generated.dart').existsSync(), isFalse);
 
     final generated = await run(generate());
@@ -60,12 +62,57 @@ void main() {
     expect((await run(generate(check: true))).exitCode, 0);
 
     final output = file('lib/generated.dart');
-    final stale = '${output.readAsStringSync()}// stale\n';
+    final previous = output.readAsStringSync();
+    final stale = '${previous}// stale\n';
     output.writeAsStringSync(stale);
     final check = await run(generate(check: true));
     expect(check.exitCode, 1);
-    expect(check.stderr, contains('missing or stale'));
+    expect(check.stderr, contains('stale at'));
+    final line = '\n'.allMatches(previous).length + 1;
+    expect(check.stderr, contains('first difference on line $line)'));
     expect(output.readAsStringSync(), stale);
+  });
+
+  test(
+    'check identifies the first differing line without printing it',
+    () async {
+      expect((await run(generate())).exitCode, 0);
+      final output = file('lib/generated.dart');
+      final text = output.readAsStringSync();
+      final thirdLine = text.indexOf('\n', text.indexOf('\n') + 1) + 1;
+      for (final stale in [
+        text.replaceRange(thirdLine, thirdLine, '// private marker\n'),
+        text.substring(0, thirdLine),
+      ]) {
+        output.writeAsStringSync(stale);
+        final check = await run(generate(check: true));
+        expect(check.exitCode, 1);
+        expect(check.stderr, contains('first difference on line 3)'));
+        expect(check.stderr, isNot(contains('private marker')));
+        expect(check.stdout, isEmpty);
+        expect(output.readAsStringSync(), stale);
+      }
+    },
+  );
+
+  test('check catches CRLF and a UTF-8 BOM without rewriting bytes', () async {
+    expect((await run(generate())).exitCode, 0);
+    final output = file('lib/generated.dart');
+    final text = output.readAsStringSync();
+    final original = output.readAsBytesSync();
+    for (final (stale, reason) in [
+      (text.replaceAll('\n', '\r\n'), 'only line endings differ'),
+      ('\uFEFF$text', 'first difference on line 1)'),
+    ]) {
+      output.writeAsStringSync(stale);
+      final bytes = output.readAsBytesSync();
+      final check = await run(generate(check: true));
+      expect(check.exitCode, 1);
+      expect(check.stderr, contains(reason));
+      expect(output.readAsBytesSync(), bytes);
+      expect((await run(generate())).exitCode, 0);
+      expect(output.readAsBytesSync(), original);
+    }
   });
 
   test('validate reports the input file with an invalid operation', () async {

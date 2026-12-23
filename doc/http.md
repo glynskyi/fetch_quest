@@ -85,6 +85,20 @@ Both `GraphQLTransportException` and `GraphQLProtocolException` expose `requestS
 
 The stage describes delivery as observed by the client. A response alone cannot establish whether a write succeeded. If the outcome is uncertain, reconcile with the server before resubmitting it. Use `timeoutPhase` separately to check which part of the operation exceeded the deadline.
 
+### Can I submit the edit again?
+
+Run `dart run example/mutation_outcome.dart` from the repository root. The [offline example](../example/mutation_outcome.dart) makes one attempt to publish a book in each scenario. Only the mock can count the writes.
+
+| Scenario | Stage | HTTP status | Mock writes | Caller action |
+| --- | --- | --- | --- | --- |
+| Session expired during header lookup | `beforeSend` | None | 0 | Sign in and let the user submit again. |
+| Connection refused | `inFlight` | None | 0 | Check the book on the server. |
+| Reply lost after the write | `inFlight` | None | 1 | Check the book on the server. |
+| Incomplete JSON | `response` | 200 | 1 | Check the book on the server. |
+| Matching book returned as published without errors | `response` | 200 | 1 | Show the published book. |
+
+The app recognizes its own `SessionExpired` cause during header lookup. Both connection failures expose the same `http.ClientException`. Guessing from the exception type or message could lead to a duplicate write. Keep an uncertain edit pending while you check the server. If the server supports idempotency keys, follow its replay rules and reuse the original key for the same edit.
+
 ## Decide how to handle failures
 
 - Fetch Quest sends a single POST. If your HTTP client has its own retry middleware, check whether it can replay a mutation.

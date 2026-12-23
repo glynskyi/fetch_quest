@@ -35,7 +35,8 @@ dependency_overrides:
     path: ${jsonEncode(root)}
 ''');
   const manifest = 'lib/api.fetch_quest.yaml';
-  final output = file('lib/api.fetch_quest.dart');
+  const outputPath = 'lib/api.fetch_quest.dart';
+  final output = file(outputPath);
   final schema = file('lib/graphql/schema.graphql');
   final fields = file('lib/graphql/parts/fields.graphql');
   final extra = file('lib/graphql/extra.graphql');
@@ -50,7 +51,7 @@ unknown_enums: preserve
   schema.writeAsStringSync('''
 scalar Timestamp
 enum Status { NEW }
-type Book { title: String!, updated: Timestamp!, status: Status! }
+type Book { title: String!, pages: Int!, updated: Timestamp!, status: Status! }
 type Query { book: Book! }
 ''');
   scalars.writeAsStringSync('''
@@ -69,7 +70,9 @@ String writeDate(DateTime value) => value.toIso8601String();
   final read = file('lib/graphql/read.graphql');
   const original = 'query Read { book { ...Fields } }';
   read.writeAsStringSync(original);
-  fields.writeAsStringSync('fragment Fields on Book { title updated status }');
+  fields.writeAsStringSync(
+    'fragment Fields on Book { title pages updated status }',
+  );
 
   void run(List<String> command, {String? timing, String? failure}) {
     final timer = Stopwatch()..start();
@@ -79,8 +82,8 @@ String writeDate(DateTime value) => value.toIso8601String();
       workingDirectory: workspace.path,
     );
     final log = '${result.stdout}\n${result.stderr}';
-    final success = result.exitCode == 0;
-    if (failure == null ? !success : success || !log.contains(failure)) {
+    if (result.exitCode != (failure == null ? 0 : 1) ||
+        (failure != null && !log.contains(failure))) {
       throw StateError('${command.join(' ')} exited ${result.exitCode}\n$log');
     }
     if (timing != null) {
@@ -99,6 +102,7 @@ String writeDate(DateTime value) => value.toIso8601String();
   final build = [dart, 'run', 'build_runner', 'build'];
   final check = [...build, '--only-check'];
   final cli = [dart, 'run', 'fetch_quest', 'generate', '--config', manifest];
+  String outputBytes() => base64Encode(output.readAsBytesSync());
   String generate({String? timing}) {
     run(build, timing: timing);
     run([...cli, '--check']);
@@ -106,24 +110,44 @@ String writeDate(DateTime value) => value.toIso8601String();
   }
 
   final cold = generate(timing: 'Cold build');
+  final coldBytes = outputBytes();
   if (generate(timing: 'No-op build') != cold) {
     throw StateError('No-op build changed output');
   }
   run(check);
-  // Watch a single operation change without touching its shared fragment.
+
   // Both read-only checks must observe stale output and leave it intact.
   void checkStale(String previous) {
-    for (final command in [
-      [...cli, '--check'],
-      check,
+    final expected = base64Encode(utf8.encode(previous));
+    for (final (command, diagnostic) in [
+      ([...cli, '--check'], 'stale at ${p.normalize(outputPath)}'),
+      (check, 'I $outputPath'),
     ]) {
-      run(command, failure: 'api.fetch_quest.dart');
-      if (output.readAsStringSync() != previous) {
+      run(command, failure: diagnostic);
+      if (outputBytes() != expected) {
         throw StateError('${command.last} wrote stale output');
       }
     }
   }
 
+  // Restore the 0.0.7 Int decoder without changing inputs or clearing the
+  // incremental build graph. That release used a cast and no range helper.
+  final previous = cold
+      .replaceFirst('_checkedInt(data["pages"])', 'data["pages"]! as int')
+      .replaceFirst(RegExp(r'\nint _checkedInt\([^}]+\};\n'), '');
+  if (!previous.contains('data["pages"]! as int') ||
+      previous.contains('_checkedInt')) {
+    throw StateError('Could not reconstruct the 0.0.7 Int decoder');
+  }
+  output.writeAsStringSync(previous);
+  checkStale(previous);
+  generate(timing: 'Generator upgrade');
+  if (outputBytes() != coldBytes) {
+    throw StateError('Build did not restore the current library');
+  }
+  run(check);
+
+  // Watch a single operation change without touching its shared fragment.
   read.writeAsStringSync('query Read { entry: book { ...Fields } }');
   checkStale(cold);
   final aliased = generate(timing: 'Alias edit');
@@ -135,7 +159,7 @@ String writeDate(DateTime value) => value.toIso8601String();
   if (generate() != cold) throw StateError('Alias restore changed output');
   run(check);
   fields.writeAsStringSync(
-    'fragment Fields on Book { name: title updated status }',
+    'fragment Fields on Book { name: title pages updated status }',
   );
   final edited = generate(timing: 'Fragment edit');
   if (edited == cold) throw StateError('Fragment edit ignored');
@@ -160,10 +184,10 @@ String writeDate(DateTime value) => value.toIso8601String();
   if (!generate().contains('Recovered')) throw StateError('Recovery failed');
   run(check);
   run([dart, 'analyze', '--fatal-infos', 'lib']);
-  final bytes = output.readAsBytesSync();
+  final bytes = outputBytes();
   output.deleteSync();
   run(cli);
-  if (base64Encode(output.readAsBytesSync()) != base64Encode(bytes)) {
+  if (outputBytes() != bytes) {
     throw StateError('CLI and builder produced different bytes');
   }
   stdout.writeln('Builder checks passed (build_runner $runner).');

@@ -1,3 +1,10 @@
+## 0.0.10
+
+- Fix schema exclusion and duplicate operations when a custom `FetchQuestProject.load` finder returns paths with `./`, repeated separators or Windows backslashes. Absolute paths and parent segments produce a configuration error.
+- Get separate missing and stale diagnostics from `generate --check`. The CLI identifies the first differing line or a CRLF-only change without printing the source. It also detects a UTF-8 byte order mark. Unchanged generation reports that the file is up to date.
+- Run the [offline mutation example](https://github.com/glynskyi/fetch_quest/blob/main/example/mutation_outcome.dart) to distinguish a failure before sending from an uncertain write after handoff.
+- Use [fetch_quest_builder 0.0.4](https://pub.dev/packages/fetch_quest_builder/versions/0.0.4) for build_runner. Both workflows now test recovery from a previous generator's output with unchanged inputs.
+
 ## 0.0.9
 
 - Updated the pub.dev description to highlight the GraphQL HTTP client and WebSocket subscription streams.

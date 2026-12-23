@@ -51,7 +51,8 @@ void main() {
         .writeAsStringSync(_config.replaceAll('readDate', 'fromWire'));
     final check = await run(check: true);
     expect(check.exitCode, 1);
-    expect(check.stderr, contains('missing or stale'));
+    expect(check.stderr, contains('stale at output.dart'));
+    expect(check.stderr, contains('first difference on line'));
     expect(file('output.dart').readAsStringSync(), generated);
   });
 

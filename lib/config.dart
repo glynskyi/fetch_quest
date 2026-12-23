@@ -39,9 +39,23 @@ final class FetchQuestProject {
 
   /// Reads a `*.fetch_quest.yaml` manifest and all the sources it names.
   ///
-  /// [read] and [find] use package-relative paths with forward slashes.
+  /// [read] receives normalized package-relative paths with forward slashes.
+  /// [find] must return package-relative file paths without `..` segments.
+  /// Both slash styles, repeated separators and `.` segments are normalized
+  /// before matching, excluding inputs and deduplicating files.
   /// Each operation pattern must match at least one document besides the
   /// schema. Overlapping patterns load a file once, in filename order.
+  ///
+  /// This local finder runs from the package root and uses the platform's
+  /// path syntax for listing. Import `dart:io`, `package:glob/glob.dart`
+  /// and `package:glob/list_local_fs.dart`.
+  ///
+  /// ```dart
+  /// find: (glob) => Glob(glob.pattern, caseSensitive: true)
+  ///     .list(followLinks: false)
+  ///     .where((entity) => entity is File)
+  ///     .map((file) => file.path),
+  /// ```
   static Future<FetchQuestProject> load(
     String manifest, {
     required Future<String> Function(String path) read,
@@ -110,7 +124,15 @@ final class FetchQuestProject {
     for (final pattern in patterns) {
       var matched = false;
       final glob = Glob(pattern, context: p.posix);
-      await for (final file in find(glob)) {
+      await for (final result in find(glob)) {
+        final relative = result.replaceAll('\\', '/');
+        // Check before normalizing so a parent segment cannot disappear.
+        if (relative.startsWith('/') ||
+            relative.contains(RegExp(r'[:\x00-\x1f]')) ||
+            relative.split('/').contains('..')) {
+          fail('Expected a package-relative path from find, got "$result".');
+        }
+        final file = p.posix.normalize(relative);
         // Asset discovery can be case-insensitive on Windows.
         if (inputs.contains(file) || !glob.matches(file)) continue;
         matched = true;

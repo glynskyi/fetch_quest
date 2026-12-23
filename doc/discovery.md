@@ -1,5 +1,23 @@
 # Finding Fetch Quest on pub.dev
 
+## Search baseline for 0.0.9
+
+On 23 December 2026 at 11:15 UTC, [Fetch Quest 0.0.9](https://pub.dev/packages/fetch_quest/versions/0.0.9) had [160/160 pub points and six likes](https://pub.dev/api/packages/fetch_quest/score). These positions compare the same searches in [default order](https://pub.dev/help/search#ranking) before and after the description and README changes. A dash means the package did not match.
+
+| Search | 0.0.8 | 0.0.9 |
+| --- | ---: | ---: |
+| `graphql http client` | 31 | 5 |
+| `graphql stream` | 29 | 2 |
+| `graphql transport ws` | — | 8 |
+| `graphql type safe` | — | 32 |
+| `graphql code generator` | 8 | 5 |
+| `graphql codegen` | 15 | 13 |
+| `graphql build_runner` | 4 | 3 |
+| `graphql validation` | 1 | 1 |
+| `graphql watch` | 1 | 1 |
+
+Version 0.0.10 keeps the description and topics. Likes also changed between observations, so the comparison cannot isolate the effect of wording or show how many searches led to installs.
+
 ## Search baseline for 0.0.8
 
 On 23 December 2026 at 08:14 UTC, [Fetch Quest 0.0.8](https://pub.dev/packages/fetch_quest/versions/0.0.8) had [160/160 pub points, five likes and zero reported downloads in 30 days](https://pub.dev/api/packages/fetch_quest/score). These are observed positions in [default search order](https://pub.dev/help/search#ranking). A dash means the package did not match.
