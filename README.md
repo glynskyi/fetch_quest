@@ -49,6 +49,10 @@ To try streaming without a server, run `dart run example/catalog.dart`. The [moc
 
 To try an incremental migration, run `dart run example/migration.dart`. The [example](https://github.com/glynskyi/fetch_quest/blob/main/example/migration.dart) moves the book preview first and keeps edits on a callback that stands in for the existing client. Then it switches the edit to Fetch Quest. Each edit goes through one client.
 
+## GitHub GraphQL example
+
+Run `dart run example/github/public.dart` from the repository root with an authenticated GitHub CLI. The [example](https://github.com/glynskyi/fetch_quest/blob/main/example/github/public.dart) reads two public repositories, then decodes an issue and a pull request from the same GraphQL union. Follow the [GitHub schema guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/github.md) to regenerate the client from GitHub's full public SDL.
+
 ## Live Flutter example
 
 [Framecast](https://github.com/glynskyi/fetch_quest/tree/main/example/showcase) uses the public AniList GraphQL API. Browse anime and manga, select a poster to chart its audience scores, then open **Query** to see the generated document and variables. The chart in the inspector shows how many activities matched each GraphQL union type. No API key is required.
@@ -152,6 +156,8 @@ Use `--check` in CI to verify the generated file without writing it. A missing f
 Try removing `(id: $id)` from the `book` field above. Running `validate` reports `books.graphql:2:3: Missing required argument or input field "id" on book.` Validation stops at the first error and leaves existing output untouched. Invalid inputs and stale output exit with status 1. Invalid command usage exits with status 64.
 
 For tooling, import `package:fetch_quest/generator.dart`. The `validate` and `generate` functions take `schema` and `document` strings. Their `validateSources` and `generateSources` counterparts accept a map of filenames to document text, plus the schema string and optional schema filename. They throw `FormatException` on invalid or unsupported input. Both validation functions return a `ValidationSummary` record with `operationCount`, `fragmentCount` and `documentCount`.
+
+By default, an implementation can deprecate an interface field only if the interface also deprecates it. For [schemas like GitHub's](https://github.com/glynskyi/fetch_quest/blob/main/doc/github.md), pass `--allow-deprecated-implementations` to both commands or set `allow_deprecated_implementations: true` in the manifest. This skips just that rule.
 
 ## Generate with build_runner
 

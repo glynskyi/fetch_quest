@@ -21,11 +21,12 @@ void main() {
   Future<FetchQuestProject> load(
     String config, {
     String name = _manifest,
+    String schema = _schema,
     Iterable<String>? found,
   }) {
     final assets = {
       name: config,
-      'lib/schema.graphql': _schema,
+      'lib/schema.graphql': schema,
       'lib/nested/read.graphql': 'query Read { status }',
       'lib/another.graphql': 'query Another { status }',
     };
@@ -65,6 +66,30 @@ void main() {
           unknownEnums: UnknownEnumPolicy.preserve,
         ),
       );
+    },
+  );
+
+  test(
+    'allows deprecated implementations only when enabled in the manifest',
+    () async {
+      const schema = '''
+interface Tracked { status: String }
+type Query implements Tracked { status: String @deprecated }
+''';
+      for (final config in [
+        _config,
+        '${_config}allow_deprecated_implementations: false',
+      ]) {
+        final project = await load(config, schema: schema);
+        expect(project.validate, throwsFormatException);
+        expect(project.generate, throwsFormatException);
+      }
+      final project = await load(
+        '${_config}allow_deprecated_implementations: true',
+        schema: schema,
+      );
+      expect(project.validate().operationCount, 2);
+      expect(project.generate(), contains('status'));
     },
   );
 
@@ -144,6 +169,8 @@ void main() {
         '$_config\nscalars: lib/books.fetch_quest.dart',
         _config.replaceAll('preserve', 'ignore'),
         _config.replaceAll('preserve', 'null'),
+        for (final value in ['"true"', '1', 'null'])
+          '${_config}allow_deprecated_implementations: $value',
         for (final path in [
           '../escape.graphql',
           './lib/another.graphql',
@@ -295,6 +322,7 @@ void main() {
           ['--schema', 'lib/schema.graphql'],
           ['--output', output],
           ['--unknown-enums', 'reject'],
+          ['--allow-deprecated-implementations'],
           ['lib/nested/read.graphql'],
         ]) {
           expect((await run([...generate, ...options])).exitCode, 64);

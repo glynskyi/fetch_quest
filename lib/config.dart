@@ -20,6 +20,7 @@ final class FetchQuestProject {
     this._documents,
     this._scalars,
     this._policy,
+    this._allowDeprecatedImplementations,
   );
 
   /// The output beside the manifest, with suffix `.fetch_quest.dart`.
@@ -33,6 +34,7 @@ final class FetchQuestProject {
   final Map<String, String> _documents;
   final Map<String, ScalarMapping> _scalars;
   final UnknownEnumPolicy _policy;
+  final bool _allowDeprecatedImplementations;
 
   /// The number of distinct document files, including shared fragments.
   int get documentCount => _documents.length;
@@ -84,7 +86,13 @@ final class FetchQuestProject {
     final output = p.posix.setExtension(manifest, '.dart');
     final root = _yaml(await read(manifest), manifest);
     if (root is! YamlMap) fail('Expected a YAML map.');
-    const keys = {'schema', 'operations', 'scalars', 'unknown_enums'};
+    const keys = {
+      'schema',
+      'operations',
+      'scalars',
+      'unknown_enums',
+      'allow_deprecated_implementations',
+    };
     for (final key in root.keys) {
       if (!keys.contains(key)) fail('Unknown option "$key".');
     }
@@ -102,6 +110,13 @@ final class FetchQuestProject {
       'preserve' => UnknownEnumPolicy.preserve,
       _ => fail('Use "reject" or "preserve" for "unknown_enums".'),
     };
+    final allowDeprecatedImplementations =
+        root.containsKey('allow_deprecated_implementations')
+        ? root['allow_deprecated_implementations']
+        : false;
+    if (allowDeprecatedImplementations is! bool) {
+      fail('Use true or false for "allow_deprecated_implementations".');
+    }
     final operations = root['operations'];
     if (operations is! YamlList || operations.isEmpty) {
       fail(
@@ -152,6 +167,7 @@ final class FetchQuestProject {
       documents,
       scalars,
       policy,
+      allowDeprecatedImplementations,
     );
   }
 
@@ -161,6 +177,7 @@ final class FetchQuestProject {
     schemaName: _schemaName,
     documents: _documents,
     scalars: _scalars,
+    allowDeprecatedImplementations: _allowDeprecatedImplementations,
   );
 
   /// Validates the complete project and returns the generated Dart library.
@@ -169,6 +186,7 @@ final class FetchQuestProject {
     schemaName: _schemaName,
     documents: _documents,
     scalars: _scalars,
+    allowDeprecatedImplementations: _allowDeprecatedImplementations,
     unknownEnums: _policy,
   );
 }

@@ -22,30 +22,37 @@ typedef ValidationSummary = ({
 ///
 /// [scalars] maps custom GraphQL scalar names to Dart types and codecs.
 /// [unknownEnums] controls forward compatibility for enum response values.
+/// [allowDeprecatedImplementations] permits a field to be deprecated while
+/// the corresponding interface field remains active.
 /// Throws [FormatException] for invalid definitions or scalar mappings.
 String generate({
   required String schema,
   required String document,
   Map<String, ScalarMapping> scalars = const {},
   UnknownEnumPolicy unknownEnums = UnknownEnumPolicy.reject,
+  bool allowDeprecatedImplementations = false,
 }) => generateSources(
   schema: schema,
   documents: {'operations.graphql': document},
   scalars: scalars,
   unknownEnums: unknownEnums,
+  allowDeprecatedImplementations: allowDeprecatedImplementations,
 );
 
 /// Validates a single GraphQL [document] against [schema] without emitting code.
 ///
+/// [allowDeprecatedImplementations] has the same effect as in [generate].
 /// Throws [FormatException] on the first invalid or unsupported definition.
 ValidationSummary validate({
   required String schema,
   required String document,
   Map<String, ScalarMapping> scalars = const {},
+  bool allowDeprecatedImplementations = false,
 }) => validateSources(
   schema: schema,
   documents: {'operations.graphql': document},
   scalars: scalars,
+  allowDeprecatedImplementations: allowDeprecatedImplementations,
 );
 
 /// Generates one Dart library from named sources, ordered by filename.
@@ -53,6 +60,8 @@ ValidationSummary validate({
 /// Keys of [documents] and [schemaName] label diagnostics. Named fragments may
 /// be shared across files. [scalars] maps custom GraphQL scalar names to Dart
 /// types and codecs. [unknownEnums] applies to every enum in this library.
+/// [allowDeprecatedImplementations] permits a field to be deprecated while
+/// the corresponding interface field remains active.
 /// Throws [FormatException] if validation fails.
 String generateSources({
   required String schema,
@@ -60,6 +69,7 @@ String generateSources({
   String schemaName = 'schema.graphql',
   Map<String, ScalarMapping> scalars = const {},
   UnknownEnumPolicy unknownEnums = UnknownEnumPolicy.reject,
+  bool allowDeprecatedImplementations = false,
 }) {
   validateMappings(scalars);
   final program = compile(
@@ -67,18 +77,21 @@ String generateSources({
     schemaName,
     documents,
     scalarNames: scalars.keys,
+    allowDeprecatedImplementations: allowDeprecatedImplementations,
   );
   return emitDart(program, scalars: scalars, unknownEnums: unknownEnums);
 }
 
 /// Checks named GraphQL [documents] with the same rules as [generateSources].
 ///
+/// [allowDeprecatedImplementations] has the same effect as in [generateSources].
 /// Throws [FormatException] on the first validation failure.
 ValidationSummary validateSources({
   required String schema,
   required Map<String, String> documents,
   String schemaName = 'schema.graphql',
   Map<String, ScalarMapping> scalars = const {},
+  bool allowDeprecatedImplementations = false,
 }) {
   validateMappings(scalars);
   final program = compile(
@@ -87,6 +100,7 @@ ValidationSummary validateSources({
     documents,
     scalarNames: scalars.keys,
     includeDocuments: false,
+    allowDeprecatedImplementations: allowDeprecatedImplementations,
   );
   return (
     operationCount: program.operations.length,

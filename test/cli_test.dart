@@ -127,6 +127,28 @@ void main() {
     expect(invalid.stderr, contains('missing'));
   });
 
+  test('validate and generate opt in to deprecated implementations', () async {
+    file('schema.graphql').writeAsStringSync('''
+      interface Message { greeting: String! }
+      type Query implements Message { greeting: String! @deprecated }
+    ''');
+    for (final args in [
+      ['validate', '--schema', 'schema.graphql'],
+      generate(inputs: []),
+    ]) {
+      final strict = await run([...args, 'a.graphql']);
+      expect(strict.exitCode, 1);
+      expect(strict.stderr, contains('Cannot deprecate "Query.greeting"'));
+      final allowed = await run([
+        ...args,
+        '--allow-deprecated-implementations',
+        'a.graphql',
+      ]);
+      expect(allowed.exitCode, 0, reason: '${allowed.stderr}');
+    }
+    expect(file('lib/generated.dart').readAsStringSync(), contains('greeting'));
+  });
+
   test('failed argument and spread checks preserve previous output', () async {
     file('schema.graphql').writeAsStringSync('''
       type Query { book(id: ID!): Book }

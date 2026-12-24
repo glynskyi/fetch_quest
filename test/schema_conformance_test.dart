@@ -2,6 +2,72 @@ import 'package:fetch_quest/generator.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('implementation-only deprecation requires an explicit opt-in', () {
+    const schema = '''
+type Query { book: Book }
+interface Item { code: ID! }
+type Book implements Item { code: ID! @deprecated(reason: "Use isbn") isbn: ID! }
+''';
+    const document = 'query Read { book { code isbn } }';
+    expect(
+      () => generate(schema: schema, document: document),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'diagnostic',
+          contains('Cannot deprecate "Book.code" while "Item.code" is active'),
+        ),
+      ),
+    );
+    final summary = validate(
+      schema: schema,
+      document: document,
+      allowDeprecatedImplementations: true,
+    );
+    expect(summary.operationCount, 1);
+    expect(
+      generate(
+        schema: schema,
+        document: document,
+        allowDeprecatedImplementations: true,
+      ),
+      generate(
+        schema: schema.replaceFirst(' @deprecated(reason: "Use isbn")', ''),
+        document: document,
+      ),
+    );
+  });
+
+  const invalidImplementations = {
+    'code: Int! @deprecated': 'Invalid return type',
+    'code: ID! @deprecated(reason: 1)': 'reason',
+    'code(key: ID! @deprecated): ID! @deprecated': 'cannot be deprecated',
+    'code(key: ID!): ID! @deprecated': 'adds required argument',
+  };
+  for (final entry in invalidImplementations.entries) {
+    test('allowDeprecatedImplementations still rejects ${entry.key}', () {
+      expect(
+        () => validateSources(
+          schema:
+              '''
+type Query { book: Book }
+interface Item { code: ID! }
+type Book implements Item { ${entry.key} }
+''',
+          documents: {'read.graphql': 'query Read { book { code } }'},
+          allowDeprecatedImplementations: true,
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'diagnostic',
+            contains(entry.value),
+          ),
+        ),
+      );
+    });
+  }
+
   test('allows built-in SDL directives alongside custom annotations', () {
     validate(
       schema: '''

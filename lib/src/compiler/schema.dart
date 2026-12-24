@@ -15,7 +15,7 @@ typedef InputDefinitions = ({
 });
 
 final class Schema {
-  Schema(DocumentNode document) {
+  Schema(DocumentNode document, {this.allowDeprecatedImplementations = false}) {
     SchemaDefinitionNode? definition;
     final directives = <DirectiveDefinitionNode>[];
     final extensions = <String, List<TypeExtensionNode>>{};
@@ -85,6 +85,7 @@ final class Schema {
     }
   }
 
+  final bool allowDeprecatedImplementations;
   final roots = <OperationType, String>{};
   final types = <String, TypeDefinitionNode>{};
   final fields = <String, Map<String, FieldDefinitionNode>>{};
@@ -366,7 +367,9 @@ final class Schema {
           at: field.name,
         );
       }
-      if (_deprecated(field.directives) && !_deprecated(required.directives)) {
+      if (!allowDeprecatedImplementations &&
+          _deprecated(field.directives) &&
+          !_deprecated(required.directives)) {
         fail(
           'Cannot deprecate "$name.$key" while "$parent.$key" is active.',
           at: field.name,

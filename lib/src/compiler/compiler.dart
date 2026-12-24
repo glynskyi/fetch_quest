@@ -13,8 +13,12 @@ Program compile(
   Map<String, String> documents, {
   bool includeDocuments = true,
   Iterable<String> scalarNames = const [],
+  bool allowDeprecatedImplementations = false,
 }) {
-  final schema = Schema(parseSource(sdl, schemaName));
+  final schema = Schema(
+    parseSource(sdl, schemaName),
+    allowDeprecatedImplementations: allowDeprecatedImplementations,
+  );
   for (final name in scalarNames) {
     if (schema.types[name] is! ScalarTypeDefinitionNode ||
         const {'Int', 'Float', 'String', 'ID', 'Boolean'}.contains(name)) {

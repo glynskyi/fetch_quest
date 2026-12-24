@@ -42,6 +42,9 @@ code because the runner can replace manual edits.
 - `unknown_enums` defaults to `reject`. Choose [`preserve`](enums.md) to keep
   unfamiliar values. Add `scalars: lib/scalars.yaml` for [custom codecs](scalars.md).
   Relative Dart imports in that mapping resolve from the generated file.
+- For a [schema like GitHub's](github.md) that deprecates a field while the
+  corresponding interface field remains active, add
+  `allow_deprecated_implementations: true`. The default is `false`.
 
 ## Edit and verify
 

@@ -133,6 +133,34 @@ scalars:
     });
   }
 
+  const deprecatedSchema = '''
+interface Titled { title: String }
+type Query implements Titled { title: String @deprecated }
+''';
+  fails('rejects deprecated implementations by default', [
+    'Cannot deprecate "Query.title"',
+  ], schema: deprecatedSchema);
+  test('honors the manifest opt-in for deprecated implementations', () async {
+    const query = 'query Read { title }';
+    final result = await testBuilder(
+      builder,
+      {
+        'app|lib/api.fetch_quest.yaml':
+            '${_manifest}allow_deprecated_implementations: true',
+        'app|lib/schema.graphql': deprecatedSchema,
+        'app|lib/read.graphql': query,
+      },
+      outputs: {
+        'app|lib/api.fetch_quest.dart': generate(
+          schema: deprecatedSchema,
+          document: query,
+          allowDeprecatedImplementations: true,
+        ),
+      },
+    );
+    expect(result.succeeded, isTrue, reason: result.errors.join('\n'));
+  });
+
   fails('rejects output overrides', [
     'api.fetch_quest.yaml',
     'Unknown option "output"',

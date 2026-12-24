@@ -1,0 +1,28 @@
+fragment PublicRepo on Repository {
+  nameWithOwner
+  isPrivate
+}
+
+query RepositoryCard($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    ...PublicRepo
+    stars: stargazerCount
+    owner {
+      login
+      ... on User { name }
+      ... on Organization { name }
+    }
+    issues(last: 1) { nodes { number } }
+    pullRequests(last: 1) { nodes { number } }
+  }
+}
+
+query WorkItem($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    ...PublicRepo
+    item: issueOrPullRequest(number: $number) {
+      ... on Issue { number closed }
+      ... on PullRequest { number merged }
+    }
+  }
+}

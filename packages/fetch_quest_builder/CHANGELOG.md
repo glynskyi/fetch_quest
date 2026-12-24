@@ -1,5 +1,6 @@
 ## 0.0.6
 
+- Support `allow_deprecated_implementations: true` in the manifest for schemas such as [GitHub's public SDL](https://github.com/glynskyi/fetch_quest/blob/main/doc/github.md). By default the builder rejects deprecation of an active interface field.
 - Use Fetch Quest 0.0.12 for the compiler and runtime. Existing generated subscriptions work with the new callback transport.
 - [Run Fetch Quest and graphql_codegen together](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md#run-both-generators-in-one-build). The integration test builds both libraries from one schema, checks their outputs and compares query decoding and mutation variables on `build` 4.
 
