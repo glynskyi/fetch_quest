@@ -14,10 +14,35 @@ typedef InputDefinitions = ({
   List<String> requiredNames,
 });
 
+/// Where an operation can use a directive and which arguments it takes.
+typedef DirectiveRules = ({
+  InputDefinitions arguments,
+  List<DirectiveLocation> locations,
+  bool repeatable,
+});
+
+const DirectiveRules _condition = (
+  arguments: (
+    byName: {
+      'if': InputValueDefinitionNode(
+        name: NameNode(value: 'if'),
+        type: NamedTypeNode(name: NameNode(value: 'Boolean'), isNonNull: true),
+      ),
+    },
+    requiredNames: ['if'],
+  ),
+  locations: [
+    DirectiveLocation.field,
+    DirectiveLocation.fragmentSpread,
+    DirectiveLocation.inlineFragment,
+  ],
+  repeatable: false,
+);
+
 final class Schema {
   Schema(DocumentNode document, {this.allowDeprecatedImplementations = false}) {
     SchemaDefinitionNode? definition;
-    final directives = <DirectiveDefinitionNode>[];
+    final directiveNodes = <DirectiveDefinitionNode>[];
     final extensions = <String, List<TypeExtensionNode>>{};
     final extraRoots = <OperationTypeDefinitionNode>[];
     for (final node in document.definitions) {
@@ -48,7 +73,7 @@ final class Schema {
           types[name.value] = node;
         case DirectiveDefinitionNode():
           _checkName(node.name);
-          directives.add(node);
+          directiveNodes.add(node);
         default:
           fail('Expected type definitions in the schema.');
       }
@@ -60,12 +85,19 @@ final class Schema {
     for (final node in types.values) {
       _index(node);
     }
-    for (final directive in indexByName(
-      directives,
+    for (final node in indexByName(
+      directiveNodes,
       (d) => d.name,
       'directive',
     ).values) {
-      _parameters(directive.args, '@${directive.name.value}');
+      final name = node.name.value;
+      final rules = (
+        arguments: _parameters(node.args, '@$name'),
+        locations: node.locations,
+        repeatable: node.repeatable,
+      );
+      // Some servers print @skip and @include too. Keep the specified rules.
+      directives.putIfAbsent(name, () => rules);
     }
     for (final name in _interfaces.keys) {
       for (final interface in _interfaces[name]!.values) {
@@ -92,6 +124,10 @@ final class Schema {
   final inputs = <String, InputDefinitions>{};
   final enums = <String, List<String>>{};
   final defaults = <InputValueDefinitionNode>[];
+  final directives = <String, DirectiveRules>{
+    'include': _condition,
+    'skip': _condition,
+  };
 
   final _arguments = Map<FieldDefinitionNode, InputDefinitions>.identity();
   final _interfaces = <String, Map<String, NamedTypeNode>>{};

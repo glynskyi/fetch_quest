@@ -403,9 +403,9 @@ type CatalogItem implements Item { id: ID! }
         detail: 'Item',
       ),
       (
-        name: 'custom executable directive',
+        name: 'undeclared directive',
         query: 'query Read { item @custom(if: true) { id } }',
-        detail: 'custom',
+        detail: 'Unknown directive @custom',
       ),
       (name: 'unnamed operation', query: '{ item { id } }', detail: 'nam'),
       (

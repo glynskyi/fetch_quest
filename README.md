@@ -269,6 +269,36 @@ The demo also receives an enum value added after the client was generated. With 
 
 Map API types such as `Instant` to `DateTime` or to a Dart extension type. Put the type, import and two conversion function names in a [scalar mapping file](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md). Pass `--scalars scalars.yaml` to `validate` and `generate`. The generator handles missing keys, nulls and list elements around each codec. Unmapped scalars use JSON-compatible values.
 
+## Custom directives
+
+Operations can use directives declared in your schema. This query passes the buyer's country to Shopify with [`@inContext`](https://shopify.dev/docs/storefronts/headless/building-with-the-storefront-api/in-context).
+
+```graphql
+query ReadProduct($handle: String!, $country: CountryCode)
+@inContext(country: $country) {
+  product(handle: $handle) { title }
+}
+```
+
+```dart
+final result = await client.execute(
+  const ReadProduct(
+    handle: 'jacket',
+    country: Optional.value(CountryCode.CA),
+  ),
+);
+```
+
+The compiler checks each directive's location, arguments, variables and repeated uses against its declaration. The generated operation sends it to the server unchanged. Directives work on operations, fields, fragments and variable definitions, such as Hasura's [`@cached`](https://hasura.io/docs/2.0/caching/caching-config/) on a query or Shopify's [`@idempotent`](https://shopify.dev/docs/api/usage/idempotent-requests) on a mutation field.
+
+If your schema file is missing a declaration, add it yourself.
+
+```graphql
+directive @cached(ttl: Int! = 60, refresh: Boolean! = false) on QUERY
+```
+
+Custom directives do not change the generated types, so the server must still return every non-null field you select. The compiler rejects `@defer` and `@stream` even if the schema declares them, because the client expects a single response.
+
 ## Refresh a query on events
 
 When a notification tells you a book changed, read its current title. Pass any Dart stream as `refreshOn`. The client ignores the event contents and uses the same query variables for each request.
@@ -399,14 +429,14 @@ for (final error in title.errors) {
 
 ## Supported features
 
-| Area | Available in 0.0.13 | Limits |
+| Area | Available in 0.0.14 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
 | Schema | Local SDL with roots, type extensions, objects, interfaces, unions, enums, inputs and scalars | Supply one SDL file. No introspection downloads or OneOf inputs. |
-| Operations | Named queries, mutations and subscriptions, aliases, variables, defaults, `__typename`, `@skip` and `@include` | No other executable directives, conditional subscription roots or anonymous operations in generated code. |
+| Operations | Named queries, mutations and subscriptions, aliases, variables, defaults, `__typename`, `@skip`, `@include` and [custom directives](#custom-directives) declared in the schema | No `@defer`, `@stream`, conditional subscription roots or anonymous operations in generated code. |
 | Fragments | Named and inline fragments, merged fields and reusable Dart interfaces for guaranteed selections | Use every supplied fragment. A conditional spread alone cannot guarantee an interface. |
 | Types | Sealed variants, nested list nullability, typed enums, opt-in preservation of new enum members and scalar codecs | Use variables for structured custom scalar inputs. |
-| Validation | Interface contracts, built-in directive checks, input coercion, required arguments, variable positions, field merging and cycles | Partial specification coverage. Custom schema directives are unchecked. The compiler limits nesting and selection expansion. |
+| Validation | Interface contracts, built-in directive checks, input coercion, required arguments, variable positions, field merging and cycles | Partial specification coverage. Custom directives applied inside the schema are unchecked. The compiler limits nesting and selection expansion. |
 | Execution | Generated and raw operations, event-driven query refreshes, HTTP POST with dynamic headers and timeouts, WebSocket subscriptions with optional retry recovery and native pings | No normalized cache, event replay or built-in HTTP/2 or HTTP/3 negotiation controls. Browsers cannot set upgrade headers or control pings. |
 
 `ID` and `String` map to `String`, `Int` to `int`, `Float` to `double`, and `Boolean` to `bool`. Generated encoders and decoders check that GraphQL `Int` values are between −2,147,483,648 and 2,147,483,647 inclusive and `Float` values are finite. These checks also apply inside lists and input objects. Custom scalars use their own codecs.

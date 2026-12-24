@@ -32,15 +32,18 @@ final class WireDocument {
         .map((variable) {
           final value = variable.defaultValue?.value;
           final suffix = value == null ? '' : ' = ${_value(value)}';
-          return '\$${variable.variable.name.value}: ${printNode(variable.type)}$suffix';
+          return '\$${variable.variable.name.value}: ${printNode(variable.type)}'
+              '$suffix${_directives(variable.directives)}';
         })
         .join(', ');
     final out = StringBuffer('${op.type.name} ${op.name!.value}');
     if (variables.isNotEmpty) out.write('($variables)');
+    out.write(_directives(op.directives));
     _selection(out, op.selectionSet);
     for (final fragment in fragments) {
       out.write(
-        '\nfragment ${fragment.name.value} on ${fragment.typeCondition.on.name.value}',
+        '\nfragment ${fragment.name.value} on ${fragment.typeCondition.on.name.value}'
+        '${_directives(fragment.directives)}',
       );
       _selection(out, fragment.selectionSet);
     }
@@ -66,19 +69,19 @@ final class WireDocument {
       switch (node) {
         case FragmentSpreadNode():
           out.write('...${node.name.value}');
-          _directives(out, node.directives);
+          out.write(_directives(node.directives));
         case InlineFragmentNode():
           out.write('...');
           if (node.typeCondition case final type?) {
             out.write(' on ${type.on.name.value}');
           }
-          _directives(out, node.directives);
+          out.write(_directives(node.directives));
           _selection(out, node.selectionSet);
         case FieldNode():
           if (node.alias case final alias?) out.write('${alias.value}: ');
           out.write(node.name.value);
           if (node.arguments.isNotEmpty) out.write(_arguments(node.arguments));
-          _directives(out, node.directives);
+          out.write(_directives(node.directives));
           if (node.selectionSet case final child?) _selection(out, child);
         default:
           throw StateError('Unknown selection');
@@ -89,11 +92,10 @@ final class WireDocument {
   }
 }
 
-void _directives(StringBuffer out, List<DirectiveNode> directives) {
-  for (final directive in directives) {
-    out.write(' @${directive.name.value}${_arguments(directive.arguments)}');
-  }
-}
+String _directives(List<DirectiveNode> directives) => [
+  for (final directive in directives)
+    ' @${directive.name.value}${_arguments(directive.arguments)}',
+].join();
 
 String _arguments(List<ArgumentNode> args) => args.isEmpty
     ? ''

@@ -44,7 +44,6 @@ Program compile(
           }
           operations.add(node);
         case FragmentDefinitionNode():
-          _noDirectives(node.directives);
           fragments.add(node);
         default:
           fail('Expected an operation or fragment definition.', path: path);
@@ -75,12 +74,22 @@ Program compile(
   );
 }
 
-void _noDirectives(List<DirectiveNode> directives) {
-  if (directives.isNotEmpty) {
-    final name = directives.first.name;
-    fail('Executable directive @${name.value} is unsupported.', at: name);
-  }
+bool _isCondition(DirectiveNode directive) =>
+    const {'include', 'skip'}.contains(directive.name.value);
+
+bool _canOmit(DirectiveNode condition) {
+  final value = condition.arguments.single.value;
+  return value is! BooleanValueNode ||
+      value.value != (condition.name.value == 'include');
 }
+
+String _sdlName(DirectiveLocation location) => switch (location) {
+  DirectiveLocation.enumDefinition => 'ENUM',
+  _ =>
+    location.name
+        .replaceAllMapped(RegExp('[A-Z]'), (match) => '_${match[0]}')
+        .toUpperCase(),
+};
 
 /// Definitions shared by the operations that use them.
 final class _Reachable {
@@ -140,7 +149,6 @@ final class _OperationCompiler {
   OperationModel build(OperationDefinitionNode op, bool includeDocument) {
     final root = schema.roots[op.type];
     if (root == null) fail('Missing ${op.type.name} root.', at: op.name);
-    _noDirectives(op.directives);
     final variables = indexByName(
       op.variableDefinitions,
       (v) => v.variable.name,
@@ -150,8 +158,11 @@ final class _OperationCompiler {
     final parameters = <Parameter>[];
     for (final entry in variables.entries) {
       final variable = entry.value;
-      _noDirectives(variable.directives);
       schema.checkInput(variable.type, variable.variable.name);
+      _checkDirectives(
+        variable.directives,
+        DirectiveLocation.variableDefinition,
+      );
       reachable.add(variable.type);
       final defaultValue = variable.defaultValue?.value;
       if (defaultValue != null) {
@@ -163,6 +174,11 @@ final class _OperationCompiler {
         hasDefault: defaultValue != null,
       ));
     }
+    _checkDirectives(op.directives, switch (op.type) {
+      OperationType.query => DirectiveLocation.query,
+      OperationType.mutation => DirectiveLocation.mutation,
+      OperationType.subscription => DirectiveLocation.subscription,
+    });
     final subscription = op.type == OperationType.subscription;
     _validate(root, op.selectionSet, 0, subscriptionRoot: subscription);
     final grouped = _collect(root, [
@@ -219,19 +235,27 @@ final class _OperationCompiler {
     if (depth > 128) fail('Selection or fragment nesting exceeds 128.');
     if (set.selections.isEmpty) fail('Empty selection set.');
     for (final node in set.selections) {
-      final directives = switch (node) {
-        FieldNode(:final directives) ||
-        InlineFragmentNode(:final directives) ||
-        FragmentSpreadNode(:final directives) => directives,
+      final (location, directives) = switch (node) {
+        FieldNode(:final directives) => (DirectiveLocation.field, directives),
+        InlineFragmentNode(:final directives) => (
+          DirectiveLocation.inlineFragment,
+          directives,
+        ),
+        FragmentSpreadNode(:final directives) => (
+          DirectiveLocation.fragmentSpread,
+          directives,
+        ),
         _ => throw StateError('Unknown selection'),
       };
-      if (subscriptionRoot && directives.isNotEmpty) {
+      final conditions = directives.where(_isCondition);
+      if (subscriptionRoot && conditions.isNotEmpty) {
         fail(
           'Conditional directives are invalid at the subscription root.',
-          at: directives.first.name,
+          at: conditions.first.name,
         );
       }
-      _checkDirectives(node, directives);
+      _checkDirectives(directives, location);
+      if (conditions.any(_canOmit)) _conditional.add(node);
       final conditional = guarded || _conditional.contains(node);
       switch (node) {
         case FieldNode():
@@ -310,6 +334,10 @@ final class _OperationCompiler {
             continue;
           }
           fragments[name] = fragment;
+          _checkDirectives(
+            fragment.directives,
+            DirectiveLocation.fragmentDefinition,
+          );
           _visiting.add(name);
           _validate(
             owner,
@@ -346,36 +374,43 @@ final class _OperationCompiler {
     return target;
   }
 
-  void _checkDirectives(SelectionNode node, List<DirectiveNode> directives) {
+  void _checkDirectives(
+    List<DirectiveNode> directives,
+    DirectiveLocation location,
+  ) {
     if (directives.isEmpty) return;
     final seen = <String>{};
     for (final directive in directives) {
       final name = directive.name.value;
-      if (name != 'include' && name != 'skip') _noDirectives([directive]);
-      if (!seen.add(name)) {
+      // Servers can declare these, but the client reads a single response.
+      if (name == 'defer' || name == 'stream') {
+        fail(
+          'Incremental delivery with @$name is unsupported.',
+          at: directive.name,
+        );
+      }
+      final rules = schema.directives[name];
+      if (rules == null) {
+        fail(
+          'Unknown directive @$name. Declare it in the schema.',
+          at: directive.name,
+        );
+      }
+      if (!rules.locations.contains(location)) {
+        fail(
+          'Invalid location ${_sdlName(location)} for @$name, '
+          'expected ${rules.locations.map(_sdlName).join(' | ')}.',
+          at: directive.name,
+        );
+      }
+      if (!seen.add(name) && !rules.repeatable) {
         fail('Duplicate directive @$name.', at: directive.name);
       }
       values.arguments(
-        const (
-          byName: {
-            'if': InputValueDefinitionNode(
-              name: NameNode(value: 'if'),
-              type: NamedTypeNode(
-                name: NameNode(value: 'Boolean'),
-                isNonNull: true,
-              ),
-            ),
-          },
-          requiredNames: ['if'],
-        ),
+        rules.arguments,
         directive.arguments.map((a) => (name: a.name, value: a.value)),
         directive.name,
       );
-      final condition = directive.arguments.single.value;
-      if (condition is! BooleanValueNode ||
-          condition.value != (name == 'include')) {
-        _conditional.add(node);
-      }
     }
   }
 

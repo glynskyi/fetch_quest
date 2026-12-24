@@ -1,3 +1,8 @@
+## 0.0.14
+
+- Use [custom directives](https://github.com/glynskyi/fetch_quest/blob/main/README.md#custom-directives) declared in your schema, such as Shopify's `@inContext` and Hasura's `@cached`. They work on operations, fields, fragments and variable definitions. The compiler checks their locations, arguments, variables and repeated uses.
+- Validation points to the exact position of an undeclared, misplaced or repeated directive. `@defer` and `@stream` remain unsupported even if the schema declares them, because the client expects a single response.
+
 ## 0.0.13
 
 - Use [`GraphQLClient.watchQuery`](https://github.com/glynskyi/fetch_quest/blob/main/example/watch_query.dart) to fetch a snapshot and refresh it on stream events. Signals received during a read queue one follow-up request. Each read has its own timeout. Canceling the listener signals the transport to stop.
