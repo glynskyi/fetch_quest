@@ -55,7 +55,7 @@ scalars:
             allOf(
               contains('@region(code:'),
               contains('package:fetch_quest/temporal.dart'),
-              contains('.readDate('),
+              matches(r'_decodeScalar\(data\["today"\], \w+\.readDate\)'),
             ),
           ),
         },
