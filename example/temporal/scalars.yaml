@@ -1,0 +1,11 @@
+scalars:
+  Date:
+    type: DateTime
+    import: package:fetch_quest/temporal.dart
+    fromJsonFunctionName: readDate
+    toJsonFunctionName: writeDate
+  Time:
+    type: Duration
+    import: package:fetch_quest/temporal.dart
+    fromJsonFunctionName: readTime
+    toJsonFunctionName: writeTime

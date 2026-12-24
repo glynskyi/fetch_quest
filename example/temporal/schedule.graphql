@@ -1,0 +1,7 @@
+query NextDeparture($day: Date!, $after: Time!) {
+  departure(day: $day, after: $after) { day time }
+}
+
+subscription WatchDepartures($day: Date!) {
+  departureChanged(day: $day) { day time }
+}

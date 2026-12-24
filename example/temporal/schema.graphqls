@@ -1,0 +1,15 @@
+scalar Date
+scalar Time
+
+type Query {
+  departure(day: Date!, after: Time!): Departure!
+}
+
+type Subscription {
+  departureChanged(day: Date!): Departure!
+}
+
+type Departure {
+  day: Date!
+  time: Time!
+}

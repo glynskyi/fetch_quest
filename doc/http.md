@@ -87,21 +87,23 @@ The stage describes delivery as observed by the client. A response alone cannot 
 
 ### Can I submit the edit again?
 
-Run `dart run example/mutation_outcome.dart` from the repository root. The [offline example](../example/mutation_outcome.dart) makes one attempt to publish a book in each scenario. Only the mock can count the writes.
+Run `dart run example/mutation_outcome.dart` from the repository root. The [offline example](../example/mutation_outcome.dart) attempts `EditBook` once. If the outcome is uncertain, it runs `GetBook` once with the same book ID and a separate five-second deadline. It never replays the edit. The reported stage and HTTP status describe the original mutation.
 
-| Scenario | Stage | HTTP status | Mock writes | Caller action |
+| Scenario | Stage | Mock writes | Recovery read | Caller action |
 | --- | --- | --- | --- | --- |
-| Session expired during header lookup | `beforeSend` | None | 0 | Sign in and let the user submit again. |
-| Connection refused | `inFlight` | None | 0 | Check the book on the server. |
-| Reply lost after the write | `inFlight` | None | 1 | Check the book on the server. |
-| Incomplete JSON | `response` | 200 | 1 | Check the book on the server. |
-| Matching book returned as published without errors | `response` | 200 | 1 | Show the published book. |
+| Session expired during header lookup | `beforeSend` | 0 | Skipped | Sign in and let the user submit again. |
+| Connection refused | `inFlight` | 0 | Draft | Keep the edit pending. |
+| Reply lost or timed out after the write | `inFlight` | 1 | Published | Show the current state. |
+| Incomplete JSON with HTTP 200 | `response` | 1 | Published | Show the current state. |
+| Mutation confirms publication | `response` | 1 | Skipped | Acknowledge the edit. |
 
-The app recognizes its own `SessionExpired` cause during header lookup. Both connection failures expose the same `http.ClientException`. Guessing from the exception type or message could lead to a duplicate write. Keep an uncertain edit pending while you check the server. If the server supports idempotency keys, follow its replay rules and reuse the original key for the same edit.
+The refused connection and lost reply both produce the same `http.ClientException`. Only the mock knows how many writes happened. A successful read of the matching published book lets the app show its current state. Another writer could have published it, so avoid crediting the user or triggering one-time side effects from that read.
+
+A draft may be stale or the original write may still be running. A different book ID, partial GraphQL errors, missing data, an unsuccessful HTTP status or a failed read also leave the outcome uncertain. Keep the edit pending. For a definitive answer, look up an operation receipt if your API supports one. If the server supports idempotency keys, follow its replay rules and reuse the original key for the same edit.
 
 ## Decide how to handle failures
 
-- Fetch Quest sends a single POST. If your HTTP client has its own retry middleware, check whether it can replay a mutation.
+- Each HTTP `execute` call sends at most one POST through Fetch Quest. If your HTTP client has its own retry middleware, check whether it can replay a mutation.
 - An ordinary HTTP 401 is a transport error. A response with the `application/graphql-response+json` media type is decoded even on a non-success status. Check the GraphQL errors and extensions your server uses to signal an expired session.
 - A successful HTTP exchange may include both usable data and GraphQL errors. The example displays each error. For an edit, check the operation's success field and any errors before committing local changes.
 - A malformed envelope or invalid typed response throws `GraphQLProtocolException`. Log only information that is safe to disclose. Underlying causes can contain request or response data.

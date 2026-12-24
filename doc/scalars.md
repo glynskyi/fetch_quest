@@ -28,6 +28,50 @@ dart run fetch_quest generate --schema schema.graphql --scalars scalars.yaml --o
 
 Relative import paths resolve from the generated Dart file. You can also use package URIs such as `package:calendar/codecs.dart`. The library named by `import` must export both functions.
 
+## Strict dates and times
+
+For schedules with calendar dates and 24-hour times, use the optional codecs in
+`package:fetch_quest/temporal.dart`. Map them explicitly in
+[`scalars.yaml`](../example/temporal/scalars.yaml) when your server uses these
+formats. The scalar names can match your schema.
+
+| Wire format | Dart type | Decode / encode |
+| --- | --- | --- |
+| `YYYY-MM-DD`, Gregorian years 0001–9999 | `DateTime` at midnight UTC | `readDate` / `writeDate` |
+| `HH:mm`, 00:00–23:59 | `Duration` in whole minutes since midnight | `readTime` / `writeTime` |
+
+UTC midnight stores the calendar fields consistently across time zones.
+Keep the date in UTC when displaying those fields. Neither scalar includes a
+time zone or offset. Use your own codec for a timestamp or a clock with seconds.
+
+```dart
+import 'package:fetch_quest/temporal.dart';
+
+final day = readDate('2040-02-29');
+final after = readTime('09:00');
+```
+
+Validate the original text before constructing Dart values. For example,
+`readDate('2041-02-29')` and `readTime('25:61')` throw `FormatException`.
+Once a Dart constructor has normalized an invalid date or time, the encoder
+cannot recover the original input. The encoders throw `ArgumentError` for
+unrepresentable values, including local dates and fractional minutes.
+
+Run the [offline timetable](../example/temporal/schedule.dart) from the
+repository root to see a valid departure, a rejected filter and a failed
+subscription update.
+
+```sh
+dart run example/temporal/schedule.dart
+dart run fetch_quest generate --schema example/temporal/schema.graphqls --scalars example/temporal/scalars.yaml --output example/temporal/schedule.g.dart --check example/temporal/schedule.graphql
+```
+
+The client wraps codec failures in `GraphQLProtocolException`. Invalid
+variables fail at `GraphQLRequestStage.beforeSend` before any request is sent.
+A decoding failure at `GraphQLRequestStage.response` retains the envelope in
+`rawResult`. A query fails its future, and a subscription emits an error and
+ends. Avoid logging the raw response because it may contain private data.
+
 ## Choosing the Dart type
 
 Use a single public, non-nullable Dart type name. Fetch Quest handles lists and nullability. An `[Instant]!` result becomes `List<DateTime?>`. For an optional `Instant` input, omission leaves the JSON key out and `Optional.value(null)` sends an explicit null. Neither calls the encoder.

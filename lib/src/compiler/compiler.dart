@@ -499,10 +499,15 @@ final class _OperationCompiler {
   void _checkMerges(
     Iterable<(SelectionSetNode, String)> sets, {
     required bool shapeOnly,
+    int depth = 0,
   }) {
+    // A cached fragment may have been validated on a shorter path. Bound
+    // these two walks independently, as in _project and _collect.
+    if (depth > 128) fail('Selection nesting exceeds 128.');
     final keys = <String, List<_Field>>{};
     final visited = <String>{};
-    void visit(SelectionSetNode set, String owner) {
+    void visit(SelectionSetNode set, String owner, int fragmentDepth) {
+      if (fragmentDepth > 128) fail('Fragment nesting exceeds 128.');
       for (final node in set.selections) {
         // This also walks branches that never match. It builds no models, so
         // it can afford a higher limit.
@@ -513,17 +518,21 @@ final class _OperationCompiler {
             (keys[key] ??= []).add((node: node, owner: owner));
           case InlineFragmentNode():
             final type = node.typeCondition?.on.name.value;
-            visit(node.selectionSet, type ?? owner);
+            visit(node.selectionSet, type ?? owner, fragmentDepth + 1);
           case FragmentSpreadNode():
             if (!visited.add(node.name.value)) continue;
             final fragment = fragments[node.name.value]!;
-            visit(fragment.selectionSet, fragment.typeCondition.on.name.value);
+            visit(
+              fragment.selectionSet,
+              fragment.typeCondition.on.name.value,
+              fragmentDepth + 1,
+            );
         }
       }
     }
 
     for (final (set, owner) in sets) {
-      visit(set, owner);
+      visit(set, owner, 0);
     }
     for (final MapEntry(key: key, value: fields) in keys.entries) {
       for (final group in shapeOnly ? [fields] : _sharedParents(fields)) {
@@ -550,17 +559,21 @@ final class _OperationCompiler {
           }
         }
         if (first.selectionSet == null) continue;
-        _checkMerges([
-          for (final (:node, owner: _) in group)
-            (node.selectionSet!, baseType(_definitions[node]!.type)),
-        ], shapeOnly: shapeOnly);
+        _checkMerges(
+          [
+            for (final (:node, owner: _) in group)
+              (node.selectionSet!, baseType(_definitions[node]!.type)),
+          ],
+          shapeOnly: shapeOnly,
+          depth: depth + 1,
+        );
       }
     }
   }
 
   // An object can only be one concrete type, but any object might match an
   // interface or union.
-  List<List<_Field>> _sharedParents(List<_Field> fields) {
+  Iterable<List<_Field>> _sharedParents(List<_Field> fields) {
     if (fields.length == 1) return [fields];
     final shared = <_Field>[];
     final concrete = <String, List<_Field>>{};
@@ -571,9 +584,11 @@ final class _OperationCompiler {
       group.add(field);
     }
     if (concrete.isEmpty) return [shared];
-    return [
-      for (final group in concrete.values) [...shared, ...group],
-    ];
+    if (shared.isEmpty) return concrete.values;
+    // The initial walk charged each field once. Account for extra copies
+    // before distributing interface selections across concrete branches.
+    _charge(shared.length * (concrete.length - 1), limit: 1000000);
+    return concrete.values.map((group) => [...shared, ...group]);
   }
 
   bool _sameShape(TypeNode a, TypeNode b) {

@@ -165,7 +165,7 @@ By default, an implementation can deprecate an interface field only if the inter
 To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
 
 ```sh
-flutter pub add 'dev:fetch_quest_builder:^0.0.7' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'dev:fetch_quest_builder:^0.0.8' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
@@ -267,6 +267,8 @@ The demo also receives an enum value added after the client was generated. With 
 
 ## Custom scalars
 
+For date-only `YYYY-MM-DD` and time-only `HH:mm` fields, use the [strict codecs](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#strict-dates-and-times) in `package:fetch_quest/temporal.dart`. Run the [schedule example](https://github.com/glynskyi/fetch_quest/tree/main/example/temporal) with `dart run example/temporal/schedule.dart`.
+
 Map API types such as `Instant` to `DateTime` or to a Dart extension type. Put the type, import and two conversion function names in a [scalar mapping file](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md). Pass `--scalars scalars.yaml` to `validate` and `generate`. The generator handles missing keys, nulls and list elements around each codec. Unmapped scalars use JSON-compatible values.
 
 ## Custom directives
@@ -354,11 +356,11 @@ Each listener opens its own socket. Cancel the listener or leave the loop to rel
 
 The example waits one second after the first transient failure, then 15 seconds after each subsequent failure. Cancel the listener to stop retrying. By default, retries stop at the end of `reconnectDelays`, and an empty schedule disables retries. A reconnect can skip or repeat events.
 
-Pass [`onResubscribe`](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#reconcile-after-reconnecting) to `subscribe` or `subscribeRaw` to refresh one listener after a reconnect. Only that listener gets the callback, even when two screens watch the same item. It runs when the client queues a repeat subscription. The server may still reject it.
+Use [`subscribeWithSnapshot`](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#combine-a-subscription-with-a-snapshot) to query the current state when listening starts and after each resubscription. Your merge functions decide which readings to keep. Run [`dart run example/recovery.dart`](https://github.com/glynskyi/fetch_quest/blob/main/example/recovery.dart) to see a delayed query update cadence while keeping a cyclist's newer live speed.
+
+For manual refreshes, pass [`onResubscribe`](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#reconcile-after-reconnecting) to `subscribe` or `subscribeRaw`. Only that listener gets the callback, even when two screens watch the same item. It runs when the client queues a repeat subscription. The server may still reject it.
 
 Run `dart run example/reconcile.dart` to see a quiet feed recover a missed update. The [offline example](https://github.com/glynskyi/fetch_quest/blob/main/example/reconcile.dart) queries the latest book and compares server revisions so a slow response cannot replace a newer event.
-
-If each field has its own timestamp, compare them separately. Run [`dart run example/readings.dart`](https://github.com/glynskyi/fetch_quest/blob/main/example/readings.dart) to see a delayed query update a cyclist's cadence while keeping the newer live speed.
 
 Already have a streaming client? [`GraphQLSubscriptionTransport.fromCallback`](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#custom-transports) connects a response stream to the generated decoder. The [adapter example](https://github.com/glynskyi/fetch_quest/blob/main/example/adapter.dart) shows where to call `onQueued()` so only the listener that reconnects refreshes its data.
 
@@ -384,7 +386,7 @@ final book = await client.execute(
 
 The timeout includes waiting for credentials and reading the response body. A mutation might already have reached the server when a timeout occurs. Fetch Quest does not retry HTTP requests. Run `dart run example/authenticated.dart` for an [offline example](https://github.com/glynskyi/fetch_quest/blob/main/example/authenticated.dart) that shares one token lookup between concurrent requests.
 
-Run `dart run example/mutation_outcome.dart` to see why a refused connection and a lost reply can look identical to the client. The [example](https://github.com/glynskyi/fetch_quest/blob/main/example/mutation_outcome.dart) uses a mock server to count writes and shows when to [check the result before resubmitting](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#can-i-submit-the-edit-again).
+Run `dart run example/mutation_outcome.dart` to see how to [check an uncertain edit](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#can-i-submit-the-edit-again). The [example](https://github.com/glynskyi/fetch_quest/blob/main/example/mutation_outcome.dart) reads the book once after a lost reply and never repeats the write. Seeing the requested title confirms the current state but cannot prove who changed it.
 
 You can inject a [package:http](https://pub.dev/packages/http) client or implement `GraphQLTransport.send`. You own injected clients. The [HTTP guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md) covers cancellation, timeouts and header precedence.
 

@@ -1,3 +1,8 @@
+## 0.0.8
+
+- Generate with Fetch Quest 0.0.14. Both workflows validate schema-defined directives, preserve escaped and multiline string values, and check conflicting fields across fragments.
+- Configure [strict date and time codecs](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#strict-dates-and-times) in the scalar manifest using `package:fetch_quest/temporal.dart`.
+
 ## 0.0.7
 
 - Use Fetch Quest 0.0.13 to generate queries that implement `GraphQLQuery<T>`. Pass a query to [`watchQuery`](https://github.com/glynskyi/fetch_quest/blob/main/example/watch_query.dart) to refresh on stream events, or use `execute` for one read. Generated mutations and subscriptions keep their existing interfaces.

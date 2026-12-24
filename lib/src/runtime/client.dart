@@ -350,9 +350,19 @@ final class GraphQLClient {
     GraphQLQuery<T> query, {
     required Stream<void> refreshOn,
     Duration? timeout,
+  }) => _watchQuery(query, refreshOn: refreshOn, timeout: timeout);
+
+  Stream<GraphQLResult<T>> _watchQuery<T>(
+    GraphQLQuery<T> query, {
+    required Stream<void> refreshOn,
+    Duration? timeout,
+    bool deferReads = false,
   }) {
     _checkTimeout(timeout, 'timeout');
     final output = StreamController<GraphQLResult<T>>();
+    // Paired reads wait for both streams' queued events to drain. In
+    // particular, a terminal event or .first can cancel before another POST.
+    final schedule = deferReads ? Timer.run : scheduleMicrotask;
     StreamSubscription<void>? signals;
     Completer<void>? inFlight;
     var pending = true;
@@ -385,7 +395,15 @@ final class GraphQLClient {
         inFlight = null;
       }
       // Let first, take and cancelOnError cancel before starting another read.
-      if (pending || ended) scheduleMicrotask(read);
+      if (pending || ended) schedule(read);
+    }
+
+    void startOrResume() {
+      if (deferReads) {
+        Timer.run(read);
+      } else {
+        unawaited(read());
+      }
     }
 
     output.onListen = () {
@@ -402,7 +420,7 @@ final class GraphQLClient {
             pending = true;
             // A result or error may already be queued for delivery. Give
             // its listener a chance to pause or cancel before sending.
-            if (inFlight == null) scheduleMicrotask(read);
+            if (inFlight == null) schedule(read);
           },
           onError: (Object error, StackTrace trace) {
             if (!_closed && !output.isClosed) output.addError(error, trace);
@@ -415,7 +433,7 @@ final class GraphQLClient {
         if (output.isClosed) {
           signals!.cancel().ignore();
         } else {
-          unawaited(read());
+          startOrResume();
         }
       } catch (error, trace) {
         if (!output.isClosed) output.addError(error, trace);
@@ -423,7 +441,117 @@ final class GraphQLClient {
       }
     };
     // Keep consuming invalidations during a pause so they don't accumulate.
-    output.onResume = read;
+    output.onResume = startOrResume;
+    output.onCancel = stop;
+    return output.stream;
+  }
+
+  /// Combines a live [operation] with a [snapshot] query for the same resource.
+  ///
+  /// Listening starts the subscription and an initial query. Each repeat send
+  /// signaled by this subscription refreshes its own query via [watchQuery].
+  /// Several reconnects during a read queue one more read. [timeout] applies
+  /// to each query. Starting a subscription does not guarantee server replay.
+  ///
+  /// [initial] seeds the state without emitting it. [mergeEvent] and
+  /// [mergeSnapshot] receive the latest state and complete data in arrival
+  /// order. Return immutable state and compare server revisions or timestamps
+  /// to reject stale values. Equal states are skipped.
+  ///
+  /// Partial or missing data produces a [GraphQLResponseException]. Query
+  /// failures and exceptions in either merge are also stream errors. These
+  /// leave the last state intact and listening can continue. A subscription
+  /// stream failure or completion ends the pair and cancels pending reads.
+  /// Cancel the returned listener to stop both operations.
+  Stream<T> subscribeWithSnapshot<E, Q, T>(
+    Subscription<E> operation, {
+    required GraphQLQuery<Q> snapshot,
+    required T initial,
+    required T Function(T current, E event) mergeEvent,
+    required T Function(T current, Q data) mergeSnapshot,
+    Duration? timeout,
+  }) {
+    _checkTimeout(timeout, 'timeout');
+    final output = StreamController<T>();
+    final refresh = StreamController<void>(sync: true);
+    StreamSubscription<GraphQLResult<E>>? events;
+    StreamSubscription<GraphQLResult<Q>>? snapshots;
+    var current = initial;
+
+    Future<void> stop() async {
+      if (output.isClosed) return;
+      _active.remove(stop);
+      unawaited(output.close());
+      final cleanup = [
+        if (snapshots != null) snapshots!.cancel(),
+        if (events != null) events!.cancel(),
+      ];
+      unawaited(refresh.close());
+      await Future.wait(cleanup);
+    }
+
+    void report(Object error, StackTrace trace) {
+      if (!output.isClosed && !_closed) output.addError(error, trace);
+    }
+
+    void accept<D>(GraphQLResult<D> result, T Function(T, D) merge) {
+      if (output.isClosed || _closed) return;
+      try {
+        final next = merge(current, result.dataOrThrow);
+        if (next == current || output.isClosed || _closed) return;
+        current = next;
+        output.add(next);
+      } catch (error, trace) {
+        report(error, trace);
+      }
+    }
+
+    output.onListen = () {
+      if (_closed) {
+        output.addError(StateError('The GraphQL client is closed.'));
+        stop().ignore();
+        return;
+      }
+      _active.add(stop);
+      try {
+        events =
+            subscribe(
+              operation,
+              onResubscribe: () {
+                if (!output.isClosed) refresh.add(null);
+              },
+            ).listen(
+              (result) => accept(result, mergeEvent),
+              onError: (Object error, StackTrace trace) {
+                report(error, trace);
+                stop().ignore();
+              },
+              onDone: () => stop().ignore(),
+            );
+      } catch (error, trace) {
+        report(error, trace);
+        stop().ignore();
+        return;
+      }
+      if (output.isClosed) {
+        events!.cancel().ignore();
+        return;
+      }
+      snapshots = _watchQuery(
+        snapshot,
+        refreshOn: refresh.stream,
+        timeout: timeout,
+        deferReads: true,
+      ).listen((result) => accept(result, mergeSnapshot), onError: report);
+    };
+    output.onPause = () {
+      events?.pause();
+      snapshots?.pause();
+    };
+    output.onResume = () {
+      events?.resume();
+      snapshots?.resume();
+    };
     output.onCancel = stop;
     return output.stream;
   }

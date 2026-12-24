@@ -14,6 +14,16 @@ FragmentSample? _newer(FragmentSample? current, FragmentSample? incoming) {
   return incoming.elapsedMs > current.elapsedMs ? incoming : current;
 }
 
+/// Merge a live event or a snapshot into the current ride.
+Readings mergeReadings(
+  Readings current,
+  FragmentSample? speed,
+  FragmentSample? cadence,
+) => (
+  speed: _newer(current.speed, speed),
+  cadence: _newer(current.cadence, cadence),
+);
+
 /// Cancel this listener before switching rides or signing out.
 final class RideFeed {
   RideFeed(
@@ -79,10 +89,7 @@ final class RideFeed {
   }
 
   void _merge(FragmentSample? speed, FragmentSample? cadence) {
-    final next = (
-      speed: _newer(_current.speed, speed),
-      cadence: _newer(_current.cadence, cadence),
-    );
+    final next = mergeReadings(_current, speed, cadence);
     if (next == _current) return;
     _current = next;
     onReadings(next);

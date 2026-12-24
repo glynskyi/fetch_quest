@@ -152,6 +152,34 @@ This waits one second, then five, then 30 seconds for every subsequent retry. Af
 
 Terminal errors and completion still end the stream. During a prolonged outage, transient failures can keep triggering credential refreshes and connection attempts indefinitely. Choose a final delay that limits load on your service and cancel the listener when you no longer need it.
 
+### Combine a subscription with a snapshot
+
+Use `subscribeWithSnapshot` when the service exposes a read for the same resource as the live stream. The [offline ride example](../example/recovery.dart) combines generated operations with a [merge function](../example/readings.dart) that compares each sensor's elapsed time independently.
+
+```dart
+Stream<Readings> watchRide(GraphQLClient client, String id) {
+  const Readings empty = (speed: null, cadence: null);
+  return client.subscribeWithSnapshot(
+    WatchReadings(rideId: id),
+    snapshot: GetReadings(rideId: id),
+    initial: empty,
+    mergeEvent: (current, event) =>
+        mergeReadings(current, event.readings.speed, event.readings.cadence),
+    mergeSnapshot: (current, data) =>
+        mergeReadings(current, data.readings.speed, data.readings.cadence),
+    timeout: const Duration(seconds: 10),
+  );
+}
+```
+
+Listening starts the subscription and schedules an initial read. Every repeat send schedules another read, even on a quiet feed. Multiple signals during one read queue at most one follow-up. The timeout applies to each read separately. Enable reconnects on the transport for automatic recovery.
+
+The stream uses `initial` as its starting state and emits only changes according to `==`. Return a new immutable state for a change. Both merge functions receive the latest state at delivery time. A delayed response may contain a newer cadence and an older speed. Keep the latest value of each.
+
+The client uses `dataOrThrow` before merging. Handle stream errors for partial GraphQL results, failed reads or merge failures. The live feed can continue after a failed read. When the live stream ends or you cancel, the client stops the query watch and signals cancellation to the transport.
+
+The query can run before the server accepts the subscription. For guaranteed delivery of every intermediate event, use a service that supports cursor-based replay.
+
 ### Reconcile after reconnecting
 
 A book can change during a disconnect and then stay quiet. Pass `onResubscribe` to `subscribe` or `subscribeRaw` to schedule a fresh query for just that listener. Two views can watch the same book using the same client. If only one reconnects, only that view needs to refresh.

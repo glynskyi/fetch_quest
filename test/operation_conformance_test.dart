@@ -43,6 +43,30 @@ void _reject(String source, String diagnostic) {
 
 void main() {
   group('field merging', () {
+    test('bounds shared fields repeated across many concrete types', () {
+      final schema = [
+        'type Query { node: Node! }',
+        'interface Node { id: ID! }',
+        for (var i = 0; i < 250; i++) 'type T$i implements Node { id: ID! }',
+      ].join('\n');
+      final document = [
+        'query Wide { node {',
+        'id ' * 4100,
+        for (var i = 0; i < 250; i++) '... on T$i { id }',
+        '} }',
+      ].join('\n');
+      expect(
+        () => validate(schema: schema, document: document),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'merge budget',
+            contains('1000000 expanded selections'),
+          ),
+        ),
+      );
+    });
+
     test('an empty concrete projection remains a composite result', () {
       final book = _operation('''
 query Read { book { ...Details } }
@@ -378,6 +402,47 @@ query Read($show: Boolean!) {
       ].join('\n'),
     );
   });
+
+  for (final (kind, last) in [('Selection', 126), ('Fragment', 127)]) {
+    test('merge checks bound cached ${kind.toLowerCase()} nesting', () {
+      // Validation sees each fragment on b before it follows the long path
+      // on a. Merging groups the two a selections first. Projection skips
+      // this whole branch, since a Book cannot be a Song.
+      void check(int end) => validate(
+        schema: '''
+          type Query { book: Book! }
+          interface Node { id: ID! }
+          type Book implements Node { id: ID! }
+          type Song implements Node { id: ID! a: Song b: Song next: Song }
+        ''',
+        document: [
+          'query Read { book { ... on Node { ... on Song { a { id } b {',
+          for (var i = 0; i <= end; i++) '...F$i',
+          '} a { ...F$end } } } } }',
+          'fragment F0 on Song { id }',
+          for (var i = 1; i <= end; i++)
+            if (kind == 'Selection')
+              'fragment F$i on Song { next { ...F${i - 1} } }'
+            else
+              'fragment F$i on Song { ...F${i - 1} }',
+        ].join('\n'),
+      );
+
+      // book and a count as two selections. The first spread counts as
+      // one fragment. Both limits allow exactly 128 levels.
+      check(last);
+      expect(
+        () => check(last + 1),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'diagnostic',
+            contains('$kind nesting exceeds 128'),
+          ),
+        ),
+      );
+    });
+  }
 
   test('merging has a limit in branches that can never match', () {
     // Each path through these fragments merges a different set of fields.

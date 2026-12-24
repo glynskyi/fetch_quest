@@ -25,6 +25,44 @@ operations: [lib/read.graphql]
 void main() {
   final builder = fetchQuestBuilder(BuilderOptions.empty);
 
+  test(
+    'preserves a declared directive and uses the strict date mapping',
+    () async {
+      const schema = '''
+scalar Date
+directive @region(code: String!) on QUERY
+type Query { today: Date! }
+''';
+      const query = 'query Today @region(code: "EU") { today }';
+      await testBuilder(
+        builder,
+        {
+          'app|lib/api.fetch_quest.yaml':
+              '${_manifest}scalars: lib/scalars.yaml\n',
+          'app|lib/schema.graphql': schema,
+          'app|lib/read.graphql': query,
+          'app|lib/scalars.yaml': '''
+scalars:
+  Date:
+    type: DateTime
+    import: package:fetch_quest/temporal.dart
+    fromJsonFunctionName: readDate
+    toJsonFunctionName: writeDate
+''',
+        },
+        outputs: {
+          'app|lib/api.fetch_quest.dart': decodedMatches(
+            allOf(
+              contains('@region(code:'),
+              contains('package:fetch_quest/temporal.dart'),
+              contains('.readDate('),
+            ),
+          ),
+        },
+      );
+    },
+  );
+
   test('only queries can be refreshed by watchQuery', () async {
     await testBuilder(
       builder,
