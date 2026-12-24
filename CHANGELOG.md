@@ -1,3 +1,9 @@
+## 0.0.13
+
+- Use [`GraphQLClient.watchQuery`](https://github.com/glynskyi/fetch_quest/blob/main/example/watch_query.dart) to fetch a snapshot and refresh it on stream events. Signals received during a read queue one follow-up request. Each read has its own timeout. Canceling the listener signals the transport to stop.
+- Generate `GraphQLQuery<T>` for queries with the CLI or [fetch_quest_builder 0.0.7](https://pub.dev/packages/fetch_quest_builder/versions/0.0.7). Queries still work with `execute`. Dart rejects generated mutations passed to `watchQuery`.
+- Follow a [GitHub pull request](https://github.com/glynskyi/fetch_quest/blob/main/doc/github.md#refresh-a-pull-request-when-an-event-arrives) with GitHub CLI event notifications or run a native [GraphQL subscription to live Oslo transit updates](https://github.com/glynskyi/fetch_quest/tree/main/example/live_subscription).
+
 ## 0.0.12
 
 - Generate a client from the full [GitHub GraphQL schema](https://github.com/glynskyi/fetch_quest/blob/main/doc/github.md) and run read-only queries with `gh`. The optional `--allow-deprecated-implementations` flag permits a deprecated implementation of an active interface field. Strict checking remains the default.

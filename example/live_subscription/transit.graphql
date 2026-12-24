@@ -1,0 +1,7 @@
+subscription WatchLines($area: BoundingBox!) {
+  vehicles(boundingBox: $area, bufferSize: 5) {
+    line {
+      publicCode
+    }
+  }
+}

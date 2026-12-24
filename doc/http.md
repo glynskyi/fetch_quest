@@ -58,7 +58,7 @@ for (final error in result.errors) {
 if (result.data?.book case final book?) print(book.label);
 ```
 
-Both `execute` and `executeRaw` accept a positive `timeout` that overrides the client's `requestTimeout`. Omitting both leaves the operation without a Fetch Quest deadline. The deadline covers asynchronous header lookup, network I/O and reading the response body. It cannot interrupt synchronous Dart code. It does not apply to subscription streams.
+`execute`, `executeRaw` and [`watchQuery`](../README.md#refresh-a-query-on-events) accept a positive `timeout` that overrides the client's `requestTimeout`. Each refresh gets its own deadline. Omitting both leaves the operation without a Fetch Quest deadline. The deadline covers asynchronous header lookup, network I/O and reading the response body. It cannot interrupt synchronous Dart code. It does not apply to subscription streams.
 
 When a deadline expires, the client throws a `GraphQLTransportException` with a `TimeoutException` cause. Check its `timeoutPhase` before deciding how to recover from a failed mutation.
 
@@ -70,7 +70,7 @@ When a deadline expires, the client throws a `GraphQLTransportException` with a 
 
 For other failures, `timeoutPhase` is null. A timeout raised by an injected client or credential provider follows its own error handling.
 
-All HTTP calls go through `Client.send`. Timed calls use an [AbortableRequest](https://pub.dev/documentation/http/latest/http/AbortableRequest-class.html). Put client-specific behavior in `send` when extending `http.BaseClient`. Close an injected HTTP client yourself when its owner is finished. A custom `GraphQLTransport` can observe `request.abortTrigger` to stop I/O and check `request.isAborted` before sending.
+All HTTP calls go through `Client.send`. Timed calls and watched queries use an [AbortableRequest](https://pub.dev/documentation/http/latest/http/AbortableRequest-class.html). Put client-specific behavior in `send` when extending `http.BaseClient`. Close an injected HTTP client yourself when its owner is finished. A custom `GraphQLTransport` can observe `request.abortTrigger` to stop I/O and check `request.isAborted` before sending. A transport that ignores this signal may continue working after cancellation or timeout.
 
 ## How far did the request get?
 

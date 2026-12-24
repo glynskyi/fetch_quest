@@ -1,37 +1,7 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:fetch_quest/fetch_quest.dart';
 
+import 'cli.dart';
 import 'github.g.dart';
-
-// Keep authentication in the GitHub CLI. Only the GraphQL request goes to stdin.
-final class _GitHubCli implements GraphQLTransport {
-  @override
-  Future<Map<String, Object?>> send(GraphQLRequest request) async {
-    final process = await Process.start('gh', [
-      'api',
-      'graphql',
-      '--hostname',
-      'github.com',
-      '--input',
-      '-',
-    ]);
-    final response = process.stdout.transform(utf8.decoder).join();
-    final drained = process.stderr.drain<void>();
-    process.stdin.writeln(jsonEncode(request.toJson()));
-    await process.stdin.close();
-    final code = await process.exitCode;
-    await drained;
-    final body = await response;
-    if (code != 0) {
-      throw const GraphQLTransportException(
-        'GitHub request failed. Check gh auth status and API limits.',
-      );
-    }
-    return jsonDecode(body) as Map<String, Object?>;
-  }
-}
 
 T _publicRepo<T extends FragmentPublicRepo>(T? repository, String name) {
   if (repository == null ||
@@ -43,7 +13,7 @@ T _publicRepo<T extends FragmentPublicRepo>(T? repository, String name) {
 }
 
 Future<void> main() async {
-  final client = GraphQLClient(_GitHubCli());
+  final client = GraphQLClient(GitHubCli());
   try {
     const cards = [
       RepositoryCard(owner: 'glynskyi', name: 'fetch_quest'),

@@ -7,7 +7,7 @@ import 'package:fetch_quest/fetch_quest.dart' as fq;
 
 final class const GetReadings({
   required final String rideId,
-}) implements fq.Operation<GetReadingsData> {
+}) implements fq.GraphQLQuery<GetReadingsData> {
   @override
   String get document =>
       "query GetReadings(\$rideId: ID!) { readings(rideId: \$rideId) { speed { ...Sample } cadence { ...Sample } } }\n"

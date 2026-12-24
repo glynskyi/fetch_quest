@@ -1,0 +1,23 @@
+# Only the fields used from Entur's Vehicle Positions schema.
+type Query {
+  vehicles(boundingBox: BoundingBox): [VehicleUpdate]
+}
+
+type Subscription {
+  vehicles(boundingBox: BoundingBox, bufferSize: Int = 20): [VehicleUpdate]
+}
+
+input BoundingBox {
+  minLat: Float!
+  minLon: Float!
+  maxLat: Float!
+  maxLon: Float!
+}
+
+type VehicleUpdate {
+  line: Line
+}
+
+type Line {
+  publicCode: String
+}

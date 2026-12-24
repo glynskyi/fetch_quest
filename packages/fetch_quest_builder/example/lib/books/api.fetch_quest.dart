@@ -7,7 +7,7 @@ import 'package:fetch_quest/fetch_quest.dart' as fq;
 
 final class const GetBook({
   required final String id,
-}) implements fq.Operation<GetBookData> {
+}) implements fq.GraphQLQuery<GetBookData> {
   @override
   String get document => "query GetBook(\$id: ID!) { book(id: \$id) { title } }";
 

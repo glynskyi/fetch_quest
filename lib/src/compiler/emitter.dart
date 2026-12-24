@@ -197,9 +197,11 @@ final class _Emitter {
     _writeClass(
       name,
       _parameterMembers(operation.variables, names),
-      interfaceName: operation.kind == OperationType.subscription
-          ? 'fq.Subscription<$resultName>'
-          : 'fq.Operation<$resultName>',
+      interfaceName: switch (operation.kind) {
+        OperationType.query => 'fq.GraphQLQuery<$resultName>',
+        OperationType.mutation => 'fq.Operation<$resultName>',
+        OperationType.subscription => 'fq.Subscription<$resultName>',
+      },
     );
     _output.writeln('  @override');
     _writeDocument(operation.document);

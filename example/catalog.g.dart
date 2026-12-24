@@ -8,7 +8,7 @@ import 'package:fetch_quest/fetch_quest.dart' as fq;
 
 final class const Search({
   required final bool details,
-}) implements fq.Operation<SearchData> {
+}) implements fq.GraphQLQuery<SearchData> {
   @override
   String get document => "query Search(\$details: Boolean!) { search { __typename ... on Book { title @include(if: \$details) } ... on Author { name } } }";
 

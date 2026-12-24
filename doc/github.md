@@ -23,6 +23,43 @@ runs the same generated `WorkItem` query for each. The two responses select
 different Dart cases using the generated `__typename` discriminator.
 Star counts, numbers and states change over time.
 
+## Refresh a pull request when an event arrives
+
+[GitHub's GraphQL API](https://docs.github.com/en/graphql/guides/forming-calls-with-graphql)
+exposes queries and mutations. Its separate
+[Event Streams preview](https://docs.github.com/en/integrations/how-tos/using-github-event-streams)
+delivers pull request notifications over Server-Sent Events (SSE).
+The [watch example](../example/github/watch.dart) passes each nonempty input
+line to `watchQuery` as a signal. Only the command arguments select the pull
+request. The generated `WorkItem` query reads its current state.
+
+Try a simulated event first. This still reads a public pull request through
+`gh api graphql` and needs no Event Streams access.
+
+```sh
+printf 'review\n' | dart run example/github/watch.dart flutter flutter 199333
+```
+
+Expect an initial snapshot and a refresh. Both lines may show the same
+merge status. Events arriving during one request share a single pending
+refresh. Each read has a 20-second timeout.
+
+For live events, use GitHub CLI 2.105.0 or later with an enabled account.
+Run `gh event subscription list` and choose an existing subscription to a
+public pull request. Set `ID` to its ID and use the matching owner, repository
+and pull request number.
+
+```sh
+gh event listen --subscription "$ID" --count 3 --timeout 90s --jq .type |
+  dart run example/github/watch.dart "$OWNER" "$REPO" "$NUMBER"
+```
+
+[`gh event listen`](https://cli.github.com/manual/gh_event_listen) stops
+after three events or exits with status 8 on timeout. The subscription
+remains yours to manage. The initial query can run before the listener
+attaches. GitHub skips events during disconnects, so in an application
+signal a refresh on each successful connection as well.
+
 ## Reproduce generation
 
 Download the [full public schema](https://docs.github.com/en/graphql/overview/public-schema)

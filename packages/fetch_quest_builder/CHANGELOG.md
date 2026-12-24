@@ -1,3 +1,7 @@
+## 0.0.7
+
+- Use Fetch Quest 0.0.13 to generate queries that implement `GraphQLQuery<T>`. Pass a query to [`watchQuery`](https://github.com/glynskyi/fetch_quest/blob/main/example/watch_query.dart) to refresh on stream events, or use `execute` for one read. Generated mutations and subscriptions keep their existing interfaces.
+
 ## 0.0.6
 
 - Support `allow_deprecated_implementations: true` in the manifest for schemas such as [GitHub's public SDL](https://github.com/glynskyi/fetch_quest/blob/main/doc/github.md). By default the builder rejects deprecation of an active interface field.

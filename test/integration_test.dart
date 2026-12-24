@@ -11,8 +11,23 @@ import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
 import '../example/books.g.dart';
+import '../example/catalog.g.dart' show WatchCatalog, WatchCatalogData;
 
 void main() {
+  test('only generated queries support event-driven refresh', () {
+    const GraphQLQuery<GetBookData> query = GetBook(id: '42');
+    const Operation<EditBookData> mutation = EditBook(
+      id: '42',
+      patch: BookPatch(),
+    );
+    const Subscription<WatchCatalogData> subscription = WatchCatalog();
+
+    expect(query, isA<Operation<GetBookData>>());
+    expect(mutation, isNot(isA<GraphQLQuery<Object?>>()));
+    expect(subscription, isNot(isA<GraphQLQuery<Object?>>()));
+    expect(subscription, isNot(isA<Operation<Object?>>()));
+  });
+
   test(
     'optional patch shorthand preserves explicit clears and empty values',
     () {

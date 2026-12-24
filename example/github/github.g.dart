@@ -8,7 +8,7 @@ import 'package:fetch_quest/fetch_quest.dart' as fq;
 final class const RepositoryCard({
   required final String owner,
   required final String name,
-}) implements fq.Operation<RepositoryCardData> {
+}) implements fq.GraphQLQuery<RepositoryCardData> {
   @override
   String get document =>
       "query RepositoryCard(\$owner: String!, \$name: String!) { repository(owner: \$owner, name: \$name) { ...PublicRepo stars: stargazerCount owner { __typename login ... on User { name } ... on Organization { name } } issues(last: 1) { nodes { number } } pullRequests(last: 1) { nodes { number } } } }\n"
@@ -151,7 +151,7 @@ final class const WorkItem({
   required final String owner,
   required final String name,
   required final int number,
-}) implements fq.Operation<WorkItemData> {
+}) implements fq.GraphQLQuery<WorkItemData> {
   @override
   String get document =>
       "query WorkItem(\$owner: String!, \$name: String!, \$number: Int!) { repository(owner: \$owner, name: \$name) { ...PublicRepo item: issueOrPullRequest(number: \$number) { __typename ... on Issue { number closed } ... on PullRequest { number merged } } } }\n"

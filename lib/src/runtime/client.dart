@@ -33,13 +33,14 @@ final class GraphQLRequest {
     _ => GraphQLTimeoutPhase.http,
   };
 
-  /// Completes if this request times out. Null when there is no timeout.
+  /// Completes on timeout or when a watched query is canceled.
+  /// Null for one-shot requests without a timeout.
   ///
   /// Custom transports can pass this to [http.AbortableRequest] or use it
   /// to stop pending work. This signal is never serialized.
   Future<void>? get abortTrigger => _abort?.future;
 
-  /// Whether this request timed out while awaiting transport work.
+  /// Whether this request timed out or its watch was canceled.
   bool get isAborted => _abort?.isCompleted ?? false;
 
   /// Signals that a subscription transport has queued a repeat subscription.
@@ -214,18 +215,25 @@ final class GraphQLClient {
   Future<GraphQLResult<T>> execute<T>(
     Operation<T> operation, {
     Duration? timeout,
-  }) async {
+  }) => _execute(operation, timeout, null);
+
+  Future<GraphQLResult<T>> _execute<T>(
+    Operation<T> operation,
+    Duration? timeout,
+    Completer<void>? cancellation,
+  ) async {
     final Map<String, Object?> variables;
     try {
       variables = operation.variables;
     } catch (error, stackTrace) {
       Error.throwWithStackTrace(_variableError(error), stackTrace);
     }
-    final response = await executeRaw(
+    final response = await _executeRaw(
       operation.document,
       operationName: operation.operationName,
       variables: variables,
       timeout: timeout,
+      cancellation: cancellation,
     );
     return _decode(response, operation.decode);
   }
@@ -261,22 +269,46 @@ final class GraphQLClient {
     String? operationName,
     Map<String, Object?> variables = const {},
     Duration? timeout,
+  }) => _executeRaw(
+    document,
+    operationName: operationName,
+    variables: variables,
+    timeout: timeout,
+  );
+
+  Future<GraphQLResult<Map<String, Object?>>> _executeRaw(
+    String document, {
+    required String? operationName,
+    required Map<String, Object?> variables,
+    Duration? timeout,
+    Completer<void>? cancellation,
   }) async {
     if (_closed) {
       throw StateError('The GraphQL client is closed.');
     }
     final limit = _checkTimeout(timeout, 'timeout') ?? _requestTimeout;
-    final abort = limit == null ? null : Completer<void>();
+    final abort = cancellation ?? (limit == null ? null : Completer<void>());
     final request = GraphQLRequest._(document, operationName, variables, abort);
+    if (request.isAborted) throw StateError('The query watch was canceled.');
     final Map<String, Object?> response;
     try {
-      final pending = _transport.send(request);
+      final sent = _transport.send(request);
+      // Stop waiting and release the timeout timer even if a custom
+      // transport ignores the cancellation signal and never completes.
+      final pending = cancellation == null
+          ? sent
+          : Future.any([
+              sent,
+              cancellation.future.then<Never>(
+                (_) => throw StateError('The query watch was canceled.'),
+              ),
+            ]);
       response = limit == null
           ? await pending
           : await pending.timeout(
               limit,
               onTimeout: () {
-                abort!.complete();
+                if (!abort!.isCompleted) abort.complete();
                 throw GraphQLTransportException(
                   'The GraphQL request timed out.',
                   timeoutPhase: request._timeoutPhase,
@@ -300,6 +332,100 @@ final class GraphQLClient {
       );
     }
     return _ResponseParser(request._statusCode).parse(response);
+  }
+
+  /// Runs [query] on listen and again when [refreshOn] emits a signal.
+  ///
+  /// The single-subscription stream listens for signals before the first
+  /// read. Signals during a request or a pause queue just one more read.
+  /// Each read emits its own result, including any partial GraphQL errors.
+  /// [timeout] applies to each read separately, as in [execute].
+  ///
+  /// Query failures and errors from [refreshOn] are stream errors. A later
+  /// signal can still refresh the query. When [refreshOn] ends, the stream
+  /// finishes after the current and queued reads. Canceling the listener
+  /// or calling [close] detaches the signal source, triggers
+  /// [GraphQLRequest.abortTrigger] on a pending read and ignores late replies.
+  Stream<GraphQLResult<T>> watchQuery<T>(
+    GraphQLQuery<T> query, {
+    required Stream<void> refreshOn,
+    Duration? timeout,
+  }) {
+    _checkTimeout(timeout, 'timeout');
+    final output = StreamController<GraphQLResult<T>>();
+    StreamSubscription<void>? signals;
+    Completer<void>? inFlight;
+    var pending = true;
+    var ended = false;
+
+    Future<void> stop() async {
+      if (output.isClosed) return;
+      _active.remove(stop);
+      unawaited(output.close());
+      final abort = inFlight;
+      if (abort != null && !abort.isCompleted) abort.complete();
+      await signals?.cancel();
+    }
+
+    Future<void> read() async {
+      if (_closed || output.isClosed || inFlight != null) return;
+      if (!pending) {
+        if (ended) await stop();
+        return;
+      }
+      if (output.isPaused) return;
+      pending = false;
+      inFlight = Completer<void>();
+      try {
+        final result = await _execute(query, timeout, inFlight);
+        if (!output.isClosed) output.add(result);
+      } catch (error, trace) {
+        if (!output.isClosed) output.addError(error, trace);
+      } finally {
+        inFlight = null;
+      }
+      // Let first, take and cancelOnError cancel before starting another read.
+      if (pending || ended) scheduleMicrotask(read);
+    }
+
+    output.onListen = () {
+      if (_closed) {
+        output.addError(StateError('The GraphQL client is closed.'));
+        stop().ignore();
+        return;
+      }
+      _active.add(stop);
+      try {
+        signals = refreshOn.listen(
+          (_) {
+            if (pending) return;
+            pending = true;
+            // A result or error may already be queued for delivery. Give
+            // its listener a chance to pause or cancel before sending.
+            if (inFlight == null) scheduleMicrotask(read);
+          },
+          onError: (Object error, StackTrace trace) {
+            if (!_closed && !output.isClosed) output.addError(error, trace);
+          },
+          onDone: () {
+            ended = true;
+            if (!pending && inFlight == null) stop().ignore();
+          },
+        );
+        if (output.isClosed) {
+          signals!.cancel().ignore();
+        } else {
+          unawaited(read());
+        }
+      } catch (error, trace) {
+        if (!output.isClosed) output.addError(error, trace);
+        stop().ignore();
+      }
+    };
+    // Keep consuming invalidations during a pause so they don't accumulate.
+    output.onResume = read;
+    output.onCancel = stop;
+    return output.stream;
   }
 
   /// Decodes each event from [operation] into a typed result.
@@ -429,7 +555,7 @@ final class GraphQLClient {
     return output.stream;
   }
 
-  /// Cancels this client's subscriptions and closes any HTTP client it created.
+  /// Cancels subscriptions and query watches and closes any owned HTTP client.
   ///
   /// Caller-supplied transports and HTTP clients remain available to others.
   void close() {

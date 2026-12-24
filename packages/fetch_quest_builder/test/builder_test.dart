@@ -25,6 +25,34 @@ operations: [lib/read.graphql]
 void main() {
   final builder = fetchQuestBuilder(BuilderOptions.empty);
 
+  test('only queries can be refreshed by watchQuery', () async {
+    await testBuilder(
+      builder,
+      {
+        'app|lib/api.fetch_quest.yaml': _manifest,
+        'app|lib/schema.graphql': '''
+type Query { count: Int! }
+type Mutation { increment: Int! }
+type Subscription { changed: Int! }
+''',
+        'app|lib/read.graphql': '''
+query Read { count }
+mutation Add { increment }
+subscription Watch { changed }
+''',
+      },
+      outputs: {
+        'app|lib/api.fetch_quest.dart': decodedMatches(
+          allOf(
+            contains('implements fq.GraphQLQuery<ReadData>'),
+            contains('implements fq.Operation<AddData>'),
+            contains('implements fq.Subscription<WatchData>'),
+          ),
+        ),
+      },
+    );
+  });
+
   test('declares one sibling library per manifest and no other outputs', () {
     Iterable<AssetId> outputs(String path) =>
         expectedOutputs(builder, AssetId('app', path));

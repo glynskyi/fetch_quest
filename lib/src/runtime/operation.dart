@@ -13,6 +13,13 @@ abstract interface class Operation<T> {
   T decode(Map<String, Object?> data);
 }
 
+/// A query that can be executed again when data changes.
+///
+/// Generated queries implement this interface so they can be passed to
+/// `GraphQLClient.watchQuery` as well as `GraphQLClient.execute`. Generated
+/// mutations implement only [Operation] to prevent accidental repeat writes.
+abstract interface class GraphQLQuery<T> implements Operation<T> {}
+
 /// A named GraphQL subscription and its decoder for each event.
 abstract interface class Subscription<T> {
   /// The GraphQL document, including any fragments used by this subscription.
