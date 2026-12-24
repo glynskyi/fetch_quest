@@ -1,6 +1,6 @@
 # Framecast
 
-A Flutter example for [Fetch Quest](https://pub.dev/packages/fetch_quest/versions/0.0.11) that explores the public [AniList GraphQL API](https://docs.anilist.co/guide/graphql/). Select an anime or manga poster to compare audience scores, open its synopsis and inspect the request that populated the screen.
+A Flutter example for [Fetch Quest](https://pub.dev/packages/fetch_quest/versions/0.0.12) that explores the public [AniList GraphQL API](https://docs.anilist.co/guide/graphql/). Select an anime or manga poster to compare audience scores, open its synopsis and inspect the request that populated the screen.
 
 ![Framecast showing live titles and a score histogram](screenshots/catalog.jpg)
 
@@ -8,7 +8,7 @@ A Flutter example for [Fetch Quest](https://pub.dev/packages/fetch_quest/version
 
 ## Run
 
-Use Flutter 3.50.0 or later with Dart 3.14 or later. This standalone app uses hosted `fetch_quest` 0.0.11 and [fetch_quest_builder 0.0.5](https://pub.dev/packages/fetch_quest_builder/versions/0.0.5). Generated Dart is checked in, so you can run it straight away.
+Use Flutter 3.50.0 or later with Dart 3.14 or later. This standalone app uses hosted `fetch_quest` 0.0.12 and [fetch_quest_builder 0.0.6](https://pub.dev/packages/fetch_quest_builder/versions/0.0.6). Generated Dart is checked in, so you can run it straight away.
 
 ```sh
 cd example/showcase
