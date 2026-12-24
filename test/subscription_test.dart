@@ -5,6 +5,91 @@ import 'package:test/test.dart';
 
 void main() {
   test(
+    'callback adapter forwards the raw request and owns its stream',
+    () async {
+      final source = StreamController<Map<String, Object?>>();
+      final cleanup = Completer<void>();
+      source.onCancel = () => cleanup.future;
+      late void Function() queued;
+      var started = false;
+      var repeats = 0;
+      const document = 'subscription { value }';
+      final client = _client(
+        GraphQLSubscriptionTransport.fromCallback((
+          payload, {
+          required onQueued,
+        }) {
+          started = true;
+          expect(payload, {
+            'query': document,
+            'variables': {'filter': null},
+          });
+          queued = onQueued;
+          onQueued();
+          return source.stream;
+        }),
+      );
+      final stream = client.subscribeRaw(
+        document,
+        variables: {'filter': null},
+        onResubscribe: () => repeats++,
+      );
+      expect(started, isFalse);
+      final listener = stream.listen(null);
+      expect(repeats, 0);
+      listener.pause();
+      expect(source.isPaused, isTrue);
+      queued();
+      queued();
+      expect(repeats, 2);
+      listener.resume();
+      expect(source.isPaused, isFalse);
+      final done = listener.cancel();
+      expect(source.hasListener, isFalse);
+      queued();
+      expect(repeats, 2);
+      cleanup.complete();
+      await done;
+    },
+  );
+
+  test(
+    'callback adapter keeps strict response and terminal error handling',
+    () async {
+      for (final startupFailure in [true, false]) {
+        late void Function() queued;
+        final client = _client(
+          GraphQLSubscriptionTransport.fromCallback((_, {required onQueued}) {
+            queued = onQueued;
+            if (startupFailure) throw StateError('link failed');
+            return Stream.value({
+              'data': {'value': 1},
+              'errors': null,
+            });
+          }),
+        );
+        final events = client.subscribe(
+          _Watch(),
+          onResubscribe: () => fail('late signal'),
+        );
+        await expectLater(
+          events,
+          emitsInOrder([
+            emitsError(
+              startupFailure
+                  ? isA<GraphQLTransportException>()
+                  : isA<GraphQLProtocolException>(),
+            ),
+            emitsDone,
+          ]),
+        );
+        queued();
+        queued();
+      }
+    },
+  );
+
+  test(
     'starts lazily, decodes multiple events and preserves partial results',
     () async {
       final transport = _Transport((request) {

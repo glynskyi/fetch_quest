@@ -8,6 +8,8 @@ import 'dart:io';
 import 'package:fetch_quest/fetch_quest.dart';
 import 'package:test/test.dart';
 
+import '../example/catalog.g.dart';
+
 const _document = r'subscription Watch($id: ID!) { value(id: $id) }';
 const _protocol = 'graphql-transport-ws';
 
@@ -548,6 +550,55 @@ void main() {
     expect(notices, hasLength(2));
     expect(repeats, [1, 2]);
   });
+
+  test(
+    'one of two identical generated listeners reconnects before any event',
+    () async {
+      final server = await _Server.bind();
+      final signals = <String>[];
+      final client = server.client(
+        reconnectDelays: [Duration.zero],
+        onResubscribe: (request) => signals.add(request.operationName!),
+      );
+      const operation = WatchCatalog();
+      Future<String> watch(String name) async {
+        final response = await client
+            .subscribe(operation, onResubscribe: () => signals.add(name))
+            .single;
+        return response.dataOrThrow.updated.id;
+      }
+
+      final shelf = watch('shelf');
+      final first = await server.peer;
+      await first.acknowledge();
+      final search = watch('search');
+      final second = await server.peer;
+      final searchId = await second.acknowledge();
+      expect(signals, isEmpty);
+      await first.socket.close(WebSocketStatus.goingAway);
+      final replacement = await server.peer;
+      final shelfId = await replacement.acknowledge();
+      expect(signals, ['WatchCatalog', 'shelf']);
+      for (final (peer, id, author) in [
+        (second, searchId, 'a'),
+        (replacement, shelfId, 'b'),
+      ]) {
+        peer.send({
+          'type': 'next',
+          'id': id,
+          'payload': {
+            'data': {
+              'updated': {'__typename': 'Author', 'id': author, 'name': 'Ada'},
+            },
+          },
+        });
+        peer.send({'type': 'complete', 'id': id});
+      }
+      expect(await search, 'a');
+      expect(await shelf, 'b');
+      expect(signals, ['WatchCatalog', 'shelf']);
+    },
+  );
 
   test(
     'only the reconnected listener refreshes on a shared transport',

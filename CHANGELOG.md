@@ -1,3 +1,9 @@
+## 0.0.12
+
+- Connect an existing streaming client with [`GraphQLSubscriptionTransport.fromCallback`](https://github.com/glynskyi/fetch_quest/blob/main/example/adapter.dart). Report each queued send with `onQueued()`. Only repeat sends trigger the listener's `onResubscribe`.
+- Use a generated query and subscription to [refresh independently timed readings](https://github.com/glynskyi/fetch_quest/blob/main/example/readings.dart). The example merges each field separately, including when a delayed query contains both older and newer values.
+- [Run both generators in one build](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md#run-both-generators-in-one-build) with [fetch_quest_builder 0.0.6](https://pub.dev/packages/fetch_quest_builder/versions/0.0.6) and `graphql_codegen`. The integration test checks query decoding and compares mutation variables for omitted fields, nulls and empty lists.
+
 ## 0.0.11
 
 - Pass `onResubscribe` to `GraphQLClient.subscribe` or `subscribeRaw` to refresh one listener after a reconnect. The transport-wide observer still runs first. Custom subscription transports can signal a repeat send with `GraphQLRequest.notifyResubscribed()`.

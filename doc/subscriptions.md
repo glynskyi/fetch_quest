@@ -204,6 +204,33 @@ If you implement `GraphQLSubscriptionTransport`, call `request.notifyResubscribe
 
 Updates can arrive while a refresh is in flight. If the server supplies revisions, apply snapshots and events only when their revision is newer than the stored one. For example, ignore a snapshot at revision 7 if an event has already advanced the book to revision 8. Discard late refreshes after cancellation or sign-out. Fetch Quest does not replay missed events or filter duplicates. For a service with cursor-based replay, start a new subscription with the last processed cursor.
 
+### When each field has a timestamp
+
+The [ride example](../example/readings.dart) uses a generated query and
+subscription that share a [sample fragment](../example/readings.graphql).
+After a reconnect, the query returns a mix of older and newer readings.
+
+| Source | Speed | Cadence |
+| --- | --- | --- |
+| Live event | 24 km/h at 5 s | 75 rpm at 2 s |
+| Delayed query | 20 km/h at 3 s | 80 rpm at 4 s |
+| After merging | 24 km/h | 80 rpm |
+
+Compare the time for each reading with the last accepted time for that
+field. The example keeps the first sample on a tie, treats null as no
+sample and accepts zero. It rejects partial responses. A second query
+supersedes an earlier failure, but either query can still supply a newer
+reading. Cancel the feed before switching rides or signing out.
+
+This policy assumes the query and stream use the same clock, precision
+and starting point for each field. Check that guarantee with your server.
+If null represents a deletion, include its timestamp in the response too.
+
+```sh
+dart run example/readings.dart
+dart test test/readings_test.dart
+```
+
 ## Lifecycle and errors
 
 - Each call returns a single-subscription stream. Listening opens one socket. The handshake timeout defaults to 30 seconds. After sending `connection_init`, the transport waits up to 10 seconds for `connection_ack` before failing. Set `connectTimeout` and `ackTimeout` independently. Neither limits the time spent fetching credentials.
@@ -218,6 +245,32 @@ Updates can arrive while a refresh is in flight. If the server supplies revision
 By default, an `error` frame must carry a non-empty list of GraphQL errors. If your server sends a bare object such as `{"message":"Forbidden"}` in the frame's `payload`, enable `WebSocketSubscriptionTransport(socketEndpoint, allowSingleError: true)`. The client validates the object as a one-element list, delivers one final result and closes the stream. Malformed errors still produce a `GraphQLProtocolException`. The option applies only to WebSocket `error` frames. The `errors` field in `next` messages and HTTP responses still requires a non-empty list.
 
 ## Custom transports
+
+If your link can return a stream of decoded GraphQL responses, pass its
+subscribe method to `GraphQLSubscriptionTransport.fromCallback`. The
+[offline adapter](../example/adapter.dart) has this shape.
+
+```dart
+final transport = GraphQLSubscriptionTransport.fromCallback(link.subscribe);
+final client = GraphQLClient.http(endpoint, subscriptionTransport: transport);
+```
+
+The method receives a JSON payload and a required named callback
+`onQueued`. Call it once **after each successful queue operation**, including
+the first. The adapter tracks sends separately for each listener. It calls
+`request.notifyResubscribed()` from the second send onward. Failed attempts,
+socket handshakes and incoming events do not count as sends.
+
+If the link exposes only responses, you can still adapt its stream.
+Leave `onQueued` unused and expect no resubscription callback. In both
+cases, make sure canceling the stream stops the operation and its retries.
+
+```sh
+dart run example/adapter.dart
+dart test test/adapter_test.dart
+```
+
+### Implement the transport directly
 
 Implement `GraphQLSubscriptionTransport.subscribe(GraphQLRequest request)` to use an existing connection pool or another streaming protocol. Return a `Stream<Map<String, Object?>>` of decoded GraphQL response objects, such as `{'data': {'bookChanged': null}}`. Deliver GraphQL errors in the response's `errors` field. Reserve stream errors for terminal failures and release the operation when the listener cancels. Both `GraphQLClient.http` and `GraphQLClient` accept the resulting `subscriptionTransport`.
 

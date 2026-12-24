@@ -9,7 +9,7 @@ Use `fetch_quest_builder` to include Fetch Quest in an existing Dart or Flutter 
 From the app directory containing `pubspec.yaml`, run the following command with Flutter 3.50.0 or later and Dart 3.14 or later. If the app already has a compatible `build_runner`, omit `dev:build_runner` to keep its constraint.
 
 ```sh
-flutter pub add 'fetch_quest:^0.0.11' 'dev:fetch_quest_builder:^0.0.5' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'fetch_quest:^0.0.12' 'dev:fetch_quest_builder:^0.0.6' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the schema as `lib/books/schema.graphql`.
@@ -47,6 +47,8 @@ Import the library in `lib/main.dart` with `import 'books/api.fetch_quest.dart';
 Try the [complete offline example](https://github.com/glynskyi/fetch_quest/tree/main/packages/fetch_quest_builder/example) with `flutter pub get`, `dart run build_runner build` and `dart run example.dart` from its directory. The [builder guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/build_runner.md) covers target sources, filters and workspace builds. The adapter supports both `build` 4.0.11 and 5.x.
 
 ## Configuration
+
+If you already use `graphql_codegen`, [run both generators in one build](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md#run-both-generators-in-one-build). The tested configuration sends GraphQL files to `graphql_codegen` and the manifest to Fetch Quest. Each writes a separate library, so you can compare Dart models and mutation variables before switching callers.
 
 - Put shared fragments in files matched by the same `operations` list as their operations. For an independent API, add a second configuration with its own schema and globs. Keep the two sets of operations separate.
 - Add `scalars: lib/books/scalars.yaml` to point to a [scalar mapping file](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md). Dart imports inside the mapping resolve from the generated library. Use `package:` imports when sharing mappings across directories.

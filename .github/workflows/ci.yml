@@ -52,6 +52,8 @@ jobs:
           dart run example.dart
       - name: Check incremental generation against both build APIs
         run: dart run tool/check_builder.dart ${{ matrix.sdk == 'stable' && '2.17.2' || '2.16.2+1' }}
+      - name: Run graphql_codegen and Fetch Quest in the same build
+        run: dart run tool/check_coexistence.dart
       - run: dart format --output=none --set-exit-if-changed .
         if: matrix.sdk == 'stable'
       - run: dart analyze --fatal-infos
@@ -59,15 +61,19 @@ jobs:
       - run: >-
           dart test -p chrome test/subscription_browser_test.dart
           test/subscription_test.dart test/reconcile_test.dart
+          test/adapter_test.dart test/readings_test.dart
           test/migration_test.dart test/http_options_test.dart test/partial_data_test.dart
         if: matrix.sdk == 'stable'
       - run: dart run fetch_quest generate --schema example/schema.graphql --output example/books.g.dart --check example/books.graphql
       - run: dart run fetch_quest generate --schema example/catalog.graphqls --output example/catalog.g.dart --unknown-enums preserve --check example/catalog.graphql
+      - run: dart run fetch_quest generate --schema example/readings.graphqls --output example/readings.g.dart --check example/readings.graphql
       - run: dart run example/example.dart
       - run: dart run example/authenticated.dart
       - run: dart run example/mutation_outcome.dart
       - run: dart run example/migration.dart
       - run: dart run example/reconcile.dart
+      - run: dart run example/adapter.dart
+      - run: dart run example/readings.dart
       - run: dart run example/partial_data.dart
       - run: dart run example/catalog.dart
       - run: dart compile js -O2 example/example.dart -o .dart_tool/example.js

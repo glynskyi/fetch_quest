@@ -38,6 +38,62 @@ dart run fetch_quest generate --schema example/schema.graphql --output lib/books
 
 Run these commands in the consuming app, substituting your own paths for the sample files. Choose a separate output such as `lib/books.fetch.dart` so the existing generated library stays intact.
 
+## Run both generators in one build
+
+The [coexistence test](https://github.com/glynskyi/fetch_quest/blob/main/tool/check_coexistence.dart) runs both builders
+against the same schema and operations in a temporary project. Run it from
+the Fetch Quest repository root with `dart run tool/check_coexistence.dart`.
+It downloads the development dependencies, builds both libraries, checks
+the generated files, analyzes them and runs two offline tests.
+
+For the same layout in an app, place [schema.graphql](../example/schema.graphql)
+and [books.graphql](../example/books.graphql) under `lib/books/`.
+Keep your existing GraphQL dependencies and add the [Fetch Quest builder](build_runner.md).
+The test uses `graphql_codegen` 3.0.2 with `build_runner` 2.16.2+1 because
+that generator requires `build` 4. If your other builders require a different
+version of `build`, use the standalone Fetch Quest CLI instead.
+
+Save this manifest as `lib/api.fetch_quest.yaml`.
+
+```yaml
+schema: lib/books/schema.graphql
+operations: ['lib/books/books.graphql']
+```
+
+In `build.yaml`, give each builder the inputs it expects. Merge the settings
+into the existing target and retain any other documents and scalar mappings
+your app needs.
+
+```yaml
+targets:
+  $default:
+    builders:
+      graphql_codegen:
+        generate_for: ['lib/books/*.graphql']
+        options:
+          assetsPath: 'lib/books/*.graphql'
+      fetch_quest_builder:
+        generate_for: ['lib/api.fetch_quest.yaml']
+```
+
+After `dart run build_runner build`, import the libraries with prefixes.
+For example, in a Dart file under `lib/` you can compare query variables.
+
+```dart
+import 'api.fetch_quest.dart' as fq;
+import 'books/books.graphql.dart' as legacy;
+
+void main() {
+  final before = legacy.Variables$Query$GetBook(id: '42').toJson();
+  const query = fq.GetBook(id: '42');
+  assert(query.variables['id'] == before['id']);
+}
+```
+
+The test also decodes a legacy query response with Fetch Quest and compares
+the complete mutation variables for omitted inputs, explicit nulls and
+empty lists. It never submits a mutation to a server.
+
 ## Compare the call sites
 
 A typical call using the generated `graphql` integration might look like this.

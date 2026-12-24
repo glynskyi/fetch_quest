@@ -1,0 +1,18 @@
+fragment Sample on Sample {
+  elapsedMs
+  value
+}
+
+query GetReadings($rideId: ID!) {
+  readings(rideId: $rideId) {
+    speed { ...Sample }
+    cadence { ...Sample }
+  }
+}
+
+subscription WatchReadings($rideId: ID!) {
+  readings(rideId: $rideId) {
+    speed { ...Sample }
+    cadence { ...Sample }
+  }
+}

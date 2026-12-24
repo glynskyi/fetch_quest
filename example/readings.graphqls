@@ -1,0 +1,18 @@
+type Query {
+  readings(rideId: ID!): Readings!
+}
+
+type Subscription {
+  readings(rideId: ID!): Readings!
+}
+
+type Readings {
+  speed: Sample
+  cadence: Sample
+}
+
+type Sample {
+  "Milliseconds since the start of this ride, including across reconnects."
+  elapsedMs: Int!
+  value: Int!
+}

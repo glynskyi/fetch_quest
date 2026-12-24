@@ -5,6 +5,7 @@ export 'src/runtime/client.dart'
     show
         GraphQLClient,
         GraphQLRequest,
+        GraphQLSubscriptionCallback,
         GraphQLSubscriptionTransport,
         GraphQLTransport;
 export 'src/runtime/operation.dart';

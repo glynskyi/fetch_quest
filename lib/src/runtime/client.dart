@@ -77,8 +77,33 @@ abstract interface class GraphQLTransport {
   Future<Map<String, Object?>> send(GraphQLRequest request);
 }
 
+/// Opens a subscription for a GraphQL JSON payload.
+///
+/// Call `onQueued` once for every successful send of this operation, including
+/// the first. See [GraphQLSubscriptionTransport.fromCallback].
+typedef GraphQLSubscriptionCallback = Stream<Map<String, Object?>> Function(
+  Map<String, Object?> payload, {
+  required void Function() onQueued,
+});
+
 /// A transport that returns a sequence of GraphQL response objects.
 abstract interface class GraphQLSubscriptionTransport {
+  /// Adapts a streaming client that reports when it queues a subscription.
+  ///
+  /// [open] receives the [GraphQLRequest.toJson] payload once per listener.
+  /// Call `onQueued()` after **each** successful send, including the first.
+  /// The adapter skips the first signal and calls
+  /// [GraphQLRequest.notifyResubscribed] on each later one. Do not signal a
+  /// failed attempt, a socket handshake or an incoming data event.
+  ///
+  /// Return a stream of GraphQL response objects. Its subscription owns the
+  /// operation, so cancellation must stop delivery and any pending retries.
+  /// If the client has no send hook, leave `onQueued` unused. In that case
+  /// the listener will receive data without resubscription notifications.
+  const factory GraphQLSubscriptionTransport.fromCallback(
+    GraphQLSubscriptionCallback open,
+  ) = _CallbackSubscriptionTransport;
+
   /// Starts [request]. Canceling the returned stream must stop the operation.
   ///
   /// Yield GraphQL errors inside response objects. Use stream errors for
@@ -86,6 +111,22 @@ abstract interface class GraphQLSubscriptionTransport {
   /// If the transport reconnects, call [GraphQLRequest.notifyResubscribed]
   /// whenever it queues another subscription for the same listener.
   Stream<Map<String, Object?>> subscribe(GraphQLRequest request);
+}
+
+final class const _CallbackSubscriptionTransport(
+  final GraphQLSubscriptionCallback open,
+) implements GraphQLSubscriptionTransport {
+  @override
+  Stream<Map<String, Object?>> subscribe(GraphQLRequest request) {
+    var sent = false;
+    return open(
+      request.toJson(),
+      onQueued: () {
+        if (sent) request.notifyResubscribed();
+        sent = true;
+      },
+    );
+  }
 }
 
 /// Executes GraphQL documents and typed operations.

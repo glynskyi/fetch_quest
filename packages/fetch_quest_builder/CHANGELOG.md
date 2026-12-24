@@ -1,3 +1,8 @@
+## 0.0.6
+
+- Use Fetch Quest 0.0.12 for the compiler and runtime. Existing generated subscriptions work with the new callback transport.
+- [Run Fetch Quest and graphql_codegen together](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md#run-both-generators-in-one-build). The integration test builds both libraries from one schema, checks their outputs and compares query decoding and mutation variables on `build` 4.
+
 ## 0.0.5
 
 - Use Fetch Quest 0.0.11. Existing generated subscriptions can pass a listener-specific `onResubscribe` callback through the client without regenerating the library.
