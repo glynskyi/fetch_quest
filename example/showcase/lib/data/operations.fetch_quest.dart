@@ -12,7 +12,7 @@ final class const Discover({
   required final int page,
   final fq.Optional<String?> search = const fq.Optional.absent(),
   required final bool withPulse,
-}) implements fq.Operation<DiscoverData> {
+}) implements fq.GraphQLQuery<DiscoverData> {
   @override
   String get document =>
       "query Discover(\$medium: MediaType!, \$sort: MediaSort!, \$page: Int!, \$search: String, \$withPulse: Boolean!) { catalog: Page(page: \$page, perPage: 12) { pageInfo { hasNextPage } media(type: \$medium, sort: [\$sort], search: \$search, isAdult: false) { ...TitleDetails stats { scoreDistribution { score amount } } } } pulse: Page(page: 1, perPage: 4) @include(if: \$withPulse) { activities(type_in: [ANIME_LIST, MANGA_LIST, TEXT], sort: [ID_DESC]) { __typename ... on ListActivity { id category: type createdAt likeCount replyCount } ...PostStats } } posts: Page(page: 1, perPage: 2) @include(if: \$withPulse) { activities(type: TEXT, sort: [ID_DESC]) { __typename ...PostStats } } }\n"
