@@ -119,6 +119,7 @@ final class _Reachable {
   }
 }
 
+typedef _Field = ({FieldNode node, String owner});
 typedef _Source = ({SelectionSetNode set, String owner, bool conditional});
 typedef _Occurrence = ({
   FieldNode node,
@@ -194,6 +195,11 @@ final class _OperationCompiler {
         at: op.name,
       );
     }
+    for (final shapeOnly in const [false, true]) {
+      _checkMerges([(op.selectionSet, root)], shapeOnly: shapeOnly);
+    }
+    // Merging and projection have separate budgets.
+    _selectionCount = 0;
     final fields = _project(grouped, root, 0);
     for (final entry in variables.entries) {
       if (!values.used.contains(entry.key)) {
@@ -414,15 +420,14 @@ final class _OperationCompiler {
     }
   }
 
-  void _charge(int count) {
+  void _charge(int count, {int limit = 100000}) {
     _selectionCount += count;
-    if (_selectionCount > 100000) {
-      fail('Operation exceeds 100000 expanded selections.');
+    if (_selectionCount > limit) {
+      fail('Operation exceeds $limit expanded selections.');
     }
   }
 
-  _Group _collect(String parent, List<_Source> sources, {int shapeDepth = 0}) {
-    if (shapeDepth > 128) fail('Selection nesting exceeds 128.');
+  _Group _collect(String parent, List<_Source> sources) {
     final grouped = <String, List<_Occurrence>>{};
     final spreads = <_Spread>[];
     final expanded = <(String, bool, String)>{};
@@ -449,7 +454,7 @@ final class _OperationCompiler {
             (spread?.typeCondition ?? inline?.typeCondition)?.on.name.value ??
             source.owner;
         var narrowed = applies;
-        if (shapeDepth == 0 && owner != parent && owner != source.owner) {
+        if (owner != parent && owner != source.owner) {
           narrowed = (applies ?? schema.possibleTypes(parent)).intersection(
             schema.possibleTypes(owner),
           );
@@ -463,7 +468,7 @@ final class _OperationCompiler {
             ))) {
           continue;
         }
-        if (spread != null && !conditional && shapeDepth == 0) {
+        if (spread != null && !conditional) {
           spreads.add((name: spread.name.value, applies: narrowed));
         }
         visit(
@@ -481,59 +486,94 @@ final class _OperationCompiler {
     for (final source in sources) {
       visit(source, 0, null);
     }
-    for (final MapEntry(key: key, value: entries) in grouped.entries) {
-      if (entries.length > 1) _checkMerge(key, entries, shapeDepth);
-    }
     return (fields: grouped, spreads: spreads);
   }
 
-  void _checkMerge(String key, List<_Occurrence> entries, int shapeDepth) {
-    final firstType = _definitions[entries.first.node]!.type;
-    final owners = <String, FieldNode>{};
-    FieldNode? abstractField;
-    for (final entry in entries) {
-      final field = entry.node;
-      // Different concrete parents can name different fields, but even
-      // mutually exclusive response keys must have compatible shapes.
-      final other =
-          abstractField ??
-          (_abstract(entry.owner) ? entries.first.node : owners[entry.owner]);
-      if (!_sameShape(firstType, _definitions[field]!.type) ||
-          shapeDepth == 0 &&
-              other != null &&
-              (other.name.value != field.name.value ||
-                  !_sameArguments(other, field))) {
-        fail(
-          'Conflicting fields for response key "$key". Use distinct aliases.',
-          at: field.name,
-        );
-      }
-      if (shapeDepth == 0 && _abstract(entry.owner)) {
-        if (abstractField == null &&
-            owners.values.any(
-              (e) =>
-                  e.name.value != field.name.value || !_sameArguments(e, field),
-            )) {
-          fail('Conflicting fields for response key "$key".', at: field.name);
+  final _fieldIds = Map<FieldNode, int>.identity();
+  final _merged = <(bool, String)>{};
+
+  // GraphQL checks every branch, even one that can never match. Projection
+  // skips those, so it cannot enforce this rule. Fields with one response key
+  // need the same shape in all branches. Those that one object can have must
+  // also be the same field with the same arguments.
+  void _checkMerges(
+    Iterable<(SelectionSetNode, String)> sets, {
+    required bool shapeOnly,
+  }) {
+    final keys = <String, List<_Field>>{};
+    final visited = <String>{};
+    void visit(SelectionSetNode set, String owner) {
+      for (final node in set.selections) {
+        // This also walks branches that never match. It builds no models, so
+        // it can afford a higher limit.
+        _charge(1, limit: 1000000);
+        switch (node) {
+          case FieldNode():
+            final key = (node.alias ?? node.name).value;
+            (keys[key] ??= []).add((node: node, owner: owner));
+          case InlineFragmentNode():
+            final type = node.typeCondition?.on.name.value;
+            visit(node.selectionSet, type ?? owner);
+          case FragmentSpreadNode():
+            if (!visited.add(node.name.value)) continue;
+            final fragment = fragments[node.name.value]!;
+            visit(fragment.selectionSet, fragment.typeCondition.on.name.value);
         }
-        abstractField = field;
       }
-      owners[entry.owner] = field;
     }
-    // Per-object projection splits branches below distinct type conditions.
-    // GraphQL still requires matching nested response shapes across them.
-    // They can refer to different fields with the same response name.
-    if (entries.first.node.selectionSet != null &&
-        (shapeDepth > 0 || entries.any((e) => e.applies != null))) {
-      _collect(baseType(firstType), [
-        for (final entry in entries)
-          (
-            set: entry.node.selectionSet!,
-            owner: baseType(_definitions[entry.node]!.type),
-            conditional: false,
-          ),
-      ], shapeDepth: shapeDepth + 1);
+
+    for (final (set, owner) in sets) {
+      visit(set, owner);
     }
+    for (final MapEntry(key: key, value: fields) in keys.entries) {
+      for (final group in shapeOnly ? [fields] : _sharedParents(fields)) {
+        // Shared fragments repeat the same groups. Checking each one once keeps
+        // nested fragments from multiplying the work.
+        final ids = [
+          for (final (:node, owner: _) in group)
+            _fieldIds[node] ??= _fieldIds.length,
+        ]..sort();
+        if (!_merged.add((shapeOnly, ids.join(',')))) continue;
+        final first = group.first.node;
+        for (final (:node, owner: _) in group.skip(1)) {
+          final same =
+              _sameShape(_definitions[first]!.type, _definitions[node]!.type) &&
+              (shapeOnly ||
+                  first.name.value == node.name.value &&
+                      _sameArguments(first, node));
+          if (!same) {
+            fail(
+              'Conflicting fields for response key "$key". '
+              'Use distinct aliases.',
+              at: node.name,
+            );
+          }
+        }
+        if (first.selectionSet == null) continue;
+        _checkMerges([
+          for (final (:node, owner: _) in group)
+            (node.selectionSet!, baseType(_definitions[node]!.type)),
+        ], shapeOnly: shapeOnly);
+      }
+    }
+  }
+
+  // An object can only be one concrete type, but any object might match an
+  // interface or union.
+  List<List<_Field>> _sharedParents(List<_Field> fields) {
+    if (fields.length == 1) return [fields];
+    final shared = <_Field>[];
+    final concrete = <String, List<_Field>>{};
+    for (final field in fields) {
+      final group = _abstract(field.owner)
+          ? shared
+          : concrete[field.owner] ??= [];
+      group.add(field);
+    }
+    if (concrete.isEmpty) return [shared];
+    return [
+      for (final group in concrete.values) [...shared, ...group],
+    ];
   }
 
   bool _sameShape(TypeNode a, TypeNode b) {

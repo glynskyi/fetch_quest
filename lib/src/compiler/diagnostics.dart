@@ -4,7 +4,7 @@ import 'package:source_span/source_span.dart';
 
 DocumentNode parseSource(String source, String path) {
   try {
-    return parseString(source, url: Uri.file(path));
+    return parse(_Source(source, url: Uri.file(path)));
   } on SourceSpanException catch (error) {
     fail(error.message, span: error.span, path: path);
   } on RangeError {
@@ -14,6 +14,43 @@ DocumentNode parseSource(String source, String path) {
   } on FormatException catch (error) {
     fail(error.message, path: path);
   }
+}
+
+/// Rewrites the string literals that gql 1.0.1 decodes incorrectly. The scanner
+/// still reads the original characters, so errors keep their position.
+final class _Source extends SourceFile {
+  _Source(this._text, {super.url}) : super.fromString(_text);
+
+  final String _text;
+
+  @override
+  String getText(int start, [int? end]) {
+    final text = _text.substring(start, end);
+    if (text.length < 2 || !text.startsWith('"')) return text;
+    if (text.startsWith('"""')) return _blockString(text);
+    // The parser would decode the "u0041" after an escaped backslash too.
+    return text.replaceAll(r'\\', r'\u005C');
+  }
+}
+
+final _newline = RegExp(r'\r\n|[\n\r]');
+final _indentation = RegExp(r'[ \t]*');
+
+// The parser strips the common indent from the opening line as well. Move that
+// line down and indent it like the others, which does not change the value.
+String _blockString(String literal) {
+  final lines = literal.substring(3, literal.length - 3).split(_newline);
+  int leading(String line) => _indentation.matchAsPrefix(line)!.end;
+  if (leading(lines.first) == lines.first.length) return literal;
+  int? indent;
+  for (final line in lines.skip(1)) {
+    final width = leading(line);
+    if (width < line.length && (indent == null || width < indent)) {
+      indent = width;
+    }
+  }
+  if (indent == null || indent == 0) return literal;
+  return '"""\n${' ' * indent}${literal.substring(3)}';
 }
 
 Never fail(String message, {NameNode? at, SourceSpan? span, String? path}) {

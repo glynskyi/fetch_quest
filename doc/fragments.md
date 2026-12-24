@@ -69,6 +69,8 @@ Reserved names and collisions can add numeric suffixes. Inspect the generated
 declarations after adding aliases or combining libraries.
 
 The compiler limits each operation to 100,000 expanded selections. It also
-allows up to 100,000 selections to build the interfaces that operation uses.
+allows up to 100,000 selections to build the interfaces that operation uses,
+and 1,000,000 to check that fields merge, including in branches that can never
+match.
 Repeated spreads of a single fragment share its definition. Many wrapper
 fragments that each repeat a large shape can reach the interface limit.

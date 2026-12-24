@@ -2,6 +2,9 @@
 
 - Use [custom directives](https://github.com/glynskyi/fetch_quest/blob/main/README.md#custom-directives) declared in your schema, such as Shopify's `@inContext` and Hasura's `@cached`. They work on operations, fields, fragments and variable definitions. The compiler checks their locations, arguments, variables and repeated uses.
 - Validation points to the exact position of an undeclared, misplaced or repeated directive. `@defer` and `@stream` remain unsupported even if the schema declares them, because the client expects a single response.
+- Fix string literals that reached the server with different text. A block string with text on its opening line lost characters when the next lines were indented, so `"""Dear team,` could arrive as `ar team,`. An escaped backslash followed by `u0041` became `A`. Regenerate clients that use such literals.
+- Reject conflicting fields in fragments for types that can never match, and between an interface and an unrelated type. These queries passed validation, but GraphQL servers refuse them. Use distinct aliases.
+- Parse large schemas in less than half the time.
 
 ## 0.0.13
 
