@@ -83,7 +83,7 @@ subscription Watch { changed }
         'app|lib/api.fetch_quest.dart': decodedMatches(
           allOf(
             contains('implements fq.GraphQLQuery<ReadData>'),
-            contains('implements fq.Operation<AddData>'),
+            contains('implements fq.GraphQLMutation<AddData>'),
             contains('implements fq.Subscription<WatchData>'),
           ),
         ),

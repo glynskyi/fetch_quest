@@ -89,9 +89,41 @@ The stage describes delivery as observed by the client. A response alone cannot 
 
 Run `dart run example/mutation_outcome.dart` from the repository root. The [offline example](../example/mutation_outcome.dart) attempts `EditBook` once. If the outcome is uncertain, it runs `GetBook` once with the same book ID and a separate five-second deadline. It never replays the edit. The reported stage and HTTP status describe the original mutation.
 
+Import `package:fetch_quest/reconciliation.dart` to opt in. Regenerate your client so the write implements `GraphQLMutation<T>`. Pass a generated query for the same entity and supply your server's rejection policy. In this example the server guarantees that `GRAPHQL_VALIDATION_FAILED` means execution never started. A generic error or a null result can also follow a committed write, so only classify a response as rejected when your API guarantees it.
+
+```dart
+const edit = EditBook(
+  id: '42',
+  patch: BookPatch(status: Optional.value(Status.PUBLISHED)),
+);
+final outcome = await reconcileMutation(
+  client,
+  edit,
+  query: GetBook(id: edit.id),
+  isRejected: (result) =>
+      result.data == null &&
+      result.errors.any(
+        (error) => error.extensions?['code'] == 'GRAPHQL_VALIDATION_FAILED',
+      ),
+  confirms: (data) =>
+      data.editBook.id == edit.id && data.editBook.status == Status.PUBLISHED,
+  matches: (data) =>
+      data.book?.id == edit.id && data.book?.status == Status.PUBLISHED,
+  writeTimeout: const Duration(seconds: 15),
+  readTimeout: const Duration(seconds: 5),
+);
+```
+
+The write uses the client's deadline unless you override it. The query gets a fresh deadline, five seconds by default. Allow time for both steps. A timeout on the combined future can hide the query result while the operation continues.
+
+Switch on `outcome.state`. Only `MutationState.confirmed` acknowledges the write. The helper skips the query for `confirmed`, `notSent` and `rejected`. Otherwise the query yields `observed` or `uncertain`. Both success predicates require non-null data, no GraphQL errors and a 2xx status when available. Keep the predicates free of side effects. Exceptions they throw propagate to the caller.
+
+Inspect `outcome.write` and the optional `outcome.read` separately. Each retains the typed `result` with any GraphQL errors or the original transport or protocol `exception`, along with its own `stage` and `statusCode`. Treat these payloads as sensitive.
+
 | Scenario | Stage | Mock writes | Recovery read | Caller action |
 | --- | --- | --- | --- | --- |
 | Session expired during header lookup | `beforeSend` | 0 | Skipped | Sign in and let the user submit again. |
+| Validation rejected the edit | `response` | 0 | Skipped | Fix the request. |
 | Connection refused | `inFlight` | 0 | Draft | Keep the edit pending. |
 | Reply lost or timed out after the write | `inFlight` | 1 | Published | Show the current state. |
 | Incomplete JSON with HTTP 200 | `response` | 1 | Published | Show the current state. |

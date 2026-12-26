@@ -76,3 +76,58 @@ String writeTime(Duration time) {
 }
 
 String _two(int number) => number.toString().padLeft(2, '0');
+
+/// Maps a strict Gregorian date to an existing application type [T].
+///
+/// [fromParts] receives a valid calendar date. [toParts] returns its original
+/// calendar fields, including when a model uses a local DateTime internally.
+/// Do not convert an instant to UTC before extracting those fields.
+final class const DateAdapter<T extends Object>({
+  required final T Function(int year, int month, int day) fromParts,
+  required final ({int year, int month, int day}) Function(T value) toParts,
+}) {
+  /// Decodes `YYYY-MM-DD`. Invalid input fails before [fromParts] is called.
+  T read(Object? input) {
+    final date = readDate(input);
+    return fromParts(date.year, date.month, date.day);
+  }
+
+  /// Encodes the model's date, throwing [ArgumentError] for invalid fields.
+  String write(T value) {
+    final (:year, :month, :day) = toParts(value);
+    if (year >= 1 &&
+        year <= 9999 &&
+        month >= 1 &&
+        month <= 12 &&
+        day >= 1 &&
+        day <= 31) {
+      final date = DateTime.utc(year, month, day);
+      if (date.day == day) return writeDate(date);
+    }
+    throw ArgumentError('Expected a valid Gregorian date in years 0001–9999.');
+  }
+}
+
+/// Maps a strict minute-precision time to an existing application type [T].
+///
+/// [fromParts] receives a valid 24-hour time. [toParts] supplies the hour and
+/// minute separately so that invalid fields cannot roll into the next hour.
+final class const TimeAdapter<T extends Object>({
+  required final T Function(int hour, int minute) fromParts,
+  required final ({int hour, int minute}) Function(T value) toParts,
+}) {
+  /// Decodes `HH:mm`. Invalid input fails before [fromParts] is called.
+  T read(Object? input) {
+    final time = readTime(input);
+    return fromParts(time.inHours, time.inMinutes % 60);
+  }
+
+  /// Encodes the model's time, throwing [ArgumentError] for invalid fields.
+  String write(T value) {
+    final (:hour, :minute) = toParts(value);
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+      throw ArgumentError('Expected hour 0–23 and minute 0–59.');
+    }
+    return '${_two(hour)}:${_two(minute)}';
+  }
+}

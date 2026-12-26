@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:fetch_quest/fetch_quest.dart';
+import 'package:fetch_quest/reconciliation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
+import '../example/books.g.dart';
 import '../example/mutation_outcome.dart'
     show NextStep, Outcome, SessionExpired, publishBook;
 
@@ -24,6 +26,7 @@ Future<Outcome> _attempt(
   _Reply? read,
   Object? headerError,
   Duration requestTimeout = _long,
+  Duration? writeTimeout,
   Duration readTimeout = _long,
 }) async {
   final sends = <Map<String, Object?>>[];
@@ -45,12 +48,19 @@ Future<Outcome> _attempt(
   addTearDown(client.close);
 
   try {
-    return await publishBook(client, readTimeout: readTimeout);
+    return await publishBook(
+      client,
+      writeTimeout: writeTimeout,
+      readTimeout: readTimeout,
+    );
   } finally {
     // Assert outside the mock so a failed assertion cannot be caught as a
     // transport failure by the reconciliation logic.
     expect(sends.map((body) => body['operationName']), [
-      if (headerError == null && readTimeout > Duration.zero) 'EditBook',
+      if (headerError == null &&
+          readTimeout > Duration.zero &&
+          (writeTimeout ?? requestTimeout) > Duration.zero)
+        'EditBook',
       if (read != null) 'GetBook',
     ]);
     for (final body in sends) {
@@ -64,6 +74,92 @@ Future<Outcome> _attempt(
 }
 
 void main() {
+  test('a validation rejection needs no recovery query', () async {
+    const body =
+        '{"errors":[{"message":"Invalid edit",'
+        '"extensions":{"code":"GRAPHQL_VALIDATION_FAILED"}}]}';
+    expect(await _attempt(() => http.Response(body, 400, headers: _graphql)), (
+      stage: GraphQLRequestStage.response,
+      status: 400,
+      next: NextStep.fixRequest,
+    ));
+  });
+
+  test('a write override expires independently of the read deadline', () async {
+    final outcome = await _attempt(
+      () => Completer<http.Response>().future,
+      writeTimeout: _short,
+      read: () async {
+        await Future<void>.delayed(_short * 2);
+        return http.Response(_snapshot, 200);
+      },
+    ).timeout(const Duration(seconds: 3));
+    expect(outcome.next, NextStep.showObservedState);
+  });
+
+  test(
+    'a failed query retains both exceptions and their HTTP statuses',
+    () async {
+      final httpClient = MockClient(
+        (request) async => request.body.contains('EditBook')
+            ? http.Response('{"data":{"editBook":{}},$_partial}', 200)
+            : http.Response('', 502),
+      );
+      addTearDown(httpClient.close);
+      final client = GraphQLClient.http(
+        Uri.https('books.example'),
+        client: httpClient,
+      );
+      addTearDown(client.close);
+      final outcome = await reconcileMutation(
+        client,
+        const EditBook(id: '42', patch: BookPatch()),
+        query: const GetBook(id: '42'),
+        isRejected: (_) => fail('no typed response'),
+        confirms: (_) => fail('write failed'),
+        matches: (_) => fail('read failed'),
+      );
+      expect(outcome.state, MutationState.uncertain);
+      expect(outcome.write.statusCode, 200);
+      final error = outcome.write.exception as GraphQLProtocolException;
+      expect(error.rawResult!.errors.single.message, 'Incomplete');
+      expect(outcome.read!.exception, isA<GraphQLTransportException>());
+      expect(outcome.read!.statusCode, 502);
+    },
+  );
+
+  test(
+    'partial write data and the observed snapshot remain available',
+    () async {
+      final httpClient = MockClient(
+        (request) async => http.Response(
+          request.body.contains('EditBook')
+              ? '{"data":{"editBook":$_published},$_partial}'
+              : _snapshot,
+          200,
+        ),
+      );
+      addTearDown(httpClient.close);
+      final client = GraphQLClient.http(
+        Uri.https('books.example'),
+        client: httpClient,
+      );
+      addTearDown(client.close);
+      final outcome = await reconcileMutation(
+        client,
+        const EditBook(id: '42', patch: BookPatch()),
+        query: const GetBook(id: '42'),
+        isRejected: (_) => false,
+        confirms: (_) => fail('partial data cannot confirm a write'),
+        matches: (data) => data.book?.id == '42',
+      );
+      expect(outcome.state, MutationState.observed);
+      expect(outcome.write.result!.data!.editBook.id, '42');
+      expect(outcome.write.result!.errors.single.message, 'Incomplete');
+      expect(outcome.read!.result!.data!.book?.status, Status.PUBLISHED);
+    },
+  );
+
   test('only an expired session before handoff prompts sign-in', () async {
     final expired = SessionExpired();
     for (final (error, next) in [
@@ -183,7 +279,11 @@ void main() {
     late.complete(http.Response(_snapshot, 200));
   });
 
-  test('validate the recovery deadline before any write', () async {
+  test('validate both deadlines before any write', () async {
+    await expectLater(
+      _attempt(() => http.Response(_edit, 200), writeTimeout: Duration.zero),
+      throwsArgumentError,
+    );
     await expectLater(
       _attempt(() => http.Response(_edit, 200), readTimeout: Duration.zero),
       throwsArgumentError,

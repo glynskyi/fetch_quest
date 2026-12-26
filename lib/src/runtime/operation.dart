@@ -17,8 +17,14 @@ abstract interface class Operation<T> {
 ///
 /// Generated queries implement this interface so they can be passed to
 /// `GraphQLClient.watchQuery` as well as `GraphQLClient.execute`. Generated
-/// mutations implement only [Operation] to prevent accidental repeat writes.
+/// mutations implement [GraphQLMutation] to prevent accidental repeat writes.
 abstract interface class GraphQLQuery<T> implements Operation<T> {}
+
+/// A generated mutation, accepted by both `GraphQLClient.execute` and
+/// `reconcileMutation` in the optional reconciliation library.
+///
+/// Only a [GraphQLQuery] can be used as the follow-up read.
+abstract interface class GraphQLMutation<T> implements Operation<T> {}
 
 /// A named GraphQL subscription and its decoder for each event.
 abstract interface class Subscription<T> {

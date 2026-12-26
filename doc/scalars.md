@@ -72,6 +72,40 @@ A decoding failure at `GraphQLRequestStage.response` retains the envelope in
 `rawResult`. A query fails its future, and a subscription emits an error and
 ends. Avoid logging the raw response because it may contain private data.
 
+## Keep your calendar models
+
+When a UI already uses a calendar type, use `DateAdapter<T>` or
+`TimeAdapter<T>` from `package:fetch_quest/temporal.dart` in the codec library.
+Keep the same model types and top-level codec names in your scalar mapping.
+The [timetable example](../example/temporal/models.dart) exposes the adapter
+methods as functions. Its [mapping](../example/temporal/models.yaml) works in
+the CLI and build_runner.
+
+```dart
+final _time = TimeAdapter<ClockTime>(
+  fromParts: ClockTime.new,
+  toParts: (value) => (hour: value.hour, minute: value.minute),
+);
+
+final readClock = _time.read;
+final writeClock = _time.write;
+```
+
+Decoding checks the wire value before constructing your model. Encoding
+checks the fields independently. For example, `ClockTime(1, -1)` is invalid
+even though a `Duration` would turn it into 59 minutes.
+
+A day selected in local time can fall on a different day in UTC. For a
+date-only field, return the original year, month and day from `toParts`.
+The adapter uses those fields directly. It cannot detect an invalid date
+that a constructor already normalized. If your model accepts raw integers,
+pass those fields to the adapter before constructing a `DateTime`.
+
+```sh
+dart run fetch_quest generate --schema example/temporal/schema.graphqls --scalars example/temporal/models.yaml --output example/temporal/models.g.dart --check example/temporal/schedule.graphql
+dart run example/temporal/adapted.dart
+```
+
 ## Choosing the Dart type
 
 Use a single public, non-nullable Dart type name. Fetch Quest handles lists and nullability. An `[Instant]!` result becomes `List<DateTime?>`. For an optional `Instant` input, omission leaves the JSON key out and `Optional.value(null)` sends an explicit null. Neither calls the encoder.

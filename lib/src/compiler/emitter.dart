@@ -199,7 +199,7 @@ final class _Emitter {
       _parameterMembers(operation.variables, names),
       interfaceName: switch (operation.kind) {
         OperationType.query => 'fq.GraphQLQuery<$resultName>',
-        OperationType.mutation => 'fq.Operation<$resultName>',
+        OperationType.mutation => 'fq.GraphQLMutation<$resultName>',
         OperationType.subscription => 'fq.Subscription<$resultName>',
       },
     );

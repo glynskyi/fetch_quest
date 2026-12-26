@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:fetch_quest/fetch_quest.dart';
+import 'package:fetch_quest/reconciliation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -25,78 +26,49 @@ const _edit = EditBook(
   patch: BookPatch(status: Optional.value(Status.PUBLISHED)),
 );
 
-bool _published(GraphQLResult<Object?> result, FragmentBookSummary? book) {
-  final status = result.statusCode;
-  if (status != null && (status < 200 || status >= 300)) return false;
-  return result.errors.isEmpty &&
-      book?.id == _edit.id &&
-      book?.status == Status.PUBLISHED;
-}
-
-Outcome _failure(GraphQLRequestStage? stage, int? status, Object? cause) {
-  // Only a known failure before handoff rules out delivery of this attempt.
-  final next = switch (stage) {
-    GraphQLRequestStage.beforeSend when cause is SessionExpired =>
-      NextStep.signIn,
-    GraphQLRequestStage.beforeSend => NextStep.fixRequest,
-    _ => NextStep.keepPending,
-  };
-  return (stage: stage, status: status, next: next);
-}
-
-Future<Outcome> _attempt(GraphQLClient client) async {
-  try {
-    final result = await client.execute(_edit);
-    return (
-      stage: GraphQLRequestStage.response,
-      status: result.statusCode,
-      next: _published(result, result.data?.editBook)
-          ? NextStep.showConfirmedEdit
-          : NextStep.keepPending,
-    );
-  } on GraphQLTransportException catch (error) {
-    return _failure(error.requestStage, error.statusCode, error.cause);
-  } on GraphQLProtocolException catch (error) {
-    return _failure(error.requestStage, error.statusCode, error.cause);
-  }
-}
+bool _published(FragmentBookSummary? book) =>
+    book?.id == _edit.id && book?.status == Status.PUBLISHED;
 
 /// Try one edit. If its outcome is uncertain, read the same book once.
 Future<Outcome> publishBook(
   GraphQLClient client, {
+  Duration? writeTimeout,
   Duration readTimeout = const Duration(seconds: 5),
 }) async {
-  if (readTimeout <= Duration.zero) {
-    throw ArgumentError.value(readTimeout, 'readTimeout', 'Must be positive.');
-  }
-  final attempt = await _attempt(client);
-  if (attempt.next != NextStep.keepPending) return attempt;
-
-  try {
-    final result = await client.execute(
-      GetBook(id: _edit.id),
-      timeout: readTimeout,
-    );
-    // Another writer may have published it. Never credit this edit or
-    // trigger one-time side effects based on a snapshot.
-    if (_published(result, result.data?.book)) {
-      return (
-        stage: attempt.stage,
-        status: attempt.status,
-        next: NextStep.showObservedState,
-      );
-    }
-    // A draft may be stale or the original edit may still be running.
-    return attempt;
-  } on GraphQLTransportException {
-    return attempt;
-  } on GraphQLProtocolException {
-    return attempt;
-  }
+  final outcome = await reconcileMutation(
+    client,
+    _edit,
+    query: GetBook(id: _edit.id),
+    // This server uses this code only for errors before execution.
+    isRejected: (result) =>
+        result.data == null &&
+        result.errors.any(
+          (error) => error.extensions?['code'] == 'GRAPHQL_VALIDATION_FAILED',
+        ),
+    confirms: (data) => _published(data.editBook),
+    matches: (data) => _published(data.book),
+    writeTimeout: writeTimeout,
+    readTimeout: readTimeout,
+  );
+  final write = outcome.write;
+  final error = write.exception;
+  final next = switch (outcome.state) {
+    MutationState.notSent
+        when error is GraphQLTransportException &&
+            error.cause is SessionExpired =>
+      NextStep.signIn,
+    MutationState.notSent || MutationState.rejected => NextStep.fixRequest,
+    MutationState.confirmed => NextStep.showConfirmedEdit,
+    // Another writer may have published it. Avoid one-time side effects.
+    MutationState.observed => NextStep.showObservedState,
+    MutationState.uncertain => NextStep.keepPending,
+  };
+  return (stage: write.stage, status: write.statusCode, next: next);
 }
 
 enum _Scenario {
   expiredSession,
+  invalidEdit,
   refusedConnection,
   lostReply,
   timeoutAfterWrite,
@@ -117,6 +89,13 @@ Future<void> main() async {
         return http.Response(
           '{"data":{"book":{"id":"42","label":"A Small Planet",'
           '"subtitle":null,"status":"$status","authors":[]}}}',
+          200,
+        );
+      }
+      if (scenario == _Scenario.invalidEdit) {
+        return http.Response(
+          '{"errors":[{"message":"Invalid edit",'
+          '"extensions":{"code":"GRAPHQL_VALIDATION_FAILED"}}]}',
           200,
         );
       }
@@ -142,14 +121,16 @@ Future<void> main() async {
     final client = GraphQLClient.http(
       Uri.https('books.example', '/graphql'),
       client: httpClient,
-      requestTimeout: const Duration(milliseconds: 100), // Offline demo only.
       requestHeaders: (_) {
         if (scenario == _Scenario.expiredSession) throw SessionExpired();
         return const {};
       },
     );
     try {
-      final outcome = await publishBook(client);
+      final outcome = await publishBook(
+        client,
+        writeTimeout: const Duration(milliseconds: 100),
+      ); // Offline demo only.
       print(
         '${scenario.name}: ${outcome.stage?.name}, HTTP ${outcome.status}, '
         'mock writes $writes, reads $reads -> ${outcome.next.name}',

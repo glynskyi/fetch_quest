@@ -16,13 +16,16 @@ import '../example/catalog.g.dart' show WatchCatalog, WatchCatalogData;
 void main() {
   test('only generated queries support event-driven refresh', () {
     const GraphQLQuery<GetBookData> query = GetBook(id: '42');
-    const Operation<EditBookData> mutation = EditBook(
+    const GraphQLMutation<EditBookData> mutation = EditBook(
       id: '42',
       patch: BookPatch(),
     );
     const Subscription<WatchCatalogData> subscription = WatchCatalog();
 
     expect(query, isA<Operation<GetBookData>>());
+    expect(mutation, isA<Operation<EditBookData>>());
+    expect(query, isNot(isA<GraphQLMutation<Object?>>()));
+    expect(subscription, isNot(isA<GraphQLMutation<Object?>>()));
     expect(mutation, isNot(isA<GraphQLQuery<Object?>>()));
     expect(subscription, isNot(isA<GraphQLQuery<Object?>>()));
     expect(subscription, isNot(isA<Operation<Object?>>()));

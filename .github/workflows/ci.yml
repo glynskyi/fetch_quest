@@ -62,7 +62,8 @@ jobs:
           dart test -p chrome test/subscription_browser_test.dart
           test/subscription_test.dart test/reconcile_test.dart
           test/adapter_test.dart test/readings_test.dart test/watch_query_test.dart
-          test/recovery_test.dart test/temporal_test.dart test/mutation_outcome_test.dart
+          test/recovery_test.dart test/temporal_test.dart test/temporal_adapter_test.dart
+          test/mutation_outcome_test.dart
           test/migration_test.dart test/http_options_test.dart test/partial_data_test.dart
         if: matrix.sdk == 'stable'
       - run: dart run fetch_quest generate --schema example/schema.graphql --output example/books.g.dart --check example/books.graphql
@@ -70,6 +71,8 @@ jobs:
       - run: dart run fetch_quest generate --schema example/readings.graphqls --output example/readings.g.dart --check example/readings.graphql
       - run: dart run fetch_quest generate --schema example/live_subscription/schema.graphqls --output example/live_subscription/transit.g.dart --check example/live_subscription/transit.graphql
       - run: dart run fetch_quest generate --schema example/temporal/schema.graphqls --scalars example/temporal/scalars.yaml --output example/temporal/schedule.g.dart --check example/temporal/schedule.graphql
+      - run: dart run fetch_quest generate --schema example/temporal/schema.graphqls --scalars example/temporal/models.yaml --output example/temporal/models.g.dart --check example/temporal/schedule.graphql
+      - run: dart run example/temporal/adapted.dart
       - run: dart run example/example.dart
       - run: dart run example/recovery.dart
       - run: dart run example/temporal/schedule.dart

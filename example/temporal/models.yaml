@@ -1,0 +1,11 @@
+scalars:
+  Date:
+    type: ServiceDay
+    import: models.dart
+    fromJsonFunctionName: readDay
+    toJsonFunctionName: writeDay
+  Time:
+    type: ClockTime
+    import: models.dart
+    fromJsonFunctionName: readClock
+    toJsonFunctionName: writeClock

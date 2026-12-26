@@ -65,7 +65,7 @@ final class const GetBookDataBookAuthors({
 final class const EditBook({
   required final String id,
   required final BookPatch patch,
-}) implements fq.Operation<EditBookData> {
+}) implements fq.GraphQLMutation<EditBookData> {
   @override
   String get document =>
       "mutation EditBook(\$id: ID!, \$patch: BookPatch!) { editBook(id: \$id, patch: \$patch) { ...BookSummary } }\n"

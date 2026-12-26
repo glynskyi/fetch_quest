@@ -1,3 +1,8 @@
+## 0.0.9
+
+- Generate `GraphQLMutation<T>` for mutations with Fetch Quest 0.0.15. Use a generated mutation and query together with [`reconcileMutation`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#can-i-submit-the-edit-again). Both still work with `execute`.
+- Use the existing scalar manifest to map [app-owned calendar types](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#keep-your-calendar-models) through strict date and time adapters.
+
 ## 0.0.8
 
 - Generate with Fetch Quest 0.0.14. Both workflows validate schema-defined directives, preserve escaped and multiline string values, and check conflicting fields across fragments.

@@ -234,29 +234,42 @@ Updates can arrive while a refresh is in flight. If the server supplies revision
 
 ### When each field has a timestamp
 
-The [ride example](../example/readings.dart) uses a generated query and
-subscription that share a [sample fragment](../example/readings.graphql).
-After a reconnect, the query returns a mix of older and newer readings.
+The [offline ride](../example/recovery.dart) selects the same
+[sample fragment](../example/readings.graphql) in both operations. If your
+server exposes one latest-reading field with a sensor argument, use a
+different alias for each sensor. Select both the value and the timestamp
+under each alias. Verify that both operations use the same clock, precision
+and starting point for each sensor.
 
-| Source | Speed | Cadence |
-| --- | --- | --- |
-| Live event | 24 km/h at 5 s | 75 rpm at 2 s |
-| Delayed query | 20 km/h at 3 s | 80 rpm at 4 s |
-| After merging | 24 km/h | 80 rpm |
+The [merge function](../example/readings.dart) compares each sample only
+with the last accepted sample for that sensor. Here the connection drops
+before any event arrives. Resubscribing starts a read while the feed is quiet.
 
-Compare the time for each reading with the last accepted time for that
-field. The example keeps the first sample on a tie, treats null as no
-sample and accepts zero. It rejects partial responses. A second query
-supersedes an earlier failure, but either query can still supply a newer
-reading. Cancel the feed before switching rides or signing out.
+| Source | Speed | Cadence | Emitted (km/h, rpm) |
+| --- | --- | --- | --- |
+| Initial query | 20 at 1 s | 75 at 1 s | 20, 75 |
+| Live event | 24 at 5 s | omitted | 24, 75 |
+| Delayed recovery query | 21 at 3 s | 80 at 4 s | 24, 80 |
+| Conflicting event | 30 at 5 s | 90 at 4 s | No change |
+| Live event | null | 82 at 6 s | 24, 82 |
 
-This policy assumes the query and stream use the same clock, precision
-and starting point for each field. Check that guarantee with your server.
-If null represents a deletion, include its timestamp in the response too.
+Only a strictly newer sample replaces the current one. Zero is valid.
+An omitted or null sample leaves both the value and time unchanged.
+The first sample wins a tie. If corrections can share a timestamp, request
+a server revision to break ties. If null means deletion, keep a timestamp
+for the deletion so an older value cannot reappear.
+
+Cancel the listener before switching rides or signing out. The
+[loopback test](../test/recovery_web_socket_test.dart) checks that the
+server receives `complete` when the listener stops after four states.
+The [manual refresh example](../example/readings.dart) also shows how to
+handle overlapping reads with `onResubscribe`. A second query supersedes an
+earlier failure, but either query can still supply a newer reading.
 
 ```sh
+dart run example/recovery.dart
 dart run example/readings.dart
-dart test test/readings_test.dart
+dart test test/readings_test.dart test/recovery_web_socket_test.dart
 ```
 
 ## Lifecycle and errors

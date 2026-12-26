@@ -102,6 +102,31 @@ void main() {
     },
   );
 
+  test(
+    'missing and null fields preserve both clocks across refreshes',
+    () async {
+      await refresh(
+        readings(speed: sample(5000, 0), cadence: sample(4000, 80)),
+      );
+      await refresh({
+        'data': {
+          'readings': {'cadence': null},
+        },
+      });
+      await refresh(
+        readings(speed: sample(5000, 30), cadence: sample(4000, 90)),
+      );
+      expect(updates.single.speed?.value, 0);
+      expect(updates.single.cadence?.value, 80);
+      await refresh(
+        readings(speed: sample(6000, 24), cadence: sample(3000, 75)),
+      );
+      expect(updates.last.speed?.value, 24);
+      expect(updates.last.cadence?.elapsedMs, 4000);
+      expect(errors, isEmpty);
+    },
+  );
+
   test('an earlier request can return the newest speed', () async {
     server.watch.notifyResubscribed();
     final earlier = snapshot;

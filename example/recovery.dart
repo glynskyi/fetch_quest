@@ -20,20 +20,22 @@ Stream<Readings> watchRide(GraphQLClient client, String id) {
   );
 }
 
-Json _readings(int speed, int cadence, int elapsed) => {
-  'data': {
-    'readings': {
-      'speed': {'elapsedMs': elapsed, 'value': speed},
-      'cadence': {'elapsedMs': elapsed, 'value': cadence},
-    },
-  },
+Json _sample(int time, int value) => {'elapsedMs': time, 'value': value};
+
+Json _readings(Json fields) => {
+  'data': {'readings': fields},
 };
 
 Future<void> main() async {
   final recovery = Completer<Json>();
   var reads = 0;
   final server = OfflineRide((_) async {
-    if (++reads == 1) return _readings(20, 75, 1000);
+    if (++reads == 1) {
+      return _readings({
+        'speed': _sample(1000, 20),
+        'cadence': _sample(1000, 75),
+      });
+    }
     return recovery.future;
   });
   final client = GraphQLClient(server, subscriptionTransport: server);
@@ -43,16 +45,20 @@ Future<void> main() async {
     if (state.speed?.value == 20) {
       // The subscription reconnects after missing the 80 rpm sample.
       server.watch.notifyResubscribed();
-      server.events.add({
-        'data': {
-          'readings': {
-            'speed': {'elapsedMs': 5000, 'value': 24},
-          },
-        },
-      });
+      server.events.add(_readings({'speed': _sample(5000, 24)}));
     } else if (state.cadence?.value == 75) {
       // This snapshot has older speed but newer cadence.
-      recovery.complete(_readings(21, 80, 4000));
+      recovery.complete(
+        _readings({'speed': _sample(3000, 21), 'cadence': _sample(4000, 80)}),
+      );
+    } else if (state.cadence?.value == 80) {
+      // Neither conflicting value wins a tie. Only the next cadence
+      // advances, and a null speed leaves the previous speed intact.
+      server.events
+        ..add(
+          _readings({'speed': _sample(5000, 30), 'cadence': _sample(4000, 90)}),
+        )
+        ..add(_readings({'speed': null, 'cadence': _sample(6000, 82)}));
     } else {
       done.complete();
     }

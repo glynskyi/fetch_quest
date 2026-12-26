@@ -1,3 +1,10 @@
+## 0.0.15
+
+- [Check an uncertain write](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#can-i-submit-the-edit-again) with `reconcileMutation`. A lost reply can trigger one query with its own deadline. Inspect both attempts and distinguish direct confirmation from a matching read. The helper never repeats the mutation.
+- Generate `GraphQLMutation<T>` for mutations with the CLI or [fetch_quest_builder 0.0.9](https://pub.dev/packages/fetch_quest_builder/versions/0.0.9). Regenerate to use the new helper. Existing calls to `execute` still work.
+- Keep existing calendar models with [`DateAdapter` and `TimeAdapter`](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#keep-your-calendar-models). Validate calendar fields before Dart can normalize invalid dates or times.
+- Follow the [ride example](https://github.com/glynskyi/fetch_quest/blob/main/example/recovery.dart) through a quiet reconnect, a delayed snapshot, timestamp ties and missing readings. A loopback integration test checks the HTTP and WebSocket traffic through cancellation.
+
 ## 0.0.14
 
 - Combine a generated subscription and query with [`subscribeWithSnapshot`](https://github.com/glynskyi/fetch_quest/blob/main/example/recovery.dart). Fetch on startup and after reconnects, and use your own timestamps or revisions to keep newer values.
