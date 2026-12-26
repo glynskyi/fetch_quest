@@ -1,0 +1,48 @@
+{
+  "data": {
+    "__schema": {
+      "queryType": {"name": "Query"},
+      "directives": [],
+      "types": [
+        {
+          "name": "BookKey",
+          "kind": "INPUT_OBJECT",
+          "isOneOf": true,
+          "inputFields": [
+            {
+              "name": "id",
+              "type": {"kind": "SCALAR", "name": "ID"},
+              "defaultValue": null,
+              "isDeprecated": false
+            },
+            {
+              "name": "isbn",
+              "type": {"kind": "SCALAR", "name": "String"},
+              "defaultValue": null,
+              "isDeprecated": false
+            }
+          ]
+        },
+        {
+          "name": "Query",
+          "kind": "OBJECT",
+          "interfaces": [],
+          "fields": [{
+            "name": "title",
+            "type": {"kind": "SCALAR", "name": "String"},
+            "isDeprecated": false,
+            "args": [{
+              "name": "key",
+              "type": {
+                "kind": "NON_NULL",
+                "ofType": {"kind": "INPUT_OBJECT", "name": "BookKey"}
+              },
+              "isDeprecated": false,
+              "defaultValue": null
+            }]
+          }]
+        }
+      ]
+    }
+  }
+}

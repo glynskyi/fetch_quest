@@ -19,11 +19,24 @@ Fetch Quest starts with a local GraphQL schema and the operations an application
 | 13 · [0.0.13](../README.md#refresh-a-query-on-events) | Refresh generated queries on stream events and distinguish them from mutations in Dart. | Test bursts, timeout recovery and cancellation. Read a public GitHub pull request on demand and subscribe to Oslo transit updates over WebSocket. |
 | 14 · [0.0.14](subscriptions.md#combine-a-subscription-with-a-snapshot) | Combine subscriptions with snapshots, validate custom directives and supply strict calendar codecs. | Race delayed reads against newer events, verify date boundaries, bound fragment merging and check a lost mutation reply without resending the edit. |
 | 15 · [0.0.15](http.md#can-i-submit-the-edit-again) | Compare generated values by content, reconcile uncertain mutations with one bounded query and adapt strict codecs to existing calendar models. | Check both request attempts, reject invalid calendar fields, and race mixed-age readings across a real loopback reconnect through cancellation. |
+| 16 · [0.0.16](public-apis.md) | Generate typed OneOf inputs, read local introspection JSON and explain schema and redirect failures. | Compare the 20 public API snapshots with 0.0.15, reject empty choices, check typed variables in both workflows and measure large model comparisons. |
 | 1.0 readiness | Close validation gaps, test interoperation with existing Dart clients, document compatibility and stabilize public APIs. | Check supported GraphQL rules against a published corpus, audit breaking changes, rerun client examples and profile representative apps. |
 
 Release each increment after its checks pass. Document features and limitations in the changelog. Test the exact hosted package in a clean consumer project and prioritize the next milestone by observed migration failures.
 
-Further integration work includes schema snapshots, persisted documents, shared sockets and HTTP/2 or HTTP/3 adapters. Compare cold generation with one-file rebuilds. Verify protocol negotiation, backpressure and cancellation on each platform before claiming support.
+## Ongoing compatibility checks
+
+Keep the [public API checks](public-apis.md) separate from network-free unit tests.
+Use the same snapshots across releases to distinguish a changed schema from
+a generator regression. Preserve the original diagnostics for upstream issues.
+
+Verify identity and revision before accepting a recovered write, separate
+calendar cache keys by account, and test partial stream recovery with independently
+decoded but equal snapshots. Measure equality and hashing on large nested lists.
+
+## Further integration work
+
+Evaluate persisted documents, shared sockets and HTTP/2 or HTTP/3 adapters. Compare cold generation with one-file rebuilds. Verify protocol negotiation, backpressure and cancellation on each platform before claiming support.
 
 ## Architecture
 

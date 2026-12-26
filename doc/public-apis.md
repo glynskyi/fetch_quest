@@ -1,0 +1,166 @@
+# Public GraphQL interoperability
+
+## 0.0.16 offline comparison
+
+We replayed the same 22 operations with the 13 known OneOf flags restored
+before importing the snapshots. Entur and Open Collective now generate with
+those constraints intact. Fetch Quest and GraphQL.js both reject the empty
+Entur choice. The compatibility flag for WPGraphQL and the explicitly reduced
+Shopify catalog remain necessary. GitLab's optional metadata query still has
+no usable result.
+
+Using the 0.0.16 compiler and 0.0.10 builder, 18 APIs passed strict generation.
+All 22 operations passed after the adjustments. The CLI and builder produced
+identical Dart, and both enum modes decoded the captured responses.
+The table below records the earlier live baseline.
+
+## 0.0.15 baseline
+
+On 26 December 2026, Fetch Quest 0.0.15 executed **22 read-only queries across
+20 public APIs** without registration, credentials or API keys. Every raw query
+returned HTTP 200, no GraphQL errors and a nonempty scalar at the expected path.
+The generated clients also passed all 22 queries after the two adjustments
+below. No mutations or subscriptions were tested in this run.
+
+**18 of 20** schemas worked with the default generator on SDL printed from
+GraphQL.js's default introspection query. That query omits some schema
+constraints. Two of those 18 failed a separate check that restored OneOf
+metadata. The results describe these operations and snapshots only.
+
+## Results by service
+
+Every row passed live raw and typed execution. The generation column describes
+the baseline SDL. The two additional queries exercised unions on AniList and
+Shopify. Type counts exclude reserved introspection types and include built-in
+scalars present in the schema.
+
+| Public API | Read and feature exercised | Types | Generation |
+| --- | --- | ---: | --- |
+| [Countries](https://github.com/trevorblades/countries) | Poland, alias, conditional field and named fragment | 15 | Default |
+| [Rick and Morty](https://rickandmortyapi.com/documentation/#graphql) | Character origin and nullable nested fields | 17 | Default |
+| [Star Wars SWAPI](https://github.com/graphql/swapi-graphql) | Films and pagination metadata | 58 | Default |
+| [AniList](https://docs.anilist.co/guide/graphql/) | Media format enum and activity union | 197 | Default |
+| [PokéAPI](https://pokeapi.co/graphql) | Ordered Pokémon list and custom numeric scalar | 4,415 | Default |
+| [GraphQLZero](https://graphqlzero.almansi.me/) | Post by ID | 48 | Default |
+| [RCSB PDB](https://data.rcsb.org/index.html) | Public entry title through a nested object | 328 | Default |
+| [Open Targets](https://platform-docs.opentargets.org/data-access/graphql-api) | Public identifier and label | 150 | Default |
+| [NASA Earthdata](https://graphql.earthdata.nasa.gov/docs/introduction/getting-started/) | Collection search with a typed input object | 135 | Default |
+| [OpenNeuro](https://docs.openneuro.org/api.html) | Public dataset title | 87 | Default |
+| [DataCite](https://support.datacite.org/docs/datacite-graphql-api-guide) | Funder by DOI and alternate names | 172 | Default |
+| [Digitraffic](https://www.digitraffic.fi/rautatieliikenne/) | Historical trains, date scalar and ordering | 133 | Default |
+| [GitLab](https://docs.gitlab.com/api/graphql/) | Public project path | 4,974 | Default |
+| [Entur](https://developer.entur.org/pages-journeyplanner-journeyplanner/) | Stop coordinates and name | 150 | Default, 2 OneOf inputs omitted |
+| [Open Collective](https://developers.opencollective.com/access) | Account interface by slug | 531 | Default, 8 OneOf inputs omitted |
+| [WPGraphQL](https://www.wpgraphql.com/docs/quick-start) | Blog post connection | 524 | Compatibility flag |
+| [Shopify Mock Shop](https://shopify.dev/docs/storefronts/headless/mock-shop) | Product catalog and search union | 478 | Reduced SDL and flag, 3 OneOf inputs omitted |
+| [Adobe Commerce Venia](https://developer.adobe.com/commerce/webapi/graphql/schema/products/queries/products) | Product interface and SKU | 875 | Default |
+| [Disney API](https://disneyapi.dev/docs/) | Filter object and pagination | 8 | Default |
+| [D&D 5e SRD](https://docs.dnd5eapi.co/2024/introduction) | Spell, level and nested school | 170 | Default |
+
+## Findings behind 0.0.16
+
+### 1. Preserve and validate OneOf inputs
+
+The baseline introspection operation omitted `__Type.isOneOf`. Ten APIs
+advertised the field. A second metadata query succeeded on nine of those and
+identified **at least 13 OneOf inputs**. GitLab accepted the standard
+introspection operation and the public project read but returned a GraphQL
+error for the separate metadata query. Its OneOf count remains unknown.
+
+Restoring only the observed OneOf flags caused Fetch Quest to reject Entur,
+Open Collective and Shopify with `OneOf inputs are unsupported.` This also
+blocked unrelated queries such as Entur's stop lookup.
+
+The following **offline** Entur example shows the cost of dropping that
+metadata. Neither validator flagged the empty choice on the baseline schema.
+GraphQL.js rejected it after the OneOf flags were restored.
+
+```graphql
+query EmptyVia {
+  trip(from: {place: "A"}, to: {place: "B"}, via: [{}]) {
+    __typename
+  }
+}
+```
+
+[OneOf input objects](https://spec.graphql.org/September2025/#sec-OneOf-Input-Objects)
+require one selected member with a non-null value. A generated choice type
+should allow either `visit` or `passThrough` for `TripViaLocationInput`. Test
+empty, multiple and explicit-null members offline. Also cover nullable member
+variables, invalid field defaults, lists and omission of the outer input.
+Recheck unrelated queries with the original constraints present.
+
+### 2. Help users import a faithful schema
+
+All 20 schemas required an external conversion step in this workflow.
+Passing the Countries introspection JSON directly to `fetch_quest validate`
+produced a parser error at column 2. An actionable message and a local
+snapshot importer would remove guesswork. Preserve available OneOf flags,
+scalar specification URLs, repeatable directives and input deprecations.
+Distinguish unavailable metadata from a confirmed false value. Only 15 APIs
+advertised input deprecation metadata and 17 advertised repeatable directive
+metadata. A single query requesting every modern field would break older APIs.
+
+### 3. Make compatibility workarounds explicit
+
+- **WPGraphQL** deprecates `AlexToAlexConnectionEdge.cursor` while the interface
+  field remains active. Adding `allow_deprecated_implementations: true`
+  to the manifest was sufficient. The default check follows the
+  [interface implementation rule](https://spec.graphql.org/September2025/#IsValidImplementation()).
+  Suggest the existing option in the error message.
+- **Shopify Mock Shop** returned a fieldless `GiftCard`. GraphQL.js also
+  rejected the original schema. In a separate local copy, the runner removed
+  that type and the single `QueryRoot.giftCard` lookup. The remaining
+  `MediaPresentation.id` deprecation conflicted with `Node.id`, so the same
+  flag was required. Keep this explicit adjustment confined to the demo.
+  A schema diagnostic should identify the empty type and its references.
+- **SWAPI** returned HTTP 301 at the old Netlify function URL. The canonical
+  [GraphQL endpoint](https://swapi-graphql.netlify.app/graphql) worked.
+  A redirect-specific diagnostic could suggest checking the endpoint
+  without automatically reposting a request or exposing URL parameters.
+
+Two other candidates were excluded during screening. A SpaceX community
+endpoint returned an upstream resolver error inside HTTP 200. A Platzi
+connection failed before a usable response arrived. Neither failure proves a
+Fetch Quest defect. Keep live services optional for CI.
+
+## Reproduce the checks
+
+Use Flutter 3.50.0 or later with Dart 3.14 or later, Node.js 18 or later and npm. The
+0.0.15 baseline used Flutter 3.50.4, Dart 3.14.4, Node.js 26.15.1, GraphQL.js
+16.15.0, hosted `fetch_quest` 0.0.15, hosted `fetch_quest_builder` 0.0.9 and
+build_runner 2.17.2. The runner in the current checkout targets core 0.0.16 and builder 0.0.10. Run from the repository root.
+
+```sh
+bash tool/public_apis/run.sh
+```
+
+The runner creates a new temporary consumer and prints its path. Review
+`tool/public_apis/cases.json` for the endpoints, exact operations, variables,
+probe paths and Entur's client identification header. Public services can
+change data, schemas and availability. Run sparingly. The runner stops after
+a failed required stage. Optional metadata failures are reported separately.
+
+1. Execute each raw query and download the standard introspection result once
+   per API. Check advertised metadata separately.
+2. Restore known OneOf flags and check the snapshots and operations with
+   GraphQL.js. Preserve the original diagnostics before any workaround.
+   Compare the empty choice offline with and without those flags.
+3. Generate Dart directly from JSON under both enum policies. Compare the
+   default output byte for byte with build_runner for each manifest. Run
+   `build_runner build --only-check`, CLI `generate --check` and strict analysis.
+4. Execute the generated queries, compare encoded variables with the supplied
+   JSON and read a typed field against the **same response bytes**. Decode a
+   fresh copy and compare values and hash codes. Replay the 22 responses with
+   enum preservation enabled. No unknown enum was injected.
+
+To rebuild and decode locally, use the cache from a successful run on the
+same machine with dependencies still in the Flutter and npm caches.
+
+```sh
+bash tool/public_apis/run.sh --replay /path/to/consumer/cache
+```
+
+Replay skips the live requests. Downloaded schemas, responses, dependencies
+and generated libraries stay in the temporary consumer. Only the test cases
+and scripts live in the repository. See the [release priorities](roadmap.md#ongoing-compatibility-checks).

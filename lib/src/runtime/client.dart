@@ -749,6 +749,9 @@ final class _HttpTransport implements GraphQLTransport {
         ),
         null => http.Request('POST', endpoint),
       };
+      // A redirect may change a POST to a GET or forward request data.
+      // Let the caller correct the endpoint before sending another operation.
+      post.followRedirects = false;
       post.headers.addAll(headers);
       if (requestHeaders case final provide?) {
         post.headers.addAll(await provide(request));
@@ -774,6 +777,13 @@ final class _HttpTransport implements GraphQLTransport {
           cause: error,
         ),
         trace,
+      );
+    }
+    if (const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
+      throw GraphQLTransportException(
+        'The server redirected the GraphQL request. Check the endpoint URL.',
+        statusCode: response.statusCode,
+        requestStage: GraphQLRequestStage.response,
       );
     }
     final mediaType = response.headers['content-type']

@@ -49,7 +49,10 @@ final class _FetchQuestBuilder implements Builder {
       if (output.path != project.outputPath) {
         throw StateError('Unexpected output for ${input.path}: ${output.path}');
       }
-      await step.writeAsString(output, project.generate());
+      await step.writeAsString(
+        output,
+        project.generate(onWarning: log.warning),
+      );
     } on FormatException catch (error) {
       log.severe(error.message);
     }

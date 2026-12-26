@@ -1,2 +1,3 @@
-type Query { book(id: ID!): Book }
+input BookKey @oneOf { id: ID isbn: String }
+type Query { book(key: BookKey!): Book }
 type Book { title: String! }

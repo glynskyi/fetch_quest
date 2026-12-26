@@ -5,9 +5,11 @@ import 'src/compiler/compiler.dart';
 import 'src/compiler/emitter.dart';
 import 'src/compiler/enum_policy.dart';
 import 'src/compiler/scalars.dart';
+import 'src/introspection.dart';
 
 export 'src/compiler/enum_policy.dart';
 export 'src/compiler/scalars.dart' show ScalarMapping;
+export 'src/introspection.dart' show importIntrospection;
 
 /// Counts of executable operations, named fragment definitions and input
 /// documents in a valid project. A shared fragment is counted once, regardless
@@ -57,6 +59,9 @@ ValidationSummary validate({
 
 /// Generates one Dart library from named sources, ordered by filename.
 ///
+/// A [schemaName] ending in `.json` selects a local introspection snapshot.
+/// [onWarning] reports missing metadata during conversion.
+///
 /// Keys of [documents] and [schemaName] label diagnostics. Named fragments may
 /// be shared across files. [scalars] maps custom GraphQL scalar names to Dart
 /// types and codecs. [unknownEnums] applies to every enum in this library.
@@ -67,14 +72,16 @@ String generateSources({
   required String schema,
   required Map<String, String> documents,
   String schemaName = 'schema.graphql',
+  void Function(String message)? onWarning,
   Map<String, ScalarMapping> scalars = const {},
   UnknownEnumPolicy unknownEnums = UnknownEnumPolicy.reject,
   bool allowDeprecatedImplementations = false,
 }) {
+  final source = _loadSchema(schema, schemaName, onWarning);
   validateMappings(scalars);
   final program = compile(
-    schema,
-    schemaName,
+    source.text,
+    source.name,
     documents,
     scalarNames: scalars.keys,
     allowDeprecatedImplementations: allowDeprecatedImplementations,
@@ -84,19 +91,24 @@ String generateSources({
 
 /// Checks named GraphQL [documents] with the same rules as [generateSources].
 ///
+/// A [schemaName] ending in `.json` selects a local introspection snapshot.
+/// [onWarning] reports missing metadata during conversion.
+///
 /// [allowDeprecatedImplementations] has the same effect as in [generateSources].
 /// Throws [FormatException] on the first validation failure.
 ValidationSummary validateSources({
   required String schema,
   required Map<String, String> documents,
   String schemaName = 'schema.graphql',
+  void Function(String message)? onWarning,
   Map<String, ScalarMapping> scalars = const {},
   bool allowDeprecatedImplementations = false,
 }) {
+  final source = _loadSchema(schema, schemaName, onWarning);
   validateMappings(scalars);
   final program = compile(
-    schema,
-    schemaName,
+    source.text,
+    source.name,
     documents,
     scalarNames: scalars.keys,
     includeDocuments: false,
@@ -107,4 +119,25 @@ ValidationSummary validateSources({
     fragmentCount: program.fragments?.definitions.length ?? 0,
     documentCount: documents.length,
   );
+}
+
+({String text, String name}) _loadSchema(
+  String schema,
+  String schemaName,
+  void Function(String message)? onWarning,
+) {
+  if (!schemaName.toLowerCase().endsWith('.json')) {
+    if (RegExp(r'^\s*\{\s*"').hasMatch(schema)) {
+      throw FormatException(
+        '$schemaName: Expected GraphQL SDL. For introspection JSON use a '
+        '.json schema path or call importIntrospection first.',
+      );
+    }
+    return (text: schema, name: schemaName);
+  }
+  final snapshot = importIntrospection(schema, schemaName: schemaName);
+  for (final warning in snapshot.warnings) {
+    onWarning?.call('$schemaName: $warning');
+  }
+  return (text: snapshot.sdl, name: '$schemaName (converted SDL)');
 }

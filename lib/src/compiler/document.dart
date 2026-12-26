@@ -31,7 +31,7 @@ final class WireDocument {
     final variables = op.variableDefinitions
         .map((variable) {
           final value = variable.defaultValue?.value;
-          final suffix = value == null ? '' : ' = ${_value(value)}';
+          final suffix = value == null ? '' : ' = ${printValue(value)}';
           return '\$${variable.variable.name.value}: ${printNode(variable.type)}'
               '$suffix${_directives(variable.directives)}';
         })
@@ -99,13 +99,14 @@ String _directives(List<DirectiveNode> directives) => [
 
 String _arguments(List<ArgumentNode> args) => args.isEmpty
     ? ''
-    : '(${args.map((a) => '${a.name.value}: ${_value(a.value)}').join(', ')})';
+    : '(${args.map((a) => '${a.name.value}: ${printValue(a.value)}').join(', ')})';
 
-// The parser has already decoded escapes and dedented block strings.
-String _value(ValueNode node) => switch (node) {
+/// Formats an operation argument or schema default.
+/// The parser has already decoded escapes and dedented block strings.
+String printValue(ValueNode node) => switch (node) {
   StringValueNode(:final value) => jsonEncode(value),
-  ListValueNode(:final values) => '[${values.map(_value).join(', ')}]',
+  ListValueNode(:final values) => '[${values.map(printValue).join(', ')}]',
   ObjectValueNode(:final fields) =>
-    '{${fields.map((f) => '${f.name.value}: ${_value(f.value)}').join(', ')}}',
+    '{${fields.map((f) => '${f.name.value}: ${printValue(f.value)}').join(', ')}}',
   _ => printNode(node),
 };

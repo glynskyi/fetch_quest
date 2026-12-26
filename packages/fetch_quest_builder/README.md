@@ -9,21 +9,22 @@ Use `fetch_quest_builder` to include Fetch Quest in an existing Dart or Flutter 
 From the app directory containing `pubspec.yaml`, run the following command with Flutter 3.50.0 or later and Dart 3.14 or later. If the app already has a compatible `build_runner`, omit `dev:build_runner` to keep its constraint.
 
 ```sh
-flutter pub add 'fetch_quest:^0.0.15' 'dev:fetch_quest_builder:^0.0.9' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'fetch_quest:^0.0.16' 'dev:fetch_quest_builder:^0.0.10' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the schema as `lib/books/schema.graphql`.
 
 ```graphql
-type Query { book(id: ID!): Book }
+input BookKey @oneOf { id: ID isbn: String }
+type Query { book(key: BookKey!): Book }
 type Book { title: String! }
 ```
 
 Save the operation as `lib/books/operations/get_book.graphql`.
 
 ```graphql
-query GetBook($id: ID!) {
-  book(id: $id) { title }
+query GetBook($key: BookKey!) {
+  book(key: $key) { title }
 }
 ```
 
@@ -42,7 +43,7 @@ dart run build_runner build
 dart analyze
 ```
 
-Import the library in `lib/main.dart` with `import 'books/api.fetch_quest.dart';`. You can now call `client.execute(const GetBook(id: '42'))` on a Fetch Quest client. For continuous generation run `dart run build_runner watch`.
+Import the library in `lib/main.dart` with `import 'books/api.fetch_quest.dart';`. You can now call `client.execute(const GetBook(key: BookKey.id('42')))` on a Fetch Quest client. For continuous generation run `dart run build_runner watch`.
 
 Try the [complete offline example](https://github.com/glynskyi/fetch_quest/tree/main/packages/fetch_quest_builder/example) with `flutter pub get`, `dart run build_runner build` and `dart run example.dart` from its directory. The [builder guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/build_runner.md) covers target sources, filters and workspace builds. The adapter supports both `build` 4.0.11 and 5.x.
 
@@ -50,6 +51,7 @@ Try the [complete offline example](https://github.com/glynskyi/fetch_quest/tree/
 
 If you already use `graphql_codegen`, [run both generators in one build](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md#run-both-generators-in-one-build). The tested configuration sends GraphQL files to `graphql_codegen` and the manifest to Fetch Quest. Each writes a separate library, so you can compare Dart models and mutation variables before switching callers.
 
+- Set `schema: lib/books/schema.json` to use a local [introspection snapshot](https://github.com/glynskyi/fetch_quest/blob/main/README.md#import-a-schema). The builder tracks the file, reports missing metadata and generates named constructors for `@oneOf` inputs. No network requests are needed.
 - Put shared fragments in files matched by the same `operations` list as their operations. For an independent API, add a second configuration with its own schema and globs. Keep the two sets of operations separate.
 - Add `scalars: lib/books/scalars.yaml` to point to a [scalar mapping file](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md). Dart imports inside the mapping resolve from the generated library. Use `package:` imports when sharing mappings across directories.
 - Set `unknown_enums: preserve` to retain unfamiliar response values. The default is `reject`.

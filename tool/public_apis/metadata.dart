@@ -1,0 +1,69 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'shared.dart';
+
+Future<void> main() async {
+  for (final entry in cases.entries) {
+    final id = entry.key;
+    if (entry.value['schema'] != null) continue;
+    final path = 'cache/$id';
+    final source = File('$path.intro');
+    if (!source.existsSync()) continue;
+    final schema =
+        (jsonDecode(source.readAsStringSync()) as Json)['__schema'] as Json;
+    bool supports(String type, String field) {
+      final t = (schema['types'] as List<dynamic>).cast<Json>().singleWhere(
+        (t) => t['name'] == type,
+      );
+      return (t['fields'] as List<dynamic>).cast<Json>().any(
+        (f) => f['name'] == field,
+      );
+    }
+
+    final oneOf = supports('__Type', 'isOneOf');
+    final byUrl = supports('__Type', 'specifiedByURL');
+    final repeat = supports('__Directive', 'isRepeatable');
+    final selections = [
+      if (oneOf || byUrl)
+        'types { name ${oneOf ? "isOneOf" : ""} ${byUrl ? "specifiedByURL" : ""} }',
+      if (repeat) 'directives { name isRepeatable }',
+    ];
+    if (selections.isEmpty) continue;
+    final query = 'query Metadata { __schema { ${selections.join(' ')} } }';
+    final client = connect(entry.value);
+    try {
+      final r = await client.executeRaw(query, operationName: 'Metadata');
+      if (r.errors.isNotEmpty) throw StateError(r.errors.first.message);
+      final meta = r.dataOrThrow['__schema'] as Json;
+      final types = (meta['types'] as List<dynamic>? ?? []).cast<Json>();
+      final directives = (meta['directives'] as List<dynamic>? ?? [])
+          .cast<Json>();
+      final report = {
+        if (oneOf)
+          'oneOf': [
+            for (final t in types)
+              if (t['isOneOf'] == true) t['name'],
+          ],
+        if (byUrl)
+          'specifiedBy': [
+            for (final t in types)
+              if (t['specifiedByURL'] != null) t['name'],
+          ],
+        if (repeat)
+          'repeatable': [
+            for (final d in directives)
+              if (d['isRepeatable'] == true) d['name'],
+          ],
+      };
+      File('$path.metadata.json').writeAsStringSync(jsonEncode(report));
+      print('$id $report');
+    } catch (e) {
+      stderr.writeln('Metadata unavailable for $id: $e');
+      File('$path.metadata.json')
+          .writeAsStringSync(jsonEncode({'unavailable': true}));
+    } finally {
+      client.close();
+    }
+  }
+}

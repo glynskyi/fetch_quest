@@ -1,3 +1,12 @@
+## 0.0.16
+
+- Generate sealed Dart choices for [OneOf inputs](https://github.com/glynskyi/fetch_quest/blob/main/README.md#oneof-inputs). Validate schema definitions, defaults, input literals and variable types, including choices nested in lists.
+- Use local introspection JSON in the CLI and builder. [Import a snapshot](https://github.com/glynskyi/fetch_quest/blob/main/README.md#import-a-schema) with `import-schema`, check it in CI with `--check`, or call `importIntrospection` from Dart. The converter reports missing metadata.
+- Reject null output from a custom scalar encoder in a non-null position, including OneOf members and required list elements.
+- Trace empty types to their references and find the compatibility option for deprecated implementations in the diagnostic. Disable automatic HTTP redirects and suggest checking the endpoint when a redirect status is available.
+- Check identity and revision in the [write recovery example](https://github.com/glynskyi/fetch_quest/blob/main/example/mutation_outcome.dart). Exercise partial event recovery, account-specific calendar keys and equality on large nested lists.
+- For build_runner, use [fetch_quest_builder 0.0.10](https://pub.dev/packages/fetch_quest_builder/versions/0.0.10).
+
 ## 0.0.15
 
 - Compare generated results, inputs and operations [by their contents](https://github.com/glynskyi/fetch_quest/blob/main/README.md#compare-results-and-operations). Operations of the same type compare their Dart inputs. Custom scalar classes supply their own equality. Use operations as map keys or compare them in tests. Regenerate your clients to get this.

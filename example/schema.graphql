@@ -8,6 +8,7 @@ type Mutation {
 
 type Book {
   id: ID!
+  revision: Int
   title: String!
   subtitle: String
   authors: [Author!]!

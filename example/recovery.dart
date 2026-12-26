@@ -40,9 +40,24 @@ Future<void> main() async {
   });
   final client = GraphQLClient(server, subscriptionTransport: server);
   final done = Completer<void>();
+  void handleError(Object error, StackTrace stack) {
+    if (error is GraphQLResponseException && error.result.isPartial) {
+      print('Incomplete readings. Keeping the last samples.');
+      return;
+    }
+    done.completeError(error, stack);
+  }
+
   final listener = watchRide(client, 'ride-1').listen((state) {
     print('${state.speed?.value} km/h, ${state.cadence?.value} rpm');
     if (state.speed?.value == 20) {
+      // Discard this partial event, including its newer speed.
+      server.events.add({
+        ..._readings({'speed': _sample(5500, 27), 'cadence': null}),
+        'errors': [
+          {'message': 'Missing cadence'},
+        ],
+      });
       // The subscription reconnects after missing the 80 rpm sample.
       server.watch.notifyResubscribed();
       server.events.add(_readings({'speed': _sample(5000, 24)}));
@@ -62,7 +77,7 @@ Future<void> main() async {
     } else {
       done.complete();
     }
-  }, onError: done.completeError);
+  }, onError: handleError);
   try {
     await done.future;
   } finally {

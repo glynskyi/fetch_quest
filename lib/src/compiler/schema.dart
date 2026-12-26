@@ -42,7 +42,6 @@ const DirectiveRules _condition = (
 final class Schema {
   Schema(DocumentNode document, {this.allowDeprecatedImplementations = false}) {
     SchemaDefinitionNode? definition;
-    final directiveNodes = <DirectiveDefinitionNode>[];
     final extensions = <String, List<TypeExtensionNode>>{};
     final extraRoots = <OperationTypeDefinitionNode>[];
     for (final node in document.definitions) {
@@ -73,7 +72,7 @@ final class Schema {
           types[name.value] = node;
         case DirectiveDefinitionNode():
           _checkName(node.name);
-          directiveNodes.add(node);
+          _directiveNodes.add(node);
         default:
           fail('Expected type definitions in the schema.');
       }
@@ -86,11 +85,18 @@ final class Schema {
       _index(node);
     }
     for (final node in indexByName(
-      directiveNodes,
+      _directiveNodes,
       (d) => d.name,
       'directive',
     ).values) {
       final name = node.name.value;
+      if (name == 'oneOf' &&
+          (node.args.isNotEmpty ||
+              node.repeatable ||
+              node.locations.length != 1 ||
+              node.locations.single != DirectiveLocation.inputObject)) {
+        fail('Expected directive @oneOf on INPUT_OBJECT.', at: node.name);
+      }
       final rules = (
         arguments: _parameters(node.args, '@$name'),
         locations: node.locations,
@@ -122,6 +128,7 @@ final class Schema {
   final types = <String, TypeDefinitionNode>{};
   final fields = <String, Map<String, FieldDefinitionNode>>{};
   final inputs = <String, InputDefinitions>{};
+  final oneOfInputs = <String>{};
   final enums = <String, List<String>>{};
   final defaults = <InputValueDefinitionNode>[];
   final directives = <String, DirectiveRules>{
@@ -130,6 +137,7 @@ final class Schema {
   };
 
   final _arguments = Map<FieldDefinitionNode, InputDefinitions>.identity();
+  final _directiveNodes = <DirectiveDefinitionNode>[];
   final _interfaces = <String, Map<String, NamedTypeNode>>{};
   final _possibleTypes = <String, Set<String>>{};
   final _sortedTypes = <String, List<String>>{};
@@ -203,7 +211,7 @@ final class Schema {
     final seen = <String>{};
     for (final directive in directives) {
       final name = directive.name;
-      final String argument;
+      final String? argument;
       switch (name.value) {
         case 'deprecated':
           if (target is! FieldDefinitionNode &&
@@ -224,10 +232,11 @@ final class Schema {
         case 'skip' || 'include':
           fail('@${name.value} cannot be used in a schema.', at: name);
         case 'oneOf':
-          if (target is InputObjectTypeDefinitionNode) {
-            fail('OneOf inputs are unsupported.', at: name);
+          if (target is! InputObjectTypeDefinitionNode) {
+            fail('@oneOf requires an input object.', at: name);
           }
-          fail('@oneOf requires an input object.', at: name);
+          oneOfInputs.add(target.name.value);
+          argument = null;
         default:
           continue;
       }
@@ -235,6 +244,10 @@ final class Schema {
         fail('Duplicate directive @${name.value}.', at: name);
       }
       final args = directive.arguments;
+      if (argument == null) {
+        if (args.isNotEmpty) fail('@oneOf takes no arguments.', at: name);
+        continue;
+      }
       if (name.value == 'deprecated' && args.isEmpty) continue;
       if (args.length != 1 ||
           args.single.name.value != argument ||
@@ -307,7 +320,7 @@ final class Schema {
             (_possibleTypes[interface.name.value] ??= {}).add(name);
           }
         }
-        if (fields.isEmpty) fail('Type "$name" has no fields.', at: node.name);
+        if (fields.isEmpty) _empty(node, 'Type', 'fields');
         this.fields[name] = indexByName(
           fields,
           (f) => f.name,
@@ -333,10 +346,21 @@ final class Schema {
           }
         }
       case InputObjectTypeDefinitionNode(:final fields):
-        if (fields.isEmpty) fail('Input "$name" has no fields.', at: node.name);
+        if (fields.isEmpty) _empty(node, 'Input', 'fields');
+        if (oneOfInputs.contains(name)) {
+          for (final field in fields) {
+            if (field.type.isNonNull || field.defaultValue != null) {
+              fail(
+                'OneOf field "$name.${field.name.value}" must be nullable '
+                'and must not have a default value.',
+                at: field.name,
+              );
+            }
+          }
+        }
         inputs[name] = _parameters(fields, name);
       case EnumTypeDefinitionNode(:final values):
-        if (values.isEmpty) fail('Enum "$name" has no values.', at: node.name);
+        if (values.isEmpty) _empty(node, 'Enum', 'values');
         enums[name] = indexByName(
           values,
           (v) => v.name,
@@ -350,9 +374,7 @@ final class Schema {
           }
         }
       case UnionTypeDefinitionNode(types: final members):
-        if (members.isEmpty) {
-          fail('Union "$name" has no members.', at: node.name);
-        }
+        if (members.isEmpty) _empty(node, 'Union', 'members');
         final possible = _possibleTypes[name] = {};
         for (final member in members) {
           if (types[member.name.value] is! ObjectTypeDefinitionNode) {
@@ -369,6 +391,58 @@ final class Schema {
           }
         }
     }
+  }
+
+  // Only scan for references on failure. Include later declarations and
+  // extensions, even when indexing stopped before reaching their fields.
+  Never _empty(TypeDefinitionNode node, String kind, String members) {
+    final name = node.name.value;
+    final references = <String>[
+      for (final root in roots.entries)
+        if (root.value == name) '${root.key.name} root',
+    ];
+    void arguments(String owner, List<InputValueDefinitionNode> args) {
+      for (final arg in args) {
+        if (baseType(arg.type) == name) {
+          references.add('$owner(${arg.name.value}:)');
+        }
+      }
+    }
+
+    for (final type in types.values) {
+      final owner = type.name.value;
+      switch (type) {
+        case ObjectTypeDefinitionNode(:final fields, :final interfaces) ||
+            InterfaceTypeDefinitionNode(:final fields, :final interfaces):
+          if (interfaces.any((i) => i.name.value == name)) {
+            references.add(owner);
+          }
+          for (final field in fields) {
+            final key = '$owner.${field.name.value}';
+            if (baseType(field.type) == name) references.add(key);
+            arguments(key, field.args);
+          }
+        case InputObjectTypeDefinitionNode(:final fields):
+          for (final field in fields) {
+            if (baseType(field.type) == name) {
+              references.add('$owner.${field.name.value}');
+            }
+          }
+        case UnionTypeDefinitionNode(types: final members):
+          if (members.any((m) => m.name.value == name)) references.add(owner);
+      }
+    }
+    for (final directive in _directiveNodes) {
+      arguments('@${directive.name.value}', directive.args);
+    }
+    final usage = references.isEmpty
+        ? ''
+        : ' Referenced by ${references.join(', ')}.';
+    fail(
+      '$kind "$name" has no $members.$usage '
+      'Check the upstream schema or snapshot for missing $members.',
+      at: node.name,
+    );
   }
 
   bool _deprecated(List<DirectiveNode> directives) =>
@@ -407,7 +481,10 @@ final class Schema {
           _deprecated(field.directives) &&
           !_deprecated(required.directives)) {
         fail(
-          'Cannot deprecate "$name.$key" while "$parent.$key" is active.',
+          'Cannot deprecate "$name.$key" while "$parent.$key" is active. '
+          'Deprecate the interface field too or set '
+          'allow_deprecated_implementations: true in the manifest '
+          '(allowDeprecatedImplementations: true in Dart).',
           at: field.name,
         );
       }

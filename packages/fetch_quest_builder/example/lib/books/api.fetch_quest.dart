@@ -6,20 +6,20 @@
 import 'package:fetch_quest/fetch_quest.dart' as fq;
 
 final class const GetBook({
-  required final String id,
+  required final BookKey key,
 }) extends _Model<GetBook> implements fq.GraphQLQuery<GetBookData> {
   @override
-  List<Object?> get _values => [id];
+  List<Object?> get _values => [key];
 
   @override
-  String get document => "query GetBook(\$id: ID!) { book(id: \$id) { title } }";
+  String get document => "query GetBook(\$key: BookKey!) { book(key: \$key) { title } }";
 
   @override
   String get operationName => "GetBook";
 
   @override
   Map<String, Object?> get variables => {
-    "id": id,
+    "key": key.toJson(),
   };
 
   @override
@@ -49,6 +49,28 @@ final class const GetBookDataBook({
       GetBookDataBook(
         title: data["title"]! as String,
       );
+}
+
+sealed class const BookKey() extends _Model<BookKey> {
+  const factory id(String value) = BookKeyId;
+  const factory isbn(String value) = BookKeyIsbn;
+  Map<String, Object?> toJson();
+}
+
+final class const BookKeyId(final String value) extends BookKey {
+  @override
+  List<Object?> get _values => ["id", value];
+
+  @override
+  Map<String, Object?> toJson() => {"id": value};
+}
+
+final class const BookKeyIsbn(final String value) extends BookKey {
+  @override
+  List<Object?> get _values => ["isbn", value];
+
+  @override
+  Map<String, Object?> toJson() => {"isbn": value};
 }
 
 _T? _decodeNullable<_T>(

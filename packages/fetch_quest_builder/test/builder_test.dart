@@ -25,6 +25,41 @@ operations: [lib/read.graphql]
 void main() {
   final builder = fetchQuestBuilder(BuilderOptions.empty);
 
+  test('a local JSON snapshot preserves OneOf inputs', () async {
+    const json = r'''
+{"__schema":{"queryType":{"name":"Query"},"directives":[],"types":[
+  {"name":"Query","kind":"OBJECT","interfaces":[],"fields":[
+    {"name":"title","type":{"name":"String"},"isDeprecated":false,"args":[
+      {"name":"key","type":{"name":"BookKey"},"isDeprecated":false,"defaultValue":null}
+    ]}
+  ]},
+  {"name":"BookKey","kind":"INPUT_OBJECT","isOneOf":true,"inputFields":[
+    {"name":"id","type":{"name":"ID"},"defaultValue":null,"isDeprecated":false},
+    {"name":"isbn","type":{"name":"String"},"defaultValue":null,"isDeprecated":false}
+  ]}
+]}}
+''';
+    const query = r'query Lookup($key: BookKey!) { title(key: $key) }';
+    const sdl =
+        'type Query { title(key: BookKey): String } input BookKey @oneOf { id: ID isbn: String }';
+    await testBuilder(
+      builder,
+      {
+        'app|lib/api.fetch_quest.yaml': _manifest.replaceFirst(
+          'schema.graphql',
+          'schema.json',
+        ),
+        'app|lib/schema.json': json,
+        'app|lib/read.graphql': query,
+      },
+      outputs: {
+        'app|lib/api.fetch_quest.dart': decodedMatches(
+          equals(generate(schema: sdl, document: query)),
+        ),
+      },
+    );
+  });
+
   test(
     'preserves a declared directive and uses the strict date mapping',
     () async {

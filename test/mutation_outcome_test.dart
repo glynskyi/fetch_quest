@@ -11,7 +11,8 @@ import '../example/books.g.dart';
 import '../example/mutation_outcome.dart'
     show NextStep, Outcome, SessionExpired, publishBook;
 
-const _published = '{"id":"42","label":"A","status":"PUBLISHED","authors":[]}';
+const _published =
+    '{"id":"42","revision":8,"label":"A","status":"PUBLISHED","authors":[]}';
 const _edit = '{"data":{"editBook":$_published}}';
 const _snapshot = '{"data":{"book":$_published}}';
 const _partial = '"errors":[{"message":"Incomplete"}]';
@@ -50,6 +51,7 @@ Future<Outcome> _attempt(
   try {
     return await publishBook(
       client,
+      previousRevision: 7,
       writeTimeout: writeTimeout,
       readTimeout: readTimeout,
     );
@@ -201,6 +203,8 @@ void main() {
         ('{"data":', 200),
         ('{"data":{"editBook":$_published},$_partial}', 200),
         (_edit.replaceFirst('42', '99'), 200),
+        (_edit.replaceFirst('"revision":8', '"revision":7'), 200),
+        (_edit.replaceFirst('"revision":8', '"revision":null'), 200),
         (_edit.replaceFirst('PUBLISHED', 'DRAFT'), 200),
         (_edit, 503),
       ]) {
@@ -247,6 +251,11 @@ void main() {
         () => http.Response(_snapshot.replaceFirst('PUBLISHED', 'DRAFT'), 200),
         () => http.Response(_snapshot.replaceFirst('PUBLISHED', 'FUTURE'), 200),
         () => http.Response(_snapshot.replaceFirst('42', '99'), 200),
+        for (final revision in [6, 7, null])
+          () => http.Response(
+            _snapshot.replaceFirst('"revision":8', '"revision":$revision'),
+            200,
+          ),
         () => http.Response('{"data":{"book":$_published},$_partial}', 200),
         () => http.Response('{"data":{"book":null}}', 200),
         () => http.Response(_snapshot, 503, headers: _graphql),

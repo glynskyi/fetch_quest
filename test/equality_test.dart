@@ -22,6 +22,7 @@ void _different(Object? a, Object? b) {
 }
 
 _Json _book({
+  int? revision,
   String label = 'Dune',
   Object? subtitle,
   String status = 'DRAFT',
@@ -29,6 +30,7 @@ _Json _book({
 }) => {
   'book': {
     'id': '42',
+    'revision': revision,
     'label': label,
     'subtitle': subtitle,
     'status': status,
@@ -187,6 +189,7 @@ void main() {
       GetBookData(
         book: GetBookDataBook(
           id: '42',
+          revision: null,
           label: 'Dune',
           subtitle: null,
           status: Status.DRAFT,
@@ -199,6 +202,7 @@ void main() {
     );
     for (final changed in [
       <String, Object?>{'book': null},
+      _book(revision: 1),
       _book(label: 'Dune Messiah'),
       _book(subtitle: ''),
       _book(status: 'PUBLISHED'),

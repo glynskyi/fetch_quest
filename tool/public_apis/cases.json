@@ -1,0 +1,203 @@
+[
+  {
+    "id": "countries",
+    "name": "Countries",
+    "url": "https://countries.trevorblades.com/",
+    "docs": "https://github.com/trevorblades/countries",
+    "query": "query CountryLookup($code: ID!, $flag: Boolean!) { country(code: $code) { code display: name emoji @include(if: $flag) continent { ...Region } } } fragment Region on Continent { code name }",
+    "variables": {"code":"PL","flag":true},
+    "probe": ["country","display"]
+  },
+  {
+    "id": "rick",
+    "name": "Rick and Morty",
+    "url": "https://rickandmortyapi.com/graphql",
+    "docs": "https://rickandmortyapi.com/documentation/#graphql",
+    "query": "query CharacterHome($id: ID!) { character(id: $id) { id name origin { name dimension } } }",
+    "variables": {"id":"1"},
+    "probe": ["character","origin","name"]
+  },
+  {
+    "id": "swapi",
+    "name": "Star Wars SWAPI",
+    "url": "https://swapi-graphql.netlify.app/graphql",
+    "docs": "https://github.com/graphql/swapi-graphql",
+    "query": "query Films($size: Int!) { allFilms(first: $size) { films { title episodeID } pageInfo { hasNextPage } } }",
+    "variables": {"size":2},
+    "probe": ["allFilms","films",0,"title"]
+  },
+  {
+    "id": "anilist",
+    "name": "AniList",
+    "url": "https://graphql.anilist.co",
+    "docs": "https://docs.anilist.co/guide/graphql/",
+    "query": "query AnimeDetails($id: Int!) { Media(id: $id, type: ANIME) { id title { romaji english } format episodes } }",
+    "variables": {"id":1},
+    "probe": ["Media","title","romaji"]
+  },
+  {
+    "id": "pokeapi",
+    "name": "PokéAPI",
+    "url": "https://graphql.pokeapi.co/v1beta2",
+    "docs": "https://pokeapi.co/graphql",
+    "query": "query Species($limit: Int!) { pokemon(limit: $limit, order_by: {id: asc}) { id name height } }",
+    "variables": {"limit":2},
+    "probe": ["pokemon",0,"name"]
+  },
+  {
+    "id": "zero",
+    "name": "GraphQLZero",
+    "url": "https://graphqlzero.almansi.me/api",
+    "docs": "https://graphqlzero.almansi.me/",
+    "query": "query FindPost($id: ID!) { post(id: $id) { id title } }",
+    "variables": {"id":"1"},
+    "probe": ["post","title"]
+  },
+  {
+    "id": "rcsb",
+    "name": "RCSB PDB",
+    "url": "https://data.rcsb.org/graphql",
+    "docs": "https://data.rcsb.org/index.html",
+    "query": "query Structure($id: String!) { entry(entry_id: $id) { rcsb_id struct { title } } }",
+    "variables": {"id":"4HHB"},
+    "probe": ["entry","struct","title"]
+  },
+  {
+    "id": "targets",
+    "name": "Open Targets",
+    "url": "https://api.platform.opentargets.org/api/v4/graphql",
+    "docs": "https://platform-docs.opentargets.org/data-access/graphql-api",
+    "query": "query TargetInfo($id: String!) { target(ensemblId: $id) { id approvedSymbol biotype } }",
+    "variables": {"id":"ENSG00000169083"},
+    "probe": ["target","approvedSymbol"]
+  },
+  {
+    "id": "earthdata",
+    "name": "NASA Earthdata CMR",
+    "url": "https://graphql.earthdata.nasa.gov/api",
+    "docs": "https://graphql.earthdata.nasa.gov/docs/introduction/getting-started/",
+    "query": "query EarthCollections($params: CollectionsInput) { collections(params: $params) { count items { conceptId shortName } } }",
+    "variables": {"params":{"limit":2,"shortName":"MOD13Q1"}},
+    "probe": ["collections","items",0,"shortName"]
+  },
+  {
+    "id": "openneuro",
+    "name": "OpenNeuro",
+    "url": "https://openneuro.org/crn/graphql",
+    "docs": "https://docs.openneuro.org/api.html",
+    "query": "query DatasetInfo($id: ID!) { dataset(id: $id) { id name } }",
+    "variables": {"id":"ds000224"},
+    "probe": ["dataset","name"]
+  },
+  {
+    "id": "datacite",
+    "name": "DataCite",
+    "url": "https://api.datacite.org/graphql",
+    "docs": "https://support.datacite.org/docs/datacite-graphql-api-guide",
+    "query": "query FunderInfo($id: ID!) { funder(id: $id) { name alternateName } }",
+    "variables": {"id":"https://doi.org/10.13039/501100000780"},
+    "probe": ["funder","name"]
+  },
+  {
+    "id": "rail",
+    "name": "Fintraffic Digitraffic",
+    "url": "https://rata.digitraffic.fi/api/v2/graphql/graphql",
+    "docs": "https://www.digitraffic.fi/rautatieliikenne/",
+    "query": "query HistoricalTrains($size: Int!) { trainsByDepartureDate(departureDate: \"2020-10-05\", orderBy: {trainNumber: DESCENDING}, take: $size) { trainNumber departureDate operator { shortCode } } }",
+    "variables": {"size":2},
+    "probe": ["trainsByDepartureDate",0,"trainNumber"]
+  },
+  {
+    "id": "gitlab",
+    "name": "GitLab",
+    "url": "https://gitlab.com/api/graphql",
+    "docs": "https://docs.gitlab.com/api/graphql/",
+    "query": "query PublicProject($path: ID!) { project(fullPath: $path) { id fullPath } }",
+    "variables": {"path":"gitlab-org/gitlab"},
+    "probe": ["project","fullPath"]
+  },
+  {
+    "id": "entur",
+    "name": "Entur",
+    "url": "https://api.entur.io/journey-planner/v3/graphql",
+    "docs": "https://developer.entur.org/pages-journeyplanner-journeyplanner/",
+    "query": "query NorwegianStop($id: String!) { stopPlace(id: $id) { id name latitude longitude } }",
+    "variables": {"id":"NSR:StopPlace:59872"},
+    "probe": ["stopPlace","name"],
+    "headers": {"ET-Client-Name":"glynskyi-fetchquest"}
+  },
+  {
+    "id": "opencollective",
+    "name": "Open Collective",
+    "url": "https://api.opencollective.com/graphql/v2",
+    "docs": "https://developers.opencollective.com/access",
+    "query": "query PublicCollective($slug: String!) { account(slug: $slug) { id name slug } }",
+    "variables": {"slug":"webpack"},
+    "probe": ["account","name"]
+  },
+  {
+    "id": "wpgraphql",
+    "name": "WPGraphQL",
+    "url": "https://demo.wpgraphql.com/graphql",
+    "docs": "https://www.wpgraphql.com/docs/quick-start",
+    "query": "query BlogPosts($first: Int!) { posts(first: $first) { nodes { id title } } }",
+    "variables": {"first":2},
+    "probe": ["posts","nodes",0,"title"]
+  },
+  {
+    "id": "shopify",
+    "name": "Shopify Storefront",
+    "url": "https://mock.shop/api",
+    "docs": "https://shopify.dev/docs/storefronts/headless/mock-shop",
+    "query": "query ApparelCatalog($first: Int!) { products(first: $first) { nodes { title handle } } }",
+    "variables": {"first":2},
+    "probe": ["products","nodes",0,"handle"]
+  },
+  {
+    "id": "magento",
+    "name": "Adobe Commerce Venia",
+    "url": "https://venia.magento.com/graphql/",
+    "docs": "https://developer.adobe.com/commerce/webapi/graphql/schema/products/queries/products",
+    "query": "query VeniaProducts($search: String!) { products(search: $search, pageSize: 2) { items { sku name } } }",
+    "variables": {"search":"shirt"},
+    "probe": ["products","items",0,"sku"]
+  },
+  {
+    "id": "disney",
+    "name": "Disney API",
+    "url": "https://api.disneyapi.dev/graphql",
+    "docs": "https://disneyapi.dev/docs/",
+    "query": "query DisneyCharacter($id: Int!) { characters(filter: {id: $id}) { items { name } paginationInfo { pageItemCount } } }",
+    "variables": {"id":112},
+    "probe": ["characters","items",0,"name"]
+  },
+  {
+    "id": "dnd",
+    "name": "D&D 5e SRD",
+    "url": "https://www.dnd5eapi.co/graphql/2024",
+    "docs": "https://docs.dnd5eapi.co/2024/introduction",
+    "query": "query SpellDetails($index: String!) { spell(index: $index) { name level school { name } } }",
+    "variables": {"index":"fireball"},
+    "probe": ["spell","name"]
+  },
+  {
+    "id": "anilist_union",
+    "name": "AniList",
+    "url": "https://graphql.anilist.co",
+    "docs": "https://docs.anilist.co/guide/graphql/",
+    "query": "query AnimeActivityKinds($limit: Int!) { Page(page: 1, perPage: $limit) { activities(type_in: [ANIME_LIST, TEXT]) { __typename ... on ListActivity { type media { format episodes } } ... on TextActivity { type } } } }",
+    "variables": {"limit":3},
+    "probe": ["Page","activities",0,"type"],
+    "schema": "anilist"
+  },
+  {
+    "id": "shopify_union",
+    "name": "Shopify Storefront",
+    "url": "https://mock.shop/api",
+    "docs": "https://shopify.dev/docs/storefronts/headless/mock-shop",
+    "query": "query CatalogSearch($term: String!, $first: Int!) { search(query: $term, first: $first) { nodes { __typename ... on Product { handle availableForSale } ... on Article { handle } ... on Page { handle } } } }",
+    "variables": {"term":"slides","first":2},
+    "probe": ["search","nodes",0,"handle"],
+    "schema": "shopify"
+  }
+]

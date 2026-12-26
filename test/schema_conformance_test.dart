@@ -15,7 +15,14 @@ type Book implements Item { code: ID! @deprecated(reason: "Use isbn") isbn: ID! 
         isA<FormatException>().having(
           (error) => error.message,
           'diagnostic',
-          contains('Cannot deprecate "Book.code" while "Item.code" is active'),
+          allOf(
+            contains('schema.graphql:3:'),
+            contains(
+              'Cannot deprecate "Book.code" while "Item.code" is active',
+            ),
+            contains('allow_deprecated_implementations: true'),
+            contains('allowDeprecatedImplementations: true'),
+          ),
         ),
       ),
     );
@@ -36,6 +43,60 @@ type Book implements Item { code: ID! @deprecated(reason: "Use isbn") isbn: ID! 
         document: document,
       ),
     );
+  });
+
+  test('empty schema types report references across merged declarations', () {
+    for (final (schema, details) in [
+      (
+        '''
+type GiftCard
+type Query { version: Int }
+extend type Query { giftCard: GiftCard }
+type Wallet { cards: [[GiftCard!]!]! }
+union Result = GiftCard | Wallet
+''',
+        [
+          'Type "GiftCard" has no fields',
+          'Query.giftCard',
+          'Wallet.cards',
+          'Result',
+        ],
+      ),
+      (
+        '''
+input Filter
+type Query { find(by: Filter): Int }
+input Options { filters: [Filter!] }
+directive @search(by: Filter) on FIELD
+''',
+        [
+          'Input "Filter" has no fields',
+          'Query.find(by:)',
+          'Options.filters',
+          '@search(by:)',
+        ],
+      ),
+      ('type Query', ['Type "Query" has no fields', 'query root']),
+    ]) {
+      expect(
+        () => validateSources(
+          schema: schema,
+          schemaName: 'upstream.graphqls',
+          documents: {'read.graphql': 'query Read { missing }'},
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'diagnostic',
+            allOf([
+              contains('upstream.graphqls:1:'),
+              contains('Check the upstream schema'),
+              ...details.map(contains),
+            ]),
+          ),
+        ),
+      );
+    }
   });
 
   const invalidImplementations = {

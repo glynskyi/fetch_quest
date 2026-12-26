@@ -55,6 +55,17 @@ TypeDefinitionNode mergeExtensions(
       );
     case InputObjectTypeDefinitionNode():
       final extra = additions<InputObjectTypeExtensionNode>('input');
+      for (final extension in extra) {
+        for (final directive in extension.directives) {
+          if (directive.name.value == 'oneOf') {
+            fail(
+              'Declare a OneOf input with @oneOf on the original definition '
+              'of "${base.name.value}", never on an extension.',
+              at: directive.name,
+            );
+          }
+        }
+      }
       return InputObjectTypeDefinitionNode(
         name: base.name,
         description: base.description,

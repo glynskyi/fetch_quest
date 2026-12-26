@@ -176,7 +176,14 @@ Listening starts the subscription and schedules an initial read. Every repeat se
 
 The stream uses `initial` as its starting state and emits only changes according to `==`. Records and [generated results](../README.md#compare-results-and-operations) compare by their contents. A result of the subscription never equals one of the query, so copy the fields you need into your own state. Return a new immutable state for a change. Both merge functions receive the latest state at delivery time. A delayed response may contain a newer cadence and an older speed. Keep the latest value of each.
 
-The client uses `dataOrThrow` before merging. Handle stream errors for partial GraphQL results, failed reads or merge failures. The live feed can continue after a failed read. When the live stream ends or you cancel, the client stops the query watch and signals cancellation to the transport.
+The client uses `dataOrThrow` before merging. A partial event reports a
+`GraphQLResponseException` and leaves the last state in place. Use
+`listen(onData, onError: handleError)` with `cancelOnError` left false to receive later updates.
+After a reconnect, a separately decoded snapshot equal to the last state
+produces no duplicate. A changed snapshot or a valid live event can still
+advance the state. Failed reads and merge failures also reach the error
+handler. When the live stream ends or you cancel, the client stops the query
+watch and signals cancellation to the transport.
 
 The query can run before the server accepts the subscription. For guaranteed delivery of every intermediate event, use a service that supports cursor-based replay.
 

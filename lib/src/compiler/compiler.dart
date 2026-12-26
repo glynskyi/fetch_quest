@@ -70,6 +70,7 @@ Program compile(
     results,
     reachable.enums,
     reachable.inputs,
+    oneOfInputs: schema.oneOfInputs.where(reachable.inputs.containsKey).toSet(),
     fragments: fragments.isEmpty ? null : reachable.contracts,
   );
 }

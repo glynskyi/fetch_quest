@@ -134,6 +134,19 @@ the times differ. For a day-only model, compare and hash the same calendar
 fields you send. The [timetable models](../example/temporal/models.dart) use
 one record for both equality and encoding.
 
+The [timetable example](../example/temporal/adapted.dart) looks up a cached
+departure using a query restored from text. The original local time and the
+restored UTC midnight have the same calendar fields. The cache key includes
+the signed-in account because operation equality only sees the inputs.
+
+```dart
+typedef DepartureKey = ({String accountId, NextDeparture query});
+final departures = <DepartureKey, NextDepartureData>{};
+```
+
+Use the same account ID for the request and its cache entry. Clear that
+account's entries when the session ends.
+
 If the class wraps decoded JSON, use `deepEquals` and `deepHash`.
 
 ```dart

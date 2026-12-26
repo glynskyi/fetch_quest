@@ -5,9 +5,8 @@ import 'package:fetch_quest/src/compiler/compiler.dart';
 import 'package:fetch_quest/src/compiler/emitter.dart';
 
 import '../example/books.g.dart';
+import 'measure.dart';
 
-const _warmupBatches = 3;
-const _measuredBatches = 9;
 const _operationsPerKind = 16;
 const _authorsPerBook = 8;
 
@@ -17,7 +16,7 @@ void main() {
   ).readAsStringSync();
   stdout.writeln('Dart ${Platform.version}');
   stdout.writeln(
-    '$_warmupBatches warmup batches, $_measuredBatches timed batches',
+    '$warmupBatches warmup batches, $measuredBatches timed batches',
   );
   _measureCompiler('Books', schema, _documents());
   _measureCompiler(
@@ -48,7 +47,7 @@ void _measureWideInputs() {
     ].join('\n'),
   };
   stdout.writeln('\nWide inputs: 32 operations with four selections each');
-  _measure(
+  measure(
     'Validate documents',
     iterations: 20,
     expected: 1,
@@ -85,7 +84,7 @@ void _measureCompiler(
     '${source.length} generated code units, source checksum $sourceChecksum',
   );
 
-  _measure(
+  measure(
     'Validate documents',
     iterations: 20,
     expected: 1,
@@ -94,13 +93,13 @@ void _measureCompiler(
       return 1;
     },
   );
-  _measure(
+  measure(
     'Generate Dart source (end to end)',
     iterations: 20,
     expected: source.length,
     run: () => generateSources(schema: schema, documents: documents).length,
   );
-  _measure(
+  measure(
     'Emit Dart source (precompiled)',
     iterations: 20,
     expected: source.length,
@@ -123,7 +122,7 @@ void _measureDecoding() {
     },
   };
   stdout.writeln('\nRuntime');
-  _measure(
+  measure(
     'Decode book data',
     iterations: 20000,
     expected: 31,
@@ -214,38 +213,3 @@ fragment BookDetails on Book {
 }
 ''',
 };
-
-void _measure(
-  String label, {
-  required int iterations,
-  required int expected,
-  required int Function() run,
-}) {
-  final samples = <double>[];
-  for (var batch = 0; batch < _warmupBatches + _measuredBatches; batch++) {
-    var checksum = 0;
-    final stopwatch = Stopwatch()..start();
-    for (var iteration = 0; iteration < iterations; iteration++) {
-      checksum += run();
-    }
-    stopwatch.stop();
-    if (checksum != expected * iterations) {
-      throw StateError(
-        '$label produced an unexpected batch checksum $checksum.',
-      );
-    }
-    if (batch >= _warmupBatches) {
-      samples.add(
-        stopwatch.elapsedTicks / stopwatch.frequency * 1e6 / iterations,
-      );
-    }
-  }
-
-  samples.sort();
-  final median = samples[samples.length ~/ 2];
-  stdout.writeln(
-    '$label: ${median.toStringAsFixed(2)} µs per iteration '
-    '(${samples.first.toStringAsFixed(2)}–${samples.last.toStringAsFixed(2)}, '
-    '$iterations iterations per batch, checksum ${expected * iterations})',
-  );
-}

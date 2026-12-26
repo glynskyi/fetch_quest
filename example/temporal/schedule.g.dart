@@ -24,8 +24,8 @@ final class const NextDeparture({
 
   @override
   Map<String, Object?> get variables => {
-    "day": _scalar1.writeDate(day),
-    "after": _scalar1.writeTime(after),
+    "day": _encodedScalar(_scalar1.writeDate(day), "Date"),
+    "after": _encodedScalar(_scalar1.writeTime(after), "Time"),
   };
 
   @override
@@ -73,7 +73,7 @@ final class const WatchDepartures({
 
   @override
   Map<String, Object?> get variables => {
-    "day": _scalar1.writeDate(day),
+    "day": _encodedScalar(_scalar1.writeDate(day), "Date"),
   };
 
   @override
@@ -106,6 +106,9 @@ final class const WatchDeparturesDataDepartureChanged({
         time: _decodeScalar(data["time"], _scalar1.readTime),
       );
 }
+
+Object _encodedScalar(Object? value, String type) =>
+    value ?? (throw FormatException('Non-null scalar $type encoded as null.'));
 
 _R _decodeScalar<_T extends Object, _R>(
   Object? value,

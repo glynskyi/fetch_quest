@@ -13,6 +13,7 @@ mutation EditBook($id: ID!, $patch: BookPatch!) {
 
 fragment BookSummary on Book {
   id
+  revision
   label: title
   subtitle
   status

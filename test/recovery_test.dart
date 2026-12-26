@@ -106,30 +106,62 @@ void main() {
     },
   );
 
-  test('a snapshot with the same contents is not a new state', () async {
-    final speeds = <int?>[];
+  test('partial events preserve state across equal snapshots', () async {
+    final snapshots = <GetReadingsData>[];
     final pair = client.subscribeWithSnapshot(
-      WatchReadings(rideId: 'bike'),
-      snapshot: GetReadings(rideId: 'bike'),
-      initial: null as GetReadingsData?,
-      mergeEvent: (current, _) => current,
-      mergeSnapshot: (_, data) => data,
+      const WatchReadings(rideId: 'bike'),
+      snapshot: const GetReadings(rideId: 'bike'),
+      initial: null as FragmentSample?,
+      mergeEvent: (_, event) => event.readings.speed,
+      mergeSnapshot: (_, data) {
+        snapshots.add(data);
+        return data.readings.speed;
+      },
     );
+    final speeds = <int?>[];
     final states = pair.listen(
-      (data) => speeds.add(data?.readings.speed?.value),
+      (sample) => speeds.add(sample?.value),
       onError: errors.add,
     );
     addTearDown(states.cancel);
     await _flush();
-    for (final speed in [20, 20, 21]) {
-      server.replies.last.complete(_data(1, speed));
-      await _flush();
-      server.feeds.single.request.notifyResubscribed();
-      await _flush();
-    }
-    expect(server.reads, hasLength(4));
-    expect(speeds, [20, 21]);
-    expect(errors, isEmpty);
+    final feed = server.feeds.single;
+    server.replies.single.complete(_data(1, 20));
+    await _flush();
+    feed.events.add({
+      ..._data(2, 99),
+      'errors': [
+        {'message': 'Missing cadence'},
+      ],
+    });
+    await _flush();
+    final failure = errors.single as GraphQLResponseException;
+    expect(failure.result.isPartial, isTrue);
+    expect(failure.errors.single.message, 'Missing cadence');
+    expect(speeds, [20]);
+
+    feed.request.notifyResubscribed();
+    await _flush();
+    server.replies.last.complete(_data(1, 20));
+    await _flush();
+    expect(snapshots, hasLength(2));
+    expect(snapshots.last, isNot(same(snapshots.first)));
+    expect(
+      snapshots.last.readings.speed,
+      isNot(same(snapshots.first.readings.speed)),
+    );
+    expect(snapshots.last, snapshots.first);
+    expect(speeds, [20]);
+
+    feed.request.notifyResubscribed();
+    await _flush();
+    server.replies.last.complete(_data(3, 21));
+    await _flush();
+    feed.events.add(_data(4, 22));
+    await _flush();
+    expect(server.reads, hasLength(3));
+    expect(speeds, [20, 21, 22]);
+    expect(errors, hasLength(1));
   });
 
   test('quiet reconnects coalesce and belong to just one listener', () async {

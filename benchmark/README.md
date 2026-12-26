@@ -47,6 +47,16 @@ attributing a timing difference to compiler speed. If the change is small
 relative to run-to-run variation, report it as inconclusive. CI has no timing
 thresholds.
 
+## Equality and hashing
+
+Run `dart run benchmark/equality.dart` to measure a `GraphQLResult` containing
+512 generated `GetBookData` values, each with a list of 16 authors. The harness
+decodes three independent batches before timing. It compares equal results,
+compares results that differ only at the last of 8,192 authors, and hashes
+one result. Each row uses 32 iterations per batch with the same warmup and
+sampling as the compiler benchmark. The harness checks the hash against the
+independently decoded copy. Dart hash codes may vary across runs.
+
 ## Partial results
 
 Run `dart run benchmark/partial_data.dart` to compare two ways of mapping a

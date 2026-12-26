@@ -26,15 +26,23 @@ const _edit = EditBook(
   patch: BookPatch(status: Optional.value(Status.PUBLISHED)),
 );
 
-bool _published(FragmentBookSummary? book) =>
-    book?.id == _edit.id && book?.status == Status.PUBLISHED;
-
 /// Try one edit. If its outcome is uncertain, read the same book once.
 Future<Outcome> publishBook(
   GraphQLClient client, {
+  required int previousRevision,
   Duration? writeTimeout,
   Duration readTimeout = const Duration(seconds: 5),
 }) async {
+  // This server advances the book's revision on every edit.
+  bool published(FragmentBookSummary? book) {
+    final revision = book?.revision;
+    return book != null &&
+        book.id == _edit.id &&
+        book.status == Status.PUBLISHED &&
+        revision != null &&
+        revision > previousRevision;
+  }
+
   final outcome = await reconcileMutation(
     client,
     _edit,
@@ -45,8 +53,8 @@ Future<Outcome> publishBook(
         result.errors.any(
           (error) => error.extensions?['code'] == 'GRAPHQL_VALIDATION_FAILED',
         ),
-    confirms: (data) => _published(data.editBook),
-    matches: (data) => _published(data.book),
+    confirms: (data) => published(data.editBook),
+    matches: (data) => published(data.book),
     writeTimeout: writeTimeout,
     readTimeout: readTimeout,
   );
@@ -71,12 +79,14 @@ enum _Scenario {
   invalidEdit,
   refusedConnection,
   lostReply,
+  staleRead,
   timeoutAfterWrite,
   brokenJson,
   success,
 }
 
 Future<void> main() async {
+  const previousRevision = 7;
   for (final scenario in _Scenario.values) {
     // Only the mock knows whether the server actually applied the edit.
     var writes = 0;
@@ -86,9 +96,12 @@ Future<void> main() async {
       if (body['operationName'] == 'GetBook') {
         reads++;
         final status = writes > 0 ? 'PUBLISHED' : 'DRAFT';
+        final revision = scenario == _Scenario.staleRead
+            ? previousRevision - 1
+            : previousRevision + writes;
         return http.Response(
           '{"data":{"book":{"id":"42","label":"A Small Planet",'
-          '"subtitle":null,"status":"$status","authors":[]}}}',
+          '"revision":$revision,"subtitle":null,"status":"$status","authors":[]}}}',
           200,
         );
       }
@@ -103,7 +116,7 @@ Future<void> main() async {
         throw http.ClientException('Connection failed');
       }
       writes++;
-      if (scenario == _Scenario.lostReply) {
+      if (scenario == _Scenario.lostReply || scenario == _Scenario.staleRead) {
         throw http.ClientException('Connection failed');
       }
       if (scenario == _Scenario.timeoutAfterWrite) {
@@ -114,7 +127,7 @@ Future<void> main() async {
       }
       return http.Response(
         '{"data":{"editBook":{"id":"42","label":"A Small Planet",'
-        '"subtitle":null,"status":"PUBLISHED"}}}',
+        '"revision":${previousRevision + writes},"subtitle":null,"status":"PUBLISHED"}}}',
         200,
       );
     });
@@ -129,6 +142,7 @@ Future<void> main() async {
     try {
       final outcome = await publishBook(
         client,
+        previousRevision: previousRevision,
         writeTimeout: const Duration(milliseconds: 100),
       ); // Offline demo only.
       print(

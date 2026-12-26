@@ -2,29 +2,44 @@ import 'package:fetch_quest/fetch_quest.dart';
 import 'package:fetch_quest/temporal.dart';
 import 'package:test/test.dart';
 
+import '../example/temporal/adapted.dart' show DepartureKey;
 import '../example/temporal/models.dart';
 import '../example/temporal/models.g.dart';
 
 typedef _Date = ({int year, int month, int day});
 
 void main() {
-  test('calendar equality keeps a generated request usable as a key', () {
+  test('calendar keys normalize dates within each account', () {
     final morning = NextDeparture(
       day: ServiceDay(DateTime(2040, 2, 29, 0, 15)),
       after: const ClockTime(10, 0),
     );
-    final same = NextDeparture(
+    final restored = NextDeparture(
       day: readDay('2040-02-29'),
       after: readClock('10:00'),
     );
-    final later = NextDeparture(
-      day: morning.day,
-      after: const ClockTime(10, 1),
+    final evening = NextDeparture(
+      day: ServiceDay(DateTime(2040, 2, 29, 23, 45)),
+      after: const ClockTime(10, 0),
     );
-    expect(morning.variables, same.variables);
-    expect(morning, same);
-    expect({morning: 'cached'}[same], 'cached');
-    expect(later, isNot(same));
+    final cache = <DepartureKey, String>{
+      (accountId: 'a', query: morning): 'platform 1',
+      (accountId: 'b', query: morning): 'platform 2',
+    };
+    for (final query in [restored, evening]) {
+      expect(query.variables, morning.variables);
+      expect(query, morning);
+      expect(query.hashCode, morning.hashCode);
+      expect(cache[(accountId: 'a', query: query)], 'platform 1');
+      expect(cache[(accountId: 'b', query: query)], 'platform 2');
+      expect(cache[(accountId: 'c', query: query)], isNull);
+    }
+    for (final query in [
+      NextDeparture(day: readDay('2040-03-01'), after: morning.after),
+      NextDeparture(day: morning.day, after: const ClockTime(10, 1)),
+    ]) {
+      expect(cache[(accountId: 'a', query: query)], isNull);
+    }
   });
 
   test('invalid text fails before invoking model constructors', () {

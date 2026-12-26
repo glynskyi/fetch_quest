@@ -98,6 +98,32 @@ final class Values {
       if (value is! ObjectValueNode) {
         fail('Expected input object $name.', at: at);
       }
+      if (schema.oneOfInputs.contains(name)) {
+        if (value.fields.length != 1) {
+          fail(
+            'OneOf input "$name" requires exactly one field, '
+            'got ${value.fields.length}.',
+            span: value.span,
+            at: at,
+          );
+        }
+        final field = value.fields.single;
+        final key = '$name.${field.name.value}';
+        if (field.value is NullValueNode) {
+          fail('OneOf field "$key" must be non-null.', at: field.name);
+        }
+        // A variable default cannot make a nullable variable safe here.
+        // Only a direct member is constrained, never a nullable list item.
+        if (field.value case VariableNode(name: final variable)) {
+          if (variables[variable.value]?.type.isNonNull == false) {
+            fail(
+              'Variable "\$${variable.value}" for OneOf field "$key" '
+              'must have a non-null type.',
+              at: variable,
+            );
+          }
+        }
+      }
       arguments(
         fields,
         value.fields.map((f) => (name: f.name, value: f.value)),

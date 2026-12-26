@@ -1,3 +1,8 @@
+## 0.0.10
+
+- Generate sealed Dart models for GraphQL `@oneOf` inputs with Fetch Quest 0.0.16. The [example](https://github.com/glynskyi/fetch_quest/tree/main/packages/fetch_quest_builder/example) looks up a book by ID or ISBN.
+- Set `schema` to a local introspection `.json` file in the existing manifest. The builder tracks the snapshot and reports missing metadata. The CLI reads the same input.
+
 ## 0.0.9
 
 - Regenerate for [value equality](https://github.com/glynskyi/fetch_quest/blob/main/README.md#compare-results-and-operations) on operations, inputs and result models. Use ordinary sets and map keys for generated objects because Dart disallows custom equality in constant collections.

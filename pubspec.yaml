@@ -3,7 +3,7 @@ description: >-
   Flutter GraphQL code generator & typed HTTP client. Generate Dart models for
   queries, mutations and fragments. Stream WebSocket subscriptions. CLI +
   builder for build_runner watch.
-version: 0.0.15
+version: 0.0.16
 repository: https://github.com/glynskyi/fetch_quest
 issue_tracker: https://github.com/glynskyi/fetch_quest/issues
 screenshots:

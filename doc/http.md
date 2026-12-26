@@ -89,6 +89,11 @@ The stage describes delivery as observed by the client. A response alone cannot 
 
 Run `dart run example/mutation_outcome.dart` from the repository root. The [offline example](../example/mutation_outcome.dart) attempts `EditBook` once. If the outcome is uncertain, it runs `GetBook` once with the same book ID and a separate five-second deadline. It never replays the edit. The reported stage and HTTP status describe the original mutation.
 
+This server advances a book's revision on each edit. Save the draft's revision
+before submitting. Both operations select `id`, `revision` and `status` through
+the same fragment. Even a published book could come from a stale replica.
+Require a newer revision for the same book before accepting its state.
+
 Import `package:fetch_quest/reconciliation.dart` to opt in. Regenerate your client so the write implements `GraphQLMutation<T>`. Pass a generated query for the same entity and supply your server's rejection policy. In this example the server guarantees that `GRAPHQL_VALIDATION_FAILED` means execution never started. A generic error or a null result can also follow a committed write, so only classify a response as rejected when your API guarantees it.
 
 ```dart
@@ -96,6 +101,16 @@ const edit = EditBook(
   id: '42',
   patch: BookPatch(status: Optional.value(Status.PUBLISHED)),
 );
+const previousRevision = 7; // From the draft being edited.
+bool published(FragmentBookSummary? book) {
+  final revision = book?.revision;
+  return book != null &&
+      book.id == edit.id &&
+      book.status == Status.PUBLISHED &&
+      revision != null &&
+      revision > previousRevision;
+}
+
 final outcome = await reconcileMutation(
   client,
   edit,
@@ -105,10 +120,8 @@ final outcome = await reconcileMutation(
       result.errors.any(
         (error) => error.extensions?['code'] == 'GRAPHQL_VALIDATION_FAILED',
       ),
-  confirms: (data) =>
-      data.editBook.id == edit.id && data.editBook.status == Status.PUBLISHED,
-  matches: (data) =>
-      data.book?.id == edit.id && data.book?.status == Status.PUBLISHED,
+  confirms: (data) => published(data.editBook),
+  matches: (data) => published(data.book),
   writeTimeout: const Duration(seconds: 15),
   readTimeout: const Duration(seconds: 5),
 );
@@ -126,15 +139,17 @@ Inspect `outcome.write` and the optional `outcome.read` separately. Each retains
 | Validation rejected the edit | `response` | 0 | Skipped | Fix the request. |
 | Connection refused | `inFlight` | 0 | Draft | Keep the edit pending. |
 | Reply lost or timed out after the write | `inFlight` | 1 | Published | Show the current state. |
+| Reply lost and replica behind | `inFlight` | 1 | Published at an older revision | Keep the edit pending. |
 | Incomplete JSON with HTTP 200 | `response` | 1 | Published | Show the current state. |
 | Mutation confirms publication | `response` | 1 | Skipped | Acknowledge the edit. |
 
 The refused connection and lost reply both produce the same `http.ClientException`. Only the mock knows how many writes happened. A successful read of the matching published book lets the app show its current state. Another writer could have published it, so avoid crediting the user or triggering one-time side effects from that read.
 
-A draft may be stale or the original write may still be running. A different book ID, partial GraphQL errors, missing data, an unsuccessful HTTP status or a failed read also leave the outcome uncertain. Keep the edit pending. For a definitive answer, look up an operation receipt if your API supports one. If the server supports idempotency keys, follow its replay rules and reuse the original key for the same edit.
+A draft may be stale or the original write may still be running. A different book ID, a missing or unchanged revision, partial GraphQL errors, missing data, an unsuccessful HTTP status or a failed read also leave the outcome uncertain. Keep the edit pending. For a definitive answer, look up an operation receipt if your API supports one. If the server supports idempotency keys, follow its replay rules and reuse the original key for the same edit.
 
 ## Decide how to handle failures
 
+- The client requests that the transport disable automatic redirects. Use the canonical endpoint. If the transport exposes HTTP 301, 302, 303, 307 or 308, the exception includes the status and a hint to check the URL. A browser can block the redirect before the client receives its status.
 - Each HTTP `execute` call sends at most one POST through Fetch Quest. If your HTTP client has its own retry middleware, check whether it can replay a mutation.
 - An ordinary HTTP 401 is a transport error. A response with the `application/graphql-response+json` media type is decoded even on a non-success status. Check the GraphQL errors and extensions your server uses to signal an expired session.
 - A successful HTTP exchange may include both usable data and GraphQL errors. The example displays each error. For an edit, check the operation's success field and any errors before committing local changes.

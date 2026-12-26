@@ -22,6 +22,50 @@ final _timedOut = isA<GraphQLTransportException>().having(
 
 void main() {
   test(
+    'redirects report the status without resending or exposing the target',
+    () async {
+      const redirects = [301, 302, 303, 307, 308];
+      var posts = 0;
+      final httpClient = MockClient((request) async {
+        expect(request.followRedirects, isFalse);
+        return http.Response(
+          '',
+          redirects[posts++],
+          headers: {'location': 'https://other.example.test/api?token=private'},
+        );
+      });
+      final client = GraphQLClient.http(_endpoint, client: httpClient);
+      addTearDown(httpClient.close);
+      addTearDown(client.close);
+      for (final code in redirects) {
+        await expectLater(
+          client.execute(_edit),
+          throwsA(
+            isA<GraphQLTransportException>()
+                .having((e) => e.statusCode, 'status', code)
+                .having(
+                  (e) => e.requestStage,
+                  'stage',
+                  GraphQLRequestStage.response,
+                )
+                .having(
+                  (e) => e.message,
+                  'endpoint hint',
+                  contains('endpoint URL'),
+                )
+                .having(
+                  (e) => e.toString(),
+                  'location',
+                  isNot(contains('private')),
+                ),
+          ),
+        );
+      }
+      expect(posts, redirects.length);
+    },
+  );
+
+  test(
     'GraphQL errors retain their own HTTP status without replaying edits',
     () async {
       final statuses = [200, 401, 503];

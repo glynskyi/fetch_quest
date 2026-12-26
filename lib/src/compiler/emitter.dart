@@ -20,6 +20,7 @@ final class _Emitter {
   final UnknownEnumPolicy _unknownEnums;
   final _imports = <String, String>{};
   bool _usesScalarDecoder = false;
+  bool _usesScalarEncoder = false;
 
   // GraphQL names starting with an underscore are always renamed by _Names.
   String _prefix(String uri) =>
@@ -64,8 +65,13 @@ final class _Emitter {
         },
       );
     }
+    // Every choice variant has a field named value. Keep that field from
+    // shadowing its own type, including the element type of a nested list.
+    final inputMembers = program.oneOfInputs.isEmpty
+        ? _inputMembers
+        : const {..._inputMembers, 'value'};
     for (final name in program.inputs.keys) {
-      _inputs[name] = _typeNames.claim(name, reserved: _inputMembers);
+      _inputs[name] = _typeNames.claim(name, reserved: inputMembers);
     }
 
     if (program.fragments case final fragments?) {
@@ -97,7 +103,18 @@ final class _Emitter {
       _output.writeln('    _enumName.hasMatch(value);');
     }
     for (final entry in program.inputs.entries) {
-      _writeInput(_inputs[entry.key]!, entry.value);
+      _writeInput(
+        _inputs[entry.key]!,
+        entry.value,
+        oneOf: program.oneOfInputs.contains(entry.key),
+      );
+    }
+    if (_usesScalarEncoder) {
+      _output.writeln();
+      _output.writeln('Object _encodedScalar(Object? value, String type) =>');
+      _output.writeln(
+        "    value ?? (throw FormatException('Non-null scalar \$type encoded as null.'));",
+      );
     }
     if (_usesInt) {
       _output.writeln();
@@ -631,7 +648,7 @@ final class _Emitter {
     _output.writeln('  };');
   }
 
-  void _writeInput(String name, List<Parameter> fields) {
+  void _writeInput(String name, List<Parameter> fields, {required bool oneOf}) {
     final names = _memberNames(
       name,
       fields.map((field) => field.name),
@@ -641,9 +658,59 @@ final class _Emitter {
       ],
     );
     _output.writeln();
+    if (oneOf) {
+      _writeOneOf(name, fields, names);
+      return;
+    }
     _writeClass(name, _parameterMembers(fields, names));
     _writeSerialization('toJson()', fields, names);
     _output.writeln('}');
+  }
+
+  void _writeOneOf(String name, List<Parameter> fields, _Names names) {
+    final variants = <String, String>{
+      for (final field in fields)
+        field.name: _typeNames.claim(
+          '$name${_capitalized(field.name)}',
+          reserved: _inputMembers,
+        ),
+    };
+    names.reserve(variants.values);
+    _output.writeln('sealed class const $name() extends _Model<$name> {');
+    final bodies = StringBuffer();
+    for (final field in fields) {
+      final constructor = names.claim(field.name);
+      _nonStandardMember = _nonStandardMember || _notLowerCamel(constructor);
+      final variant = variants[field.name]!;
+      // Selecting a member strengthens only the outer type. Elements of a
+      // selected list retain their declared nullability at every depth.
+      final type = switch (field.type) {
+        NamedTypeNode(:final name) => NamedTypeNode(
+          name: name,
+          isNonNull: true,
+        ),
+        ListTypeNode(:final type) => ListTypeNode(type: type, isNonNull: true),
+        _ => throw StateError('Unknown GraphQL type'),
+      };
+      final dart = _dartType(type);
+      _output.writeln('  const factory $constructor($dart value) = $variant;');
+      final key = _nameLiteral(field.name);
+      final encoded = _encode(type, 'value');
+      bodies
+        ..writeln()
+        ..writeln(
+          'final class const $variant(final $dart value) extends $name {',
+        )
+        ..writeln('  @override')
+        ..writeln('  List<Object?> get _values => [$key, value];')
+        ..writeln()
+        ..writeln('  @override')
+        ..writeln('  Map<String, Object?> toJson() => {$key: $encoded};')
+        ..writeln('}');
+    }
+    _output.writeln('  Map<String, Object?> toJson();');
+    _output.writeln('}');
+    _output.write(bodies);
   }
 
   List<_Member> _parameterMembers(List<Parameter> parameters, _Names names) => [
@@ -740,6 +807,10 @@ final class _Emitter {
     }
     if (type is NamedTypeNode && encode != null) {
       final call = '$encode($value)';
+      if (type.isNonNull && scalar != null) {
+        _usesScalarEncoder = true;
+        return '_encodedScalar($call, ${_nameLiteral(base)})';
+      }
       return type.isNonNull ? call : '$value == null ? null : $call';
     }
 

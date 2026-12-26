@@ -2,12 +2,19 @@ import 'package:gql/ast.dart';
 
 /// The validated subset needed by the Dart emitter. Keys are GraphQL names.
 final class Program {
-  const Program(this.operations, this.enums, this.inputs, {this.fragments});
+  const Program(
+    this.operations,
+    this.enums,
+    this.inputs, {
+    this.fragments,
+    this.oneOfInputs = const {},
+  });
 
   final FragmentContracts? fragments;
   final List<OperationModel> operations;
   final Map<String, List<String>> enums;
   final Map<String, List<Parameter>> inputs;
+  final Set<String> oneOfInputs;
 }
 
 /// Each projection owns a distinct field list, including projections with no

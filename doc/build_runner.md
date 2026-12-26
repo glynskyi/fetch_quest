@@ -10,8 +10,8 @@ Use Flutter 3.50.0 or later with Dart 3.14 or later. Run these commands
 from the package root.
 
 ```sh
-flutter pub add 'fetch_quest:^0.0.15'
-flutter pub add 'dev:fetch_quest_builder:^0.0.9' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'fetch_quest:^0.0.16'
+flutter pub add 'dev:fetch_quest_builder:^0.0.10' 'dev:build_runner:^2.16.2+1'
 ```
 
 Create `lib/graphql/schema.graphql` with `type Query { title: String! }` and
@@ -34,6 +34,9 @@ Import `api.fetch_quest.dart` from another file in `lib/` to use `ReadTitle()`.
 Each manifest produces one sibling library. Reserve that path for generated
 code because the runner can replace manual edits.
 
+- `schema` accepts SDL or a local [introspection snapshot](../README.md#import-a-schema)
+  with a `.json` suffix. Both workflows use the same conversion. Warnings
+  identify metadata that the server or introspection query omitted.
 - Paths start at the package root and use forward slashes. Each operation
   pattern must match at least one `.graphql` or `.gql` document. The schema
   is skipped and overlapping matches are read once.

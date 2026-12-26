@@ -22,7 +22,8 @@ print(result.data?.book?.label);
 
 Run codegen without build_runner using the standalone CLI, or add the optional [fetch_quest_builder](https://pub.dev/packages/fetch_quest_builder) for [watch mode](#generate-with-build_runner). Both workflows can share one YAML file. The CLI also accepts file paths directly.
 
-- **Validate in CI.** Check operations and shared [fragments](#share-a-fragment-across-operations) against your SDL schema with the [validator](#validation-and-generation). Use `generate --check` to catch stale Dart files.
+- **Validate in CI.** Check operations and shared [fragments](#share-a-fragment-across-operations) against local SDL or an [introspection JSON snapshot](#import-a-schema) with the [validator](#validation-and-generation). Use `generate --check` to catch stale Dart files.
+- **Choose one input.** Generate a sealed Dart class for each [OneOf input](#oneof-inputs) you use. Pass a book ID or ISBN with a named constructor.
 - **Model API types.** Map [custom scalars](#custom-scalars) to Dart types such as `DateTime` with a scalar codec. Switch over [unions and interfaces](#interfaces-unions-and-conditional-fields) with sealed classes. Opt in to [preserving unknown enum values](https://github.com/glynskyi/fetch_quest/blob/main/doc/enums.md) when the server adds new cases.
 - **Run queries and mutations.** Set [HTTP headers and timeouts](#http-errors-and-raw-documents) for authenticated requests. Read [partial data and errors](#partial-data) together. For a patch mutation, [omit an input or send an explicit null](#mutations-and-optional-inputs).
 - **Refresh a query on demand.** Pass a Dart stream to [`watchQuery`](#refresh-a-query-on-events) to refetch after a notification, a button tap or a [GitHub Server-Sent Event](https://github.com/glynskyi/fetch_quest/blob/main/doc/github.md#refresh-a-pull-request-when-an-event-arrives). A burst of signals during a request queues one more read. Add `.distinct()` to skip results that have not changed.
@@ -160,12 +161,58 @@ For tooling, import `package:fetch_quest/generator.dart`. The `validate` and `ge
 
 By default, an implementation can deprecate an interface field only if the interface also deprecates it. For [schemas like GitHub's](https://github.com/glynskyi/fetch_quest/blob/main/doc/github.md), pass `--allow-deprecated-implementations` to both commands or set `allow_deprecated_implementations: true` in the manifest. This skips just that rule.
 
+## Import a schema
+
+Use a local `.json` file from a GraphQL introspection query anywhere you pass a schema path, including the builder manifest. The CLI accepts the full response or its `data` object. No endpoint or credentials are needed during generation.
+
+Try the [lookup example](https://github.com/glynskyi/fetch_quest/tree/main/example/lookup) from the repository root.
+
+```sh
+dart run fetch_quest validate --schema example/lookup/schema.json example/lookup/lookup.graphql
+dart run fetch_quest generate --schema example/lookup/schema.json --output example/lookup/lookup.g.dart example/lookup/lookup.graphql
+dart run example/lookup/lookup.dart
+```
+
+To review a deterministic SDL snapshot separately, run the following commands. The second checks for changes without writing.
+
+```sh
+dart run fetch_quest import-schema --input example/lookup/schema.json --output schema.graphqls
+dart run fetch_quest import-schema --input example/lookup/schema.json --output schema.graphqls --check
+```
+
+Import converts the available metadata. Use `validate` to check the resulting schema and operations. Read warnings about missing metadata before trusting the output. For instance, an older introspection query may omit `__Type.isOneOf` even when the server enforces it. The importer cannot infer missing constraints, arbitrary applied directives or fields excluded by the query. Use the server's SDL when you need that information.
+
+In Dart, `importIntrospection(jsonText)` from `package:fetch_quest/generator.dart` returns a record with `sdl` and `warnings`. For direct generation, pass a `schemaName` ending in `.json` and an `onWarning` callback to `generateSources` or `validateSources`. Diagnostics labeled `converted SDL` refer to the converted text returned by the importer.
+
+## OneOf inputs
+
+An input marked `@oneOf` accepts exactly one non-null field. The schema declares each field as nullable and gives it no default value.
+
+```graphql
+input BookKey @oneOf { id: ID isbn: String }
+type Query { title(key: BookKey!): String }
+
+query Lookup($key: BookKey!) {
+  title(key: $key)
+}
+```
+
+Use one named constructor. Fetch Quest serializes only the selected field.
+
+```dart
+const byId = Lookup(key: BookKey.id('42'));
+const byIsbn = Lookup(key: BookKey.isbn('9780132350884'));
+print(byId.variables); // {key: {id: 42}}
+```
+
+A field variable inside a literal, such as `{id: $id}`, needs a non-null type such as `ID!`. For an optional outer argument, use [Optional](#mutations-and-optional-inputs) to omit the whole choice or send an explicit null.
+
 ## Generate with build_runner
 
 To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
 
 ```sh
-flutter pub add 'dev:fetch_quest_builder:^0.0.9' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'dev:fetch_quest_builder:^0.0.10' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
@@ -466,10 +513,10 @@ Operations also work as map keys, for example to share one request between two s
 
 ## Supported features
 
-| Area | Available in 0.0.15 | Limits |
+| Area | Available in 0.0.16 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
-| Schema | Local SDL with roots, type extensions, objects, interfaces, unions, enums, inputs and scalars | Supply one SDL file. No introspection downloads or OneOf inputs. |
+| Schema | Local SDL or introspection JSON, type extensions, interfaces, unions, enums, OneOf inputs and scalars | One local schema per library. No automatic downloads. Snapshot metadata depends on the introspection query. |
 | Operations | Named queries, mutations and subscriptions, aliases, variables, defaults, `__typename`, `@skip`, `@include` and [custom directives](#custom-directives) declared in the schema | No `@defer`, `@stream`, conditional subscription roots or anonymous operations in generated code. |
 | Fragments | Named and inline fragments, merged fields and reusable Dart interfaces for guaranteed selections | Use every supplied fragment. A conditional spread alone cannot guarantee an interface. |
 | Types | Sealed variants, nested list nullability, typed enums, opt-in preservation of new enum members, scalar codecs and comparison by content | Use variables for structured custom scalar inputs. |

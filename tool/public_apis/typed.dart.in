@@ -1,0 +1,174 @@
+import 'package:fetch_quest/fetch_quest.dart';
+import 'package:fetch_quest_public_checks/countries/api.fetch_quest.dart'
+    as countries;
+import 'package:fetch_quest_public_checks/rick/api.fetch_quest.dart' as rick;
+import 'package:fetch_quest_public_checks/swapi/api.fetch_quest.dart' as swapi;
+import 'package:fetch_quest_public_checks/anilist/api.fetch_quest.dart'
+    as anilist;
+import 'package:fetch_quest_public_checks/pokeapi/api.fetch_quest.dart'
+    as pokeapi;
+import 'package:fetch_quest_public_checks/zero/api.fetch_quest.dart' as zero;
+import 'package:fetch_quest_public_checks/rcsb/api.fetch_quest.dart' as rcsb;
+import 'package:fetch_quest_public_checks/targets/api.fetch_quest.dart'
+    as targets;
+import 'package:fetch_quest_public_checks/earthdata/api.fetch_quest.dart'
+    as earthdata;
+import 'package:fetch_quest_public_checks/openneuro/api.fetch_quest.dart'
+    as openneuro;
+import 'package:fetch_quest_public_checks/datacite/api.fetch_quest.dart'
+    as datacite;
+import 'package:fetch_quest_public_checks/rail/api.fetch_quest.dart' as rail;
+import 'package:fetch_quest_public_checks/gitlab/api.fetch_quest.dart'
+    as gitlab;
+import 'package:fetch_quest_public_checks/entur/api.fetch_quest.dart' as entur;
+import 'package:fetch_quest_public_checks/opencollective/api.fetch_quest.dart'
+    as opencollective;
+import 'package:fetch_quest_public_checks/wpgraphql/api.fetch_quest.dart'
+    as wpgraphql;
+import 'package:fetch_quest_public_checks/shopify/api.fetch_quest.dart'
+    as shopify;
+import 'package:fetch_quest_public_checks/magento/api.fetch_quest.dart'
+    as magento;
+import 'package:fetch_quest_public_checks/disney/api.fetch_quest.dart'
+    as disney;
+import 'package:fetch_quest_public_checks/dnd/api.fetch_quest.dart' as dnd;
+import 'package:fetch_quest_public_checks/anilist_union/api.fetch_quest.dart'
+    as anilist_union;
+import 'package:fetch_quest_public_checks/shopify_union/api.fetch_quest.dart'
+    as shopify_union;
+
+import 'check.dart';
+
+Future<void> main() async {
+  await check(
+    'countries',
+    const countries.CountryLookup(code: 'PL', flag: true),
+    (d) => d.country!.display,
+  );
+  await check(
+    'rick',
+    const rick.CharacterHome(id: '1'),
+    (d) => d.character!.origin!.name,
+  );
+  await check(
+    'swapi',
+    const swapi.Films(size: 2),
+    (d) => d.allFilms!.films!.first!.title,
+  );
+  await check(
+    'anilist',
+    const anilist.AnimeDetails(id: 1),
+    (d) => d.Media!.title!.romaji,
+  );
+  await check(
+    'pokeapi',
+    const pokeapi.Species(limit: 2),
+    (d) => d.pokemon.first.name,
+  );
+  await check('zero', const zero.FindPost(id: '1'), (d) => d.post!.title);
+  await check(
+    'rcsb',
+    const rcsb.Structure(id: '4HHB'),
+    (d) => d.entry!.struct!.title,
+  );
+  await check(
+    'targets',
+    const targets.TargetInfo(id: 'ENSG00000169083'),
+    (d) => d.target!.approvedSymbol,
+  );
+  await check(
+    'earthdata',
+    const earthdata.EarthCollections(
+      params: Optional.value(
+        earthdata.CollectionsInput(
+          limit: Optional.value(2),
+          shortName: Optional.value('MOD13Q1'),
+        ),
+      ),
+    ),
+    (d) => d.collections.items!.first!.shortName,
+  );
+  await check(
+    'openneuro',
+    const openneuro.DatasetInfo(id: 'ds000224'),
+    (d) => d.dataset!.name,
+  );
+  await check(
+    'datacite',
+    const datacite.FunderInfo(id: 'https://doi.org/10.13039/501100000780'),
+    (d) => d.funder.name,
+  );
+  await check(
+    'rail',
+    const rail.HistoricalTrains(size: 2),
+    (d) => d.trainsByDepartureDate.first.trainNumber,
+  );
+  await check(
+    'gitlab',
+    const gitlab.PublicProject(path: 'gitlab-org/gitlab'),
+    (d) => d.project!.fullPath,
+  );
+  await check(
+    'entur',
+    const entur.NorwegianStop(id: 'NSR:StopPlace:59872'),
+    (d) => d.stopPlace!.name,
+  );
+  await check(
+    'opencollective',
+    const opencollective.PublicCollective(slug: 'webpack'),
+    (d) => d.account!.name,
+  );
+  await check(
+    'wpgraphql',
+    const wpgraphql.BlogPosts(first: 2),
+    (d) => d.posts!.nodes.first.title,
+  );
+  await check(
+    'shopify',
+    const shopify.ApparelCatalog(first: 2),
+    (d) => d.products.nodes.first.handle,
+  );
+  await check(
+    'magento',
+    const magento.VeniaProducts(search: 'shirt'),
+    (d) => d.products!.items!.first!.sku,
+  );
+  await check(
+    'disney',
+    const disney.DisneyCharacter(id: 112),
+    (d) => d.characters!.items!.first!.name,
+  );
+  await check(
+    'dnd',
+    const dnd.SpellDetails(index: 'fireball'),
+    (d) => d.spell!.name,
+  );
+  await check(
+    'anilist_union',
+    const anilist_union.AnimeActivityKinds(limit: 3),
+    (d) => switch (d.Page!.activities!.first!) {
+      anilist_union.AnimeActivityKindsDataPageActivitiesListActivity(
+        :final type2,
+      ) =>
+        type2?.toJson(),
+      anilist_union.AnimeActivityKindsDataPageActivitiesTextActivity(
+        :final type2,
+      ) =>
+        type2?.toJson(),
+      _ => throw StateError('Unexpected activity'),
+    },
+  );
+  await check(
+    'shopify_union',
+    const shopify_union.CatalogSearch(term: 'slides', first: 2),
+    (d) => switch (d.search.nodes.first) {
+      shopify_union.CatalogSearchDataSearchNodesProduct(:final handle) ||
+      shopify_union.CatalogSearchDataSearchNodesPage(:final handle) ||
+      shopify_union.CatalogSearchDataSearchNodesArticle(
+        :final handle,
+      ) => handle,
+      _ => throw StateError('Unexpected search result'),
+    },
+  );
+  if (pending.isNotEmpty) throw StateError('Missing cases $pending');
+}

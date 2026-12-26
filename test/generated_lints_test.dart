@@ -9,7 +9,8 @@ const _schema = '''
 scalar Payload
 scalar Instant
 enum Status { DRAFT LIVE }
-input Filter { status: Status after: Instant }
+input Filter { status: Status after: Instant by: Choice }
+input Choice @oneOf { exact: Instant in_list: [[Status]] class: [Filter!] }
 type Query { results(filter: Filter): [Result!]! }
 interface Result { id: ID! }
 type Book implements Result {

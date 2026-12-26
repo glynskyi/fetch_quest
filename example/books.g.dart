@@ -15,7 +15,7 @@ final class const GetBook({
   @override
   String get document =>
       "query GetBook(\$id: ID!) { book(id: \$id) { ...BookSummary authors { name } } }\n"
-      "fragment BookSummary on Book { id label: title subtitle status }";
+      "fragment BookSummary on Book { id revision label: title subtitle status }";
 
   @override
   String get operationName => "GetBook";
@@ -44,17 +44,19 @@ final class const GetBookData({
 
 final class const GetBookDataBook({
   @override required final String id,
+  @override required final int? revision,
   @override required final String label,
   @override required final String? subtitle,
   @override required final Status status,
   required final List<GetBookDataBookAuthors> authors,
 }) extends _Model<GetBookDataBook> implements FragmentBookSummary {
   @override
-  List<Object?> get _values => [id, label, subtitle, status, authors];
+  List<Object?> get _values => [id, revision, label, subtitle, status, authors];
 
   factory fromJson(Map<String, Object?> data) =>
       GetBookDataBook(
         id: data["id"]! as String,
+        revision: _decodeNullable(data["revision"], _checkedInt),
         label: data["label"]! as String,
         subtitle: data["subtitle"] as String?,
         status: Status.fromJson(data["status"]),
@@ -84,7 +86,7 @@ final class const EditBook({
   @override
   String get document =>
       "mutation EditBook(\$id: ID!, \$patch: BookPatch!) { editBook(id: \$id, patch: \$patch) { ...BookSummary } }\n"
-      "fragment BookSummary on Book { id label: title subtitle status }";
+      "fragment BookSummary on Book { id revision label: title subtitle status }";
 
   @override
   String get operationName => "EditBook";
@@ -114,16 +116,18 @@ final class const EditBookData({
 
 final class const EditBookDataEditBook({
   @override required final String id,
+  @override required final int? revision,
   @override required final String label,
   @override required final String? subtitle,
   @override required final Status status,
 }) extends _Model<EditBookDataEditBook> implements FragmentBookSummary {
   @override
-  List<Object?> get _values => [id, label, subtitle, status];
+  List<Object?> get _values => [id, revision, label, subtitle, status];
 
   factory fromJson(Map<String, Object?> data) =>
       EditBookDataEditBook(
         id: data["id"]! as String,
+        revision: _decodeNullable(data["revision"], _checkedInt),
         label: data["label"]! as String,
         subtitle: data["subtitle"] as String?,
         status: Status.fromJson(data["status"]),
@@ -132,6 +136,7 @@ final class const EditBookDataEditBook({
 
 abstract interface class FragmentBookSummary() {
   String get id;
+  int? get revision;
   String get label;
   String? get subtitle;
   Status get status;
@@ -167,6 +172,11 @@ final class const BookPatch({
       "tags": value,
   };
 }
+
+int _checkedInt(Object? value) => switch (value) {
+  int n when n >= -2147483648 && n <= 2147483647 => n,
+  _ => throw const FormatException('Expected a signed 32-bit GraphQL Int.'),
+};
 
 _T? _decodeNullable<_T>(
   Object? value,
