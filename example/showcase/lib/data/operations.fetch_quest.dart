@@ -12,7 +12,10 @@ final class const Discover({
   required final int page,
   final fq.Optional<String?> search = const fq.Optional.absent(),
   required final bool withPulse,
-}) implements fq.GraphQLQuery<DiscoverData> {
+}) extends _Model<Discover> implements fq.GraphQLQuery<DiscoverData> {
+  @override
+  List<Object?> get _values => [medium, sort, page, search, withPulse];
+
   @override
   String get document =>
       "query Discover(\$medium: MediaType!, \$sort: MediaSort!, \$page: Int!, \$search: String, \$withPulse: Boolean!) { catalog: Page(page: \$page, perPage: 12) { pageInfo { hasNextPage } media(type: \$medium, sort: [\$sort], search: \$search, isAdult: false) { ...TitleDetails stats { scoreDistribution { score amount } } } } pulse: Page(page: 1, perPage: 4) @include(if: \$withPulse) { activities(type_in: [ANIME_LIST, MANGA_LIST, TEXT], sort: [ID_DESC]) { __typename ... on ListActivity { id category: type createdAt likeCount replyCount } ...PostStats } } posts: Page(page: 1, perPage: 2) @include(if: \$withPulse) { activities(type: TEXT, sort: [ID_DESC]) { __typename ...PostStats } } }\n"
@@ -41,7 +44,10 @@ final class const DiscoverData({
   required final DiscoverDataCatalog? catalog,
   required final DiscoverDataPulse? pulse,
   required final DiscoverDataPosts? posts,
-}) {
+}) extends _Model<DiscoverData> {
+  @override
+  List<Object?> get _values => [catalog, pulse, posts];
+
   factory fromJson(Map<String, Object?> data) =>
       DiscoverData(
         catalog: _decodeNullable(data["catalog"], (value) => DiscoverDataCatalog.fromJson(value! as Map<String, Object?>)),
@@ -53,7 +59,10 @@ final class const DiscoverData({
 final class const DiscoverDataCatalog({
   required final DiscoverDataCatalogPageInfo? pageInfo,
   required final List<DiscoverDataCatalogMedia?>? media,
-}) {
+}) extends _Model<DiscoverDataCatalog> {
+  @override
+  List<Object?> get _values => [pageInfo, media];
+
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalog(
         pageInfo: _decodeNullable(data["pageInfo"], (value) => DiscoverDataCatalogPageInfo.fromJson(value! as Map<String, Object?>)),
@@ -63,7 +72,10 @@ final class const DiscoverDataCatalog({
 
 final class const DiscoverDataCatalogPageInfo({
   required final bool? hasNextPage,
-}) {
+}) extends _Model<DiscoverDataCatalogPageInfo> {
+  @override
+  List<Object?> get _values => [hasNextPage];
+
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogPageInfo(
         hasNextPage: data["hasNextPage"] as bool?,
@@ -85,7 +97,10 @@ final class const DiscoverDataCatalogMedia({
   @override required final String? synopsis,
   @override required final String? siteUrl,
   required final DiscoverDataCatalogMediaStats? stats,
-}) implements FragmentTitleDetails {
+}) extends _Model<DiscoverDataCatalogMedia> implements FragmentTitleDetails {
+  @override
+  List<Object?> get _values => [id, title, coverImage, bannerImage, genres, startDate, format, episodes, chapters, score, popularity, synopsis, siteUrl, stats];
+
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMedia(
         id: _checkedInt(data["id"]),
@@ -109,7 +124,10 @@ final class const DiscoverDataCatalogMediaTitle({
   @override required final String? english,
   @override required final String? romaji,
   @override required final String? native,
-}) implements FragmentTitleDetailsTitle {
+}) extends _Model<DiscoverDataCatalogMediaTitle> implements FragmentTitleDetailsTitle {
+  @override
+  List<Object?> get _values => [english, romaji, native];
+
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMediaTitle(
         english: data["english"] as String?,
@@ -120,7 +138,10 @@ final class const DiscoverDataCatalogMediaTitle({
 
 final class const DiscoverDataCatalogMediaCoverImage({
   @override required final String? large,
-}) implements FragmentTitleDetailsCoverImage {
+}) extends _Model<DiscoverDataCatalogMediaCoverImage> implements FragmentTitleDetailsCoverImage {
+  @override
+  List<Object?> get _values => [large];
+
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMediaCoverImage(
         large: data["large"] as String?,
@@ -129,7 +150,10 @@ final class const DiscoverDataCatalogMediaCoverImage({
 
 final class const DiscoverDataCatalogMediaStartDate({
   @override required final int? year,
-}) implements FragmentTitleDetailsStartDate {
+}) extends _Model<DiscoverDataCatalogMediaStartDate> implements FragmentTitleDetailsStartDate {
+  @override
+  List<Object?> get _values => [year];
+
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMediaStartDate(
         year: _decodeNullable(data["year"], _checkedInt),
@@ -138,7 +162,10 @@ final class const DiscoverDataCatalogMediaStartDate({
 
 final class const DiscoverDataCatalogMediaStats({
   required final List<DiscoverDataCatalogMediaStatsScoreDistribution?>? scoreDistribution,
-}) {
+}) extends _Model<DiscoverDataCatalogMediaStats> {
+  @override
+  List<Object?> get _values => [scoreDistribution];
+
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMediaStats(
         scoreDistribution: _decodeNullable(data["scoreDistribution"], (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => DiscoverDataCatalogMediaStatsScoreDistribution.fromJson(value! as Map<String, Object?>)))),
@@ -148,7 +175,10 @@ final class const DiscoverDataCatalogMediaStats({
 final class const DiscoverDataCatalogMediaStatsScoreDistribution({
   required final int? score,
   required final int? amount,
-}) {
+}) extends _Model<DiscoverDataCatalogMediaStatsScoreDistribution> {
+  @override
+  List<Object?> get _values => [score, amount];
+
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMediaStatsScoreDistribution(
         score: _decodeNullable(data["score"], _checkedInt),
@@ -158,7 +188,10 @@ final class const DiscoverDataCatalogMediaStatsScoreDistribution({
 
 final class const DiscoverDataPulse({
   required final List<DiscoverDataPulseActivities?>? activities,
-}) {
+}) extends _Model<DiscoverDataPulse> {
+  @override
+  List<Object?> get _values => [activities];
+
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataPulse(
         activities: _decodeNullable(data["activities"], (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => DiscoverDataPulseActivities.fromJson(value! as Map<String, Object?>)))),
@@ -185,7 +218,10 @@ final class const DiscoverDataPulseActivitiesListActivity({
   required final int createdAt,
   required final int likeCount,
   required final int replyCount,
-}) implements DiscoverDataPulseActivities {
+}) extends _Model<DiscoverDataPulseActivitiesListActivity> implements DiscoverDataPulseActivities {
+  @override
+  List<Object?> get _values => [id, category, createdAt, likeCount, replyCount];
+
   @override
   String get gqlTypeName => "ListActivity";
 
@@ -199,7 +235,7 @@ final class const DiscoverDataPulseActivitiesListActivity({
       );
 }
 
-final class const DiscoverDataPulseActivitiesMessageActivity() implements DiscoverDataPulseActivities {
+final class const DiscoverDataPulseActivitiesMessageActivity() extends _Model<DiscoverDataPulseActivitiesMessageActivity> implements DiscoverDataPulseActivities {
   @override
   String get gqlTypeName => "MessageActivity";
 
@@ -212,7 +248,10 @@ final class const DiscoverDataPulseActivitiesTextActivity({
   @override required final int createdAt,
   @override required final int likeCount,
   @override required final int replyCount,
-}) implements DiscoverDataPulseActivities, FragmentPostStats {
+}) extends _Model<DiscoverDataPulseActivitiesTextActivity> implements DiscoverDataPulseActivities, FragmentPostStats {
+  @override
+  List<Object?> get _values => [id, createdAt, likeCount, replyCount];
+
   @override
   String get gqlTypeName => "TextActivity";
 
@@ -228,7 +267,10 @@ final class const DiscoverDataPulseActivitiesTextActivity({
 final class const DiscoverDataPulseActivitiesUnknown({
   @override required final String gqlTypeName,
   required final Map<String, Object?> rawData,
-}) implements DiscoverDataPulseActivities {
+}) extends _Model<DiscoverDataPulseActivitiesUnknown> implements DiscoverDataPulseActivities {
+  @override
+  List<Object?> get _values => [gqlTypeName, rawData];
+
   factory fromJson(String type, Map<String, Object?> data) =>
       DiscoverDataPulseActivitiesUnknown(
         gqlTypeName: type,
@@ -238,7 +280,10 @@ final class const DiscoverDataPulseActivitiesUnknown({
 
 final class const DiscoverDataPosts({
   required final List<DiscoverDataPostsActivities?>? activities,
-}) {
+}) extends _Model<DiscoverDataPosts> {
+  @override
+  List<Object?> get _values => [activities];
+
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataPosts(
         activities: _decodeNullable(data["activities"], (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => DiscoverDataPostsActivities.fromJson(value! as Map<String, Object?>)))),
@@ -259,7 +304,7 @@ sealed class DiscoverDataPostsActivities {
       };
 }
 
-final class const DiscoverDataPostsActivitiesListActivity() implements DiscoverDataPostsActivities {
+final class const DiscoverDataPostsActivitiesListActivity() extends _Model<DiscoverDataPostsActivitiesListActivity> implements DiscoverDataPostsActivities {
   @override
   String get gqlTypeName => "ListActivity";
 
@@ -267,7 +312,7 @@ final class const DiscoverDataPostsActivitiesListActivity() implements DiscoverD
       const DiscoverDataPostsActivitiesListActivity();
 }
 
-final class const DiscoverDataPostsActivitiesMessageActivity() implements DiscoverDataPostsActivities {
+final class const DiscoverDataPostsActivitiesMessageActivity() extends _Model<DiscoverDataPostsActivitiesMessageActivity> implements DiscoverDataPostsActivities {
   @override
   String get gqlTypeName => "MessageActivity";
 
@@ -280,7 +325,10 @@ final class const DiscoverDataPostsActivitiesTextActivity({
   @override required final int createdAt,
   @override required final int likeCount,
   @override required final int replyCount,
-}) implements DiscoverDataPostsActivities, FragmentPostStats {
+}) extends _Model<DiscoverDataPostsActivitiesTextActivity> implements DiscoverDataPostsActivities, FragmentPostStats {
+  @override
+  List<Object?> get _values => [id, createdAt, likeCount, replyCount];
+
   @override
   String get gqlTypeName => "TextActivity";
 
@@ -296,7 +344,10 @@ final class const DiscoverDataPostsActivitiesTextActivity({
 final class const DiscoverDataPostsActivitiesUnknown({
   @override required final String gqlTypeName,
   required final Map<String, Object?> rawData,
-}) implements DiscoverDataPostsActivities {
+}) extends _Model<DiscoverDataPostsActivitiesUnknown> implements DiscoverDataPostsActivities {
+  @override
+  List<Object?> get _values => [gqlTypeName, rawData];
+
   factory fromJson(String type, Map<String, Object?> data) =>
       DiscoverDataPostsActivitiesUnknown(
         gqlTypeName: type,
@@ -642,12 +693,23 @@ int _checkedInt(Object? value) => switch (value) {
   _ => throw const FormatException('Expected a signed 32-bit GraphQL Int.'),
 };
 
-T? _decodeNullable<T>(
+_T? _decodeNullable<_T>(
   Object? value,
-  T Function(Object? value) decode,
+  _T Function(Object? value) decode,
 ) => value == null ? null : decode(value);
 
-List<T> _decodeList<T>(
+List<_T> _decodeList<_T>(
   Object? value,
-  T Function(Object? item) decode,
+  _T Function(Object? item) decode,
 ) => (value! as List<Object?>).map(decode).toList(growable: false);
+
+abstract class const _Model<_T extends _Model<_T>>() {
+  List<Object?> get _values => const [];
+
+  @override
+  bool operator ==(Object other) =>
+      other is _T && fq.deepEquals(_values, other._values);
+
+  @override
+  int get hashCode => fq.deepHash(_values);
+}
