@@ -8,6 +8,7 @@ export 'src/runtime/client.dart'
         GraphQLSubscriptionCallback,
         GraphQLSubscriptionTransport,
         GraphQLTransport;
+export 'src/runtime/equality.dart';
 export 'src/runtime/operation.dart';
 export 'src/runtime/optional.dart';
 export 'src/runtime/result.dart'

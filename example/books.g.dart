@@ -8,7 +8,10 @@ import 'package:fetch_quest/fetch_quest.dart' as fq;
 
 final class const GetBook({
   required final String id,
-}) implements fq.GraphQLQuery<GetBookData> {
+}) extends _Model<GetBook> implements fq.GraphQLQuery<GetBookData> {
+  @override
+  List<Object?> get _values => [id];
+
   @override
   String get document =>
       "query GetBook(\$id: ID!) { book(id: \$id) { ...BookSummary authors { name } } }\n"
@@ -29,7 +32,10 @@ final class const GetBook({
 
 final class const GetBookData({
   required final GetBookDataBook? book,
-}) {
+}) extends _Model<GetBookData> {
+  @override
+  List<Object?> get _values => [book];
+
   factory fromJson(Map<String, Object?> data) =>
       GetBookData(
         book: _decodeNullable(data["book"], (value) => GetBookDataBook.fromJson(value! as Map<String, Object?>)),
@@ -42,7 +48,10 @@ final class const GetBookDataBook({
   @override required final String? subtitle,
   @override required final Status status,
   required final List<GetBookDataBookAuthors> authors,
-}) implements FragmentBookSummary {
+}) extends _Model<GetBookDataBook> implements FragmentBookSummary {
+  @override
+  List<Object?> get _values => [id, label, subtitle, status, authors];
+
   factory fromJson(Map<String, Object?> data) =>
       GetBookDataBook(
         id: data["id"]! as String,
@@ -55,7 +64,10 @@ final class const GetBookDataBook({
 
 final class const GetBookDataBookAuthors({
   required final String name,
-}) {
+}) extends _Model<GetBookDataBookAuthors> {
+  @override
+  List<Object?> get _values => [name];
+
   factory fromJson(Map<String, Object?> data) =>
       GetBookDataBookAuthors(
         name: data["name"]! as String,
@@ -65,7 +77,10 @@ final class const GetBookDataBookAuthors({
 final class const EditBook({
   required final String id,
   required final BookPatch patch,
-}) implements fq.GraphQLMutation<EditBookData> {
+}) extends _Model<EditBook> implements fq.GraphQLMutation<EditBookData> {
+  @override
+  List<Object?> get _values => [id, patch];
+
   @override
   String get document =>
       "mutation EditBook(\$id: ID!, \$patch: BookPatch!) { editBook(id: \$id, patch: \$patch) { ...BookSummary } }\n"
@@ -87,7 +102,10 @@ final class const EditBook({
 
 final class const EditBookData({
   required final EditBookDataEditBook editBook,
-}) {
+}) extends _Model<EditBookData> {
+  @override
+  List<Object?> get _values => [editBook];
+
   factory fromJson(Map<String, Object?> data) =>
       EditBookData(
         editBook: EditBookDataEditBook.fromJson(data["editBook"]! as Map<String, Object?>),
@@ -99,7 +117,10 @@ final class const EditBookDataEditBook({
   @override required final String label,
   @override required final String? subtitle,
   @override required final Status status,
-}) implements FragmentBookSummary {
+}) extends _Model<EditBookDataEditBook> implements FragmentBookSummary {
+  @override
+  List<Object?> get _values => [id, label, subtitle, status];
+
   factory fromJson(Map<String, Object?> data) =>
       EditBookDataEditBook(
         id: data["id"]! as String,
@@ -133,7 +154,10 @@ final class const BookPatch({
   final fq.Optional<String?> subtitle = const fq.Optional.absent(),
   final fq.Optional<Status> status = const fq.Optional.absent(),
   final fq.Optional<List<String>?> tags = const fq.Optional.absent(),
-}) {
+}) extends _Model<BookPatch> {
+  @override
+  List<Object?> get _values => [subtitle, status, tags];
+
   Map<String, Object?> toJson() => {
     if (subtitle case fq.Present(:final value))
       "subtitle": value,
@@ -144,12 +168,23 @@ final class const BookPatch({
   };
 }
 
-T? _decodeNullable<T>(
+_T? _decodeNullable<_T>(
   Object? value,
-  T Function(Object? value) decode,
+  _T Function(Object? value) decode,
 ) => value == null ? null : decode(value);
 
-List<T> _decodeList<T>(
+List<_T> _decodeList<_T>(
   Object? value,
-  T Function(Object? item) decode,
+  _T Function(Object? item) decode,
 ) => (value! as List<Object?>).map(decode).toList(growable: false);
+
+abstract class const _Model<_T extends _Model<_T>>() {
+  List<Object?> get _values => const [];
+
+  @override
+  bool operator ==(Object other) =>
+      other is _T && fq.deepEquals(_values, other._values);
+
+  @override
+  int get hashCode => fq.deepHash(_values);
+}

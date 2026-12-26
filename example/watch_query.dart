@@ -26,14 +26,16 @@ Future<void> main() async {
   final client = GraphQLClient(books);
   final changes = StreamController<void>();
   try {
-    final snapshots = client.watchQuery(
-      const GetBook(id: '42'),
-      refreshOn: changes.stream,
-    );
+    final snapshots = client
+        .watchQuery(const GetBook(id: '42'), refreshOn: changes.stream)
+        // Skip a refresh that returns the same contents.
+        .distinct();
     // Start listening before the first notification arrives.
     final done = snapshots.forEach((result) {
       print(result.dataOrThrow.book?.label);
     });
+    changes.add(null);
+    await Future<void>.delayed(Duration.zero);
     books.title = 'Second edition';
     changes.add(null);
     await changes.close();

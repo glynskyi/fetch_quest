@@ -106,6 +106,32 @@ void main() {
     },
   );
 
+  test('a snapshot with the same contents is not a new state', () async {
+    final speeds = <int?>[];
+    final pair = client.subscribeWithSnapshot(
+      WatchReadings(rideId: 'bike'),
+      snapshot: GetReadings(rideId: 'bike'),
+      initial: null as GetReadingsData?,
+      mergeEvent: (current, _) => current,
+      mergeSnapshot: (_, data) => data,
+    );
+    final states = pair.listen(
+      (data) => speeds.add(data?.readings.speed?.value),
+      onError: errors.add,
+    );
+    addTearDown(states.cancel);
+    await _flush();
+    for (final speed in [20, 20, 21]) {
+      server.replies.last.complete(_data(1, speed));
+      await _flush();
+      server.feeds.single.request.notifyResubscribed();
+      await _flush();
+    }
+    expect(server.reads, hasLength(4));
+    expect(speeds, [20, 21]);
+    expect(errors, isEmpty);
+  });
+
   test('quiet reconnects coalesce and belong to just one listener', () async {
     await start();
     final second = watchRide(client, 'bike').listen((_) => fail('other watch'));

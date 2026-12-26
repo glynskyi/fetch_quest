@@ -7,7 +7,10 @@ import 'package:fetch_quest/fetch_quest.dart' as fq;
 
 final class const GetBook({
   required final String id,
-}) implements fq.GraphQLQuery<GetBookData> {
+}) extends _Model<GetBook> implements fq.GraphQLQuery<GetBookData> {
+  @override
+  List<Object?> get _values => [id];
+
   @override
   String get document => "query GetBook(\$id: ID!) { book(id: \$id) { title } }";
 
@@ -26,7 +29,10 @@ final class const GetBook({
 
 final class const GetBookData({
   required final GetBookDataBook? book,
-}) {
+}) extends _Model<GetBookData> {
+  @override
+  List<Object?> get _values => [book];
+
   factory fromJson(Map<String, Object?> data) =>
       GetBookData(
         book: _decodeNullable(data["book"], (value) => GetBookDataBook.fromJson(value! as Map<String, Object?>)),
@@ -35,14 +41,28 @@ final class const GetBookData({
 
 final class const GetBookDataBook({
   required final String title,
-}) {
+}) extends _Model<GetBookDataBook> {
+  @override
+  List<Object?> get _values => [title];
+
   factory fromJson(Map<String, Object?> data) =>
       GetBookDataBook(
         title: data["title"]! as String,
       );
 }
 
-T? _decodeNullable<T>(
+_T? _decodeNullable<_T>(
   Object? value,
-  T Function(Object? value) decode,
+  _T Function(Object? value) decode,
 ) => value == null ? null : decode(value);
+
+abstract class const _Model<_T extends _Model<_T>>() {
+  List<Object?> get _values => const [];
+
+  @override
+  bool operator ==(Object other) =>
+      other is _T && fq.deepEquals(_values, other._values);
+
+  @override
+  int get hashCode => fq.deepHash(_values);
+}

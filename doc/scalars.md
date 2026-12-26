@@ -124,6 +124,37 @@ scalars:
 
 The decoder takes a non-null JSON value and returns the mapped type. Its argument can be specific, such as `String` or `int`. The encoder takes the mapped type and returns JSON-compatible data. Unmapped custom scalars keep their JSON-compatible `Object` or `Object?` representation.
 
+## Comparing values
+
+Generated results, inputs and operations compare a custom scalar with the `==` of its Dart type. Types such as `DateTime` and `Uri` already define it. Lists and maps, including `Uint8List`, compare by their contents. Your own class needs `==` and `hashCode`. Without them, two results decoded from the same response are not equal.
+
+An operation compares its Dart inputs before serialization. Two `DateTime` values
+on the same calendar day can encode to the same date but compare unequal if
+the times differ. For a day-only model, compare and hash the same calendar
+fields you send. The [timetable models](../example/temporal/models.dart) use
+one record for both equality and encoding.
+
+If the class wraps decoded JSON, use `deepEquals` and `deepHash`.
+
+```dart
+import 'package:fetch_quest/fetch_quest.dart';
+
+final class Metadata {
+  const Metadata(this.json);
+
+  final Map<String, Object?> json;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Metadata && deepEquals(json, other.json);
+
+  @override
+  int get hashCode => deepHash(json);
+}
+```
+
+An extension type over a map or a list compares by its contents without any extra code.
+
 ## Dart API
 
 Pass the same `scalars` map to `generate`, `generateSources`, `validate` or `validateSources`.

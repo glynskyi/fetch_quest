@@ -1,5 +1,7 @@
 ## 0.0.9
 
+- Regenerate for [value equality](https://github.com/glynskyi/fetch_quest/blob/main/README.md#compare-results-and-operations) on operations, inputs and result models. Use ordinary sets and map keys for generated objects because Dart disallows custom equality in constant collections.
+
 - Generate `GraphQLMutation<T>` for mutations with Fetch Quest 0.0.15. Use a generated mutation and query together with [`reconcileMutation`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#can-i-submit-the-edit-again). Both still work with `execute`.
 - Use the existing scalar manifest to map [app-owned calendar types](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#keep-your-calendar-models) through strict date and time adapters.
 

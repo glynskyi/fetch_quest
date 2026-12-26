@@ -339,6 +339,7 @@ final class GraphQLClient {
   /// The single-subscription stream listens for signals before the first
   /// read. Signals during a request or a pause queue just one more read.
   /// Each read emits its own result, including any partial GraphQL errors.
+  /// Add [Stream.distinct] to skip results equal to the previous one.
   /// [timeout] applies to each read separately, as in [execute].
   ///
   /// Query failures and errors from [refreshOn] are stream errors. A later

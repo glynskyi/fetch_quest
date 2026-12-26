@@ -1,4 +1,6 @@
 /// A named GraphQL query or mutation and its response decoder.
+///
+/// Generated operations are equal if they have the same class and variables.
 abstract interface class Operation<T> {
   /// The GraphQL document, including any fragments used by this operation.
   String get document;
@@ -27,6 +29,8 @@ abstract interface class GraphQLQuery<T> implements Operation<T> {}
 abstract interface class GraphQLMutation<T> implements Operation<T> {}
 
 /// A named GraphQL subscription and its decoder for each event.
+///
+/// Generated subscriptions are equal if they have the same class and variables.
 abstract interface class Subscription<T> {
   /// The GraphQL document, including any fragments used by this subscription.
   String get document;

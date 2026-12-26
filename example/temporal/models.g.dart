@@ -10,7 +10,10 @@ import 'models.dart' as _scalar0;
 final class const NextDeparture({
   required final _scalar0.ServiceDay day,
   required final _scalar0.ClockTime after,
-}) implements fq.GraphQLQuery<NextDepartureData> {
+}) extends _Model<NextDeparture> implements fq.GraphQLQuery<NextDepartureData> {
+  @override
+  List<Object?> get _values => [day, after];
+
   @override
   String get document => "query NextDeparture(\$day: Date!, \$after: Time!) { departure(day: \$day, after: \$after) { day time } }";
 
@@ -30,7 +33,10 @@ final class const NextDeparture({
 
 final class const NextDepartureData({
   required final NextDepartureDataDeparture departure,
-}) {
+}) extends _Model<NextDepartureData> {
+  @override
+  List<Object?> get _values => [departure];
+
   factory fromJson(Map<String, Object?> data) =>
       NextDepartureData(
         departure: NextDepartureDataDeparture.fromJson(data["departure"]! as Map<String, Object?>),
@@ -40,7 +46,10 @@ final class const NextDepartureData({
 final class const NextDepartureDataDeparture({
   required final _scalar0.ServiceDay day,
   required final _scalar0.ClockTime time,
-}) {
+}) extends _Model<NextDepartureDataDeparture> {
+  @override
+  List<Object?> get _values => [day, time];
+
   factory fromJson(Map<String, Object?> data) =>
       NextDepartureDataDeparture(
         day: _decodeScalar(data["day"], _scalar0.readDay),
@@ -50,7 +59,10 @@ final class const NextDepartureDataDeparture({
 
 final class const WatchDepartures({
   required final _scalar0.ServiceDay day,
-}) implements fq.Subscription<WatchDeparturesData> {
+}) extends _Model<WatchDepartures> implements fq.Subscription<WatchDeparturesData> {
+  @override
+  List<Object?> get _values => [day];
+
   @override
   String get document => "subscription WatchDepartures(\$day: Date!) { departureChanged(day: \$day) { day time } }";
 
@@ -69,7 +81,10 @@ final class const WatchDepartures({
 
 final class const WatchDeparturesData({
   required final WatchDeparturesDataDepartureChanged departureChanged,
-}) {
+}) extends _Model<WatchDeparturesData> {
+  @override
+  List<Object?> get _values => [departureChanged];
+
   factory fromJson(Map<String, Object?> data) =>
       WatchDeparturesData(
         departureChanged: WatchDeparturesDataDepartureChanged.fromJson(data["departureChanged"]! as Map<String, Object?>),
@@ -79,7 +94,10 @@ final class const WatchDeparturesData({
 final class const WatchDeparturesDataDepartureChanged({
   required final _scalar0.ServiceDay day,
   required final _scalar0.ClockTime time,
-}) {
+}) extends _Model<WatchDeparturesDataDepartureChanged> {
+  @override
+  List<Object?> get _values => [day, time];
+
   factory fromJson(Map<String, Object?> data) =>
       WatchDeparturesDataDepartureChanged(
         day: _decodeScalar(data["day"], _scalar0.readDay),
@@ -87,7 +105,18 @@ final class const WatchDeparturesDataDepartureChanged({
       );
 }
 
-R _decodeScalar<T extends Object, R>(
+_R _decodeScalar<_T extends Object, _R>(
   Object? value,
-  R Function(T value) decode,
-) => decode(value! as T);
+  _R Function(_T value) decode,
+) => decode(value! as _T);
+
+abstract class const _Model<_T extends _Model<_T>>() {
+  List<Object?> get _values => const [];
+
+  @override
+  bool operator ==(Object other) =>
+      other is _T && fq.deepEquals(_values, other._values);
+
+  @override
+  int get hashCode => fq.deepHash(_values);
+}

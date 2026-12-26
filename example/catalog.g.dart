@@ -8,7 +8,10 @@ import 'package:fetch_quest/fetch_quest.dart' as fq;
 
 final class const Search({
   required final bool details,
-}) implements fq.GraphQLQuery<SearchData> {
+}) extends _Model<Search> implements fq.GraphQLQuery<SearchData> {
+  @override
+  List<Object?> get _values => [details];
+
   @override
   String get document => "query Search(\$details: Boolean!) { search { __typename ... on Book { title @include(if: \$details) } ... on Author { name } } }";
 
@@ -27,7 +30,10 @@ final class const Search({
 
 final class const SearchData({
   required final List<SearchDataSearch> search,
-}) {
+}) extends _Model<SearchData> {
+  @override
+  List<Object?> get _values => [search];
+
   factory fromJson(Map<String, Object?> data) =>
       SearchData(
         search: _decodeList(data["search"], (item) => SearchDataSearch.fromJson(item! as Map<String, Object?>)),
@@ -49,7 +55,10 @@ sealed class SearchDataSearch {
 
 final class const SearchDataSearchAuthor({
   required final String name,
-}) implements SearchDataSearch {
+}) extends _Model<SearchDataSearchAuthor> implements SearchDataSearch {
+  @override
+  List<Object?> get _values => [name];
+
   @override
   String get gqlTypeName => "Author";
 
@@ -61,7 +70,10 @@ final class const SearchDataSearchAuthor({
 
 final class const SearchDataSearchBook({
   required final String? title,
-}) implements SearchDataSearch {
+}) extends _Model<SearchDataSearchBook> implements SearchDataSearch {
+  @override
+  List<Object?> get _values => [title];
+
   @override
   String get gqlTypeName => "Book";
 
@@ -74,7 +86,10 @@ final class const SearchDataSearchBook({
 final class const SearchDataSearchUnknown({
   @override required final String gqlTypeName,
   required final Map<String, Object?> rawData,
-}) implements SearchDataSearch {
+}) extends _Model<SearchDataSearchUnknown> implements SearchDataSearch {
+  @override
+  List<Object?> get _values => [gqlTypeName, rawData];
+
   factory fromJson(String type, Map<String, Object?> data) =>
       SearchDataSearchUnknown(
         gqlTypeName: type,
@@ -82,7 +97,7 @@ final class const SearchDataSearchUnknown({
       );
 }
 
-final class const WatchCatalog() implements fq.Subscription<WatchCatalogData> {
+final class const WatchCatalog() extends _Model<WatchCatalog> implements fq.Subscription<WatchCatalogData> {
   @override
   String get document => "subscription WatchCatalog { updated { __typename id ... on Book { title availability } ... on Author { name } } }";
 
@@ -99,7 +114,10 @@ final class const WatchCatalog() implements fq.Subscription<WatchCatalogData> {
 
 final class const WatchCatalogData({
   required final WatchCatalogDataUpdated updated,
-}) {
+}) extends _Model<WatchCatalogData> {
+  @override
+  List<Object?> get _values => [updated];
+
   factory fromJson(Map<String, Object?> data) =>
       WatchCatalogData(
         updated: WatchCatalogDataUpdated.fromJson(data["updated"]! as Map<String, Object?>),
@@ -123,7 +141,10 @@ sealed class WatchCatalogDataUpdated {
 final class const WatchCatalogDataUpdatedAuthor({
   @override required final String id,
   required final String name,
-}) implements WatchCatalogDataUpdated {
+}) extends _Model<WatchCatalogDataUpdatedAuthor> implements WatchCatalogDataUpdated {
+  @override
+  List<Object?> get _values => [id, name];
+
   @override
   String get gqlTypeName => "Author";
 
@@ -138,7 +159,10 @@ final class const WatchCatalogDataUpdatedBook({
   @override required final String id,
   required final String title,
   required final Availability? availability,
-}) implements WatchCatalogDataUpdated {
+}) extends _Model<WatchCatalogDataUpdatedBook> implements WatchCatalogDataUpdated {
+  @override
+  List<Object?> get _values => [id, title, availability];
+
   @override
   String get gqlTypeName => "Book";
 
@@ -154,7 +178,10 @@ final class const WatchCatalogDataUpdatedUnknown({
   @override required final String gqlTypeName,
   required final Map<String, Object?> rawData,
   @override required final String id,
-}) implements WatchCatalogDataUpdated {
+}) extends _Model<WatchCatalogDataUpdatedUnknown> implements WatchCatalogDataUpdated {
+  @override
+  List<Object?> get _values => [gqlTypeName, rawData, id];
+
   factory fromJson(String type, Map<String, Object?> data) =>
       WatchCatalogDataUpdatedUnknown(
         gqlTypeName: type,
@@ -207,12 +234,23 @@ bool _validEnumName(String value) =>
     value != 'true' && value != 'false' && value != 'null' &&
     _enumName.hasMatch(value);
 
-T? _decodeNullable<T>(
+_T? _decodeNullable<_T>(
   Object? value,
-  T Function(Object? value) decode,
+  _T Function(Object? value) decode,
 ) => value == null ? null : decode(value);
 
-List<T> _decodeList<T>(
+List<_T> _decodeList<_T>(
   Object? value,
-  T Function(Object? item) decode,
+  _T Function(Object? item) decode,
 ) => (value! as List<Object?>).map(decode).toList(growable: false);
+
+abstract class const _Model<_T extends _Model<_T>>() {
+  List<Object?> get _values => const [];
+
+  @override
+  bool operator ==(Object other) =>
+      other is _T && fq.deepEquals(_values, other._values);
+
+  @override
+  int get hashCode => fq.deepHash(_values);
+}

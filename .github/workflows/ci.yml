@@ -63,7 +63,7 @@ jobs:
           test/subscription_test.dart test/reconcile_test.dart
           test/adapter_test.dart test/readings_test.dart test/watch_query_test.dart
           test/recovery_test.dart test/temporal_test.dart test/temporal_adapter_test.dart
-          test/mutation_outcome_test.dart
+          test/mutation_outcome_test.dart test/equality_test.dart
           test/migration_test.dart test/http_options_test.dart test/partial_data_test.dart
         if: matrix.sdk == 'stable'
       - run: dart run fetch_quest generate --schema example/schema.graphql --output example/books.g.dart --check example/books.graphql

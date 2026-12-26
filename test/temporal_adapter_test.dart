@@ -8,6 +8,25 @@ import '../example/temporal/models.g.dart';
 typedef _Date = ({int year, int month, int day});
 
 void main() {
+  test('calendar equality keeps a generated request usable as a key', () {
+    final morning = NextDeparture(
+      day: ServiceDay(DateTime(2040, 2, 29, 0, 15)),
+      after: const ClockTime(10, 0),
+    );
+    final same = NextDeparture(
+      day: readDay('2040-02-29'),
+      after: readClock('10:00'),
+    );
+    final later = NextDeparture(
+      day: morning.day,
+      after: const ClockTime(10, 1),
+    );
+    expect(morning.variables, same.variables);
+    expect(morning, same);
+    expect({morning: 'cached'}[same], 'cached');
+    expect(later, isNot(same));
+  });
+
   test('invalid text fails before invoking model constructors', () {
     final date = DateAdapter<_Date>(
       fromParts: (_, _, _) => fail('Invalid date reached the model'),

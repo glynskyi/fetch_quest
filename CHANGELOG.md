@@ -1,5 +1,9 @@
 ## 0.0.15
 
+- Compare generated results, inputs and operations [by their contents](https://github.com/glynskyi/fetch_quest/blob/main/README.md#compare-results-and-operations). Operations of the same type compare their Dart inputs. Custom scalar classes supply their own equality. Use operations as map keys or compare them in tests. Regenerate your clients to get this.
+- `Optional`, `GraphQLResult` and `GraphQLError` compare by their contents too. Add `.distinct()` to `watchQuery` to skip a refresh that changes nothing. `subscribeWithSnapshot` now recognizes an unchanged generated result as equal state.
+- Compare decoded JSON in your own scalar classes with `deepEquals` and `deepHash`.
+- Constant sets and constant map keys can no longer contain generated objects or `Optional` values, because Dart does not allow objects with their own `==` there. Leave out `const` for those collections.
 - [Check an uncertain write](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#can-i-submit-the-edit-again) with `reconcileMutation`. A lost reply can trigger one query with its own deadline. Inspect both attempts and distinguish direct confirmation from a matching read. The helper never repeats the mutation.
 - Generate `GraphQLMutation<T>` for mutations with the CLI or [fetch_quest_builder 0.0.9](https://pub.dev/packages/fetch_quest_builder/versions/0.0.9). Regenerate to use the new helper. Existing calls to `execute` still work.
 - Keep existing calendar models with [`DateAdapter` and `TimeAdapter`](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#keep-your-calendar-models). Validate calendar fields before Dart can normalize invalid dates or times.

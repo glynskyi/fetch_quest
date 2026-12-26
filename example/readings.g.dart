@@ -7,7 +7,10 @@ import 'package:fetch_quest/fetch_quest.dart' as fq;
 
 final class const GetReadings({
   required final String rideId,
-}) implements fq.GraphQLQuery<GetReadingsData> {
+}) extends _Model<GetReadings> implements fq.GraphQLQuery<GetReadingsData> {
+  @override
+  List<Object?> get _values => [rideId];
+
   @override
   String get document =>
       "query GetReadings(\$rideId: ID!) { readings(rideId: \$rideId) { speed { ...Sample } cadence { ...Sample } } }\n"
@@ -28,7 +31,10 @@ final class const GetReadings({
 
 final class const GetReadingsData({
   required final GetReadingsDataReadings readings,
-}) {
+}) extends _Model<GetReadingsData> {
+  @override
+  List<Object?> get _values => [readings];
+
   factory fromJson(Map<String, Object?> data) =>
       GetReadingsData(
         readings: GetReadingsDataReadings.fromJson(data["readings"]! as Map<String, Object?>),
@@ -38,7 +44,10 @@ final class const GetReadingsData({
 final class const GetReadingsDataReadings({
   required final GetReadingsDataReadingsSpeed? speed,
   required final GetReadingsDataReadingsCadence? cadence,
-}) {
+}) extends _Model<GetReadingsDataReadings> {
+  @override
+  List<Object?> get _values => [speed, cadence];
+
   factory fromJson(Map<String, Object?> data) =>
       GetReadingsDataReadings(
         speed: _decodeNullable(data["speed"], (value) => GetReadingsDataReadingsSpeed.fromJson(value! as Map<String, Object?>)),
@@ -49,7 +58,10 @@ final class const GetReadingsDataReadings({
 final class const GetReadingsDataReadingsSpeed({
   @override required final int elapsedMs,
   @override required final int value,
-}) implements FragmentSample {
+}) extends _Model<GetReadingsDataReadingsSpeed> implements FragmentSample {
+  @override
+  List<Object?> get _values => [elapsedMs, value];
+
   factory fromJson(Map<String, Object?> data) =>
       GetReadingsDataReadingsSpeed(
         elapsedMs: _checkedInt(data["elapsedMs"]),
@@ -60,7 +72,10 @@ final class const GetReadingsDataReadingsSpeed({
 final class const GetReadingsDataReadingsCadence({
   @override required final int elapsedMs,
   @override required final int value,
-}) implements FragmentSample {
+}) extends _Model<GetReadingsDataReadingsCadence> implements FragmentSample {
+  @override
+  List<Object?> get _values => [elapsedMs, value];
+
   factory fromJson(Map<String, Object?> data) =>
       GetReadingsDataReadingsCadence(
         elapsedMs: _checkedInt(data["elapsedMs"]),
@@ -70,7 +85,10 @@ final class const GetReadingsDataReadingsCadence({
 
 final class const WatchReadings({
   required final String rideId,
-}) implements fq.Subscription<WatchReadingsData> {
+}) extends _Model<WatchReadings> implements fq.Subscription<WatchReadingsData> {
+  @override
+  List<Object?> get _values => [rideId];
+
   @override
   String get document =>
       "subscription WatchReadings(\$rideId: ID!) { readings(rideId: \$rideId) { speed { ...Sample } cadence { ...Sample } } }\n"
@@ -91,7 +109,10 @@ final class const WatchReadings({
 
 final class const WatchReadingsData({
   required final WatchReadingsDataReadings readings,
-}) {
+}) extends _Model<WatchReadingsData> {
+  @override
+  List<Object?> get _values => [readings];
+
   factory fromJson(Map<String, Object?> data) =>
       WatchReadingsData(
         readings: WatchReadingsDataReadings.fromJson(data["readings"]! as Map<String, Object?>),
@@ -101,7 +122,10 @@ final class const WatchReadingsData({
 final class const WatchReadingsDataReadings({
   required final WatchReadingsDataReadingsSpeed? speed,
   required final WatchReadingsDataReadingsCadence? cadence,
-}) {
+}) extends _Model<WatchReadingsDataReadings> {
+  @override
+  List<Object?> get _values => [speed, cadence];
+
   factory fromJson(Map<String, Object?> data) =>
       WatchReadingsDataReadings(
         speed: _decodeNullable(data["speed"], (value) => WatchReadingsDataReadingsSpeed.fromJson(value! as Map<String, Object?>)),
@@ -112,7 +136,10 @@ final class const WatchReadingsDataReadings({
 final class const WatchReadingsDataReadingsSpeed({
   @override required final int elapsedMs,
   @override required final int value,
-}) implements FragmentSample {
+}) extends _Model<WatchReadingsDataReadingsSpeed> implements FragmentSample {
+  @override
+  List<Object?> get _values => [elapsedMs, value];
+
   factory fromJson(Map<String, Object?> data) =>
       WatchReadingsDataReadingsSpeed(
         elapsedMs: _checkedInt(data["elapsedMs"]),
@@ -123,7 +150,10 @@ final class const WatchReadingsDataReadingsSpeed({
 final class const WatchReadingsDataReadingsCadence({
   @override required final int elapsedMs,
   @override required final int value,
-}) implements FragmentSample {
+}) extends _Model<WatchReadingsDataReadingsCadence> implements FragmentSample {
+  @override
+  List<Object?> get _values => [elapsedMs, value];
+
   factory fromJson(Map<String, Object?> data) =>
       WatchReadingsDataReadingsCadence(
         elapsedMs: _checkedInt(data["elapsedMs"]),
@@ -141,7 +171,18 @@ int _checkedInt(Object? value) => switch (value) {
   _ => throw const FormatException('Expected a signed 32-bit GraphQL Int.'),
 };
 
-T? _decodeNullable<T>(
+_T? _decodeNullable<_T>(
   Object? value,
-  T Function(Object? value) decode,
+  _T Function(Object? value) decode,
 ) => value == null ? null : decode(value);
+
+abstract class const _Model<_T extends _Model<_T>>() {
+  List<Object?> get _values => const [];
+
+  @override
+  bool operator ==(Object other) =>
+      other is _T && fq.deepEquals(_values, other._values);
+
+  @override
+  int get hashCode => fq.deepHash(_values);
+}

@@ -7,7 +7,10 @@ import 'package:fetch_quest/fetch_quest.dart' as fq;
 
 final class const WatchLines({
   required final BoundingBox area,
-}) implements fq.Subscription<WatchLinesData> {
+}) extends _Model<WatchLines> implements fq.Subscription<WatchLinesData> {
+  @override
+  List<Object?> get _values => [area];
+
   @override
   String get document => "subscription WatchLines(\$area: BoundingBox!) { vehicles(boundingBox: \$area, bufferSize: 5) { line { publicCode } } }";
 
@@ -26,7 +29,10 @@ final class const WatchLines({
 
 final class const WatchLinesData({
   required final List<WatchLinesDataVehicles?>? vehicles,
-}) {
+}) extends _Model<WatchLinesData> {
+  @override
+  List<Object?> get _values => [vehicles];
+
   factory fromJson(Map<String, Object?> data) =>
       WatchLinesData(
         vehicles: _decodeNullable(data["vehicles"], (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => WatchLinesDataVehicles.fromJson(value! as Map<String, Object?>)))),
@@ -35,7 +41,10 @@ final class const WatchLinesData({
 
 final class const WatchLinesDataVehicles({
   required final WatchLinesDataVehiclesLine? line,
-}) {
+}) extends _Model<WatchLinesDataVehicles> {
+  @override
+  List<Object?> get _values => [line];
+
   factory fromJson(Map<String, Object?> data) =>
       WatchLinesDataVehicles(
         line: _decodeNullable(data["line"], (value) => WatchLinesDataVehiclesLine.fromJson(value! as Map<String, Object?>)),
@@ -44,7 +53,10 @@ final class const WatchLinesDataVehicles({
 
 final class const WatchLinesDataVehiclesLine({
   required final String? publicCode,
-}) {
+}) extends _Model<WatchLinesDataVehiclesLine> {
+  @override
+  List<Object?> get _values => [publicCode];
+
   factory fromJson(Map<String, Object?> data) =>
       WatchLinesDataVehiclesLine(
         publicCode: data["publicCode"] as String?,
@@ -56,7 +68,10 @@ final class const BoundingBox({
   required final double minLon,
   required final double maxLat,
   required final double maxLon,
-}) {
+}) extends _Model<BoundingBox> {
+  @override
+  List<Object?> get _values => [minLat, minLon, maxLat, maxLon];
+
   Map<String, Object?> toJson() => {
     "minLat": _checkedFloat(minLat),
     "minLon": _checkedFloat(minLon),
@@ -70,12 +85,23 @@ double _checkedFloat(Object? value) => switch (value) {
   _ => throw const FormatException('Expected a finite GraphQL Float.'),
 };
 
-T? _decodeNullable<T>(
+_T? _decodeNullable<_T>(
   Object? value,
-  T Function(Object? value) decode,
+  _T Function(Object? value) decode,
 ) => value == null ? null : decode(value);
 
-List<T> _decodeList<T>(
+List<_T> _decodeList<_T>(
   Object? value,
-  T Function(Object? item) decode,
+  _T Function(Object? item) decode,
 ) => (value! as List<Object?>).map(decode).toList(growable: false);
+
+abstract class const _Model<_T extends _Model<_T>>() {
+  List<Object?> get _values => const [];
+
+  @override
+  bool operator ==(Object other) =>
+      other is _T && fq.deepEquals(_values, other._values);
+
+  @override
+  int get hashCode => fq.deepHash(_values);
+}

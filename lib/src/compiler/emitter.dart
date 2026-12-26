@@ -121,16 +121,16 @@ final class _Emitter {
     }
     if (_usesNullableDecoder) {
       _output.writeln();
-      _output.writeln('T? _decodeNullable<T>(');
+      _output.writeln('_T? _decodeNullable<_T>(');
       _output.writeln('  Object? value,');
-      _output.writeln('  T Function(Object? value) decode,');
+      _output.writeln('  _T Function(Object? value) decode,');
       _output.writeln(') => value == null ? null : decode(value);');
     }
     if (_usesListDecoder) {
       _output.writeln();
-      _output.writeln('List<T> _decodeList<T>(');
+      _output.writeln('List<_T> _decodeList<_T>(');
       _output.writeln('  Object? value,');
-      _output.writeln('  T Function(Object? item) decode,');
+      _output.writeln('  _T Function(Object? item) decode,');
       _output.writeln(
         ') => (value! as List<Object?>).map(decode).toList(growable: false);',
       );
@@ -139,11 +139,26 @@ final class _Emitter {
       // Only the JSON argument must be an Object. An extension type returned
       // by the codec need not implement Object.
       _output.writeln();
-      _output.writeln('R _decodeScalar<T extends Object, R>(');
+      _output.writeln('_R _decodeScalar<_T extends Object, _R>(');
       _output.writeln('  Object? value,');
-      _output.writeln('  R Function(T value) decode,');
-      _output.writeln(') => decode(value! as T);');
+      _output.writeln('  _R Function(_T value) decode,');
+      _output.writeln(') => decode(value! as _T);');
     }
+    // Each class passes itself as _T. A supertype shared by all models would
+    // change the type Dart infers for a list of variants or fragment results.
+    _output.writeln();
+    _output.writeln('abstract class const _Model<_T extends _Model<_T>>() {');
+    _output.writeln('  List<Object?> get _values => const [];');
+    _output.writeln();
+    _output.writeln('  @override');
+    _output.writeln('  bool operator ==(Object other) =>');
+    _output.writeln(
+      '      other is _T && fq.deepEquals(_values, other._values);',
+    );
+    _output.writeln();
+    _output.writeln('  @override');
+    _output.writeln('  int get hashCode => fq.deepHash(_values);');
+    _output.writeln('}');
     return '${_header()}$_output';
   }
 
@@ -659,9 +674,15 @@ final class _Emitter {
       }
       _output.write('}');
     }
-    _output.write(')');
+    _output.write(') extends _Model<$name>');
     if (interfaceName != null) _output.write(' implements $interfaceName');
     _output.writeln(' {');
+    if (members.isNotEmpty) {
+      final values = members.map((member) => member.name).join(', ');
+      _output.writeln('  @override');
+      _output.writeln('  List<Object?> get _values => [$values];');
+      _output.writeln();
+    }
   }
 
   void _writeSerialization(

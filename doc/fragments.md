@@ -44,6 +44,10 @@ the interface, so passing it to a mapper requires no conversion. Operation
 models retain their constructors, decoders and any extra selected fields.
 The fragment adds no extra network request or response wrapper.
 
+Results of different operations are never equal, even if both implement the
+interface. Compare the getters you need instead, for example in a record such as
+`(book.id, book.label)`.
+
 ## Which results implement the interface?
 
 - An unconditional spread contributes its interface at that selection.

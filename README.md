@@ -25,7 +25,7 @@ Run codegen without build_runner using the standalone CLI, or add the optional [
 - **Validate in CI.** Check operations and shared [fragments](#share-a-fragment-across-operations) against your SDL schema with the [validator](#validation-and-generation). Use `generate --check` to catch stale Dart files.
 - **Model API types.** Map [custom scalars](#custom-scalars) to Dart types such as `DateTime` with a scalar codec. Switch over [unions and interfaces](#interfaces-unions-and-conditional-fields) with sealed classes. Opt in to [preserving unknown enum values](https://github.com/glynskyi/fetch_quest/blob/main/doc/enums.md) when the server adds new cases.
 - **Run queries and mutations.** Set [HTTP headers and timeouts](#http-errors-and-raw-documents) for authenticated requests. Read [partial data and errors](#partial-data) together. For a patch mutation, [omit an input or send an explicit null](#mutations-and-optional-inputs).
-- **Refresh a query on demand.** Pass a Dart stream to [`watchQuery`](#refresh-a-query-on-events) to refetch after a notification, a button tap or a [GitHub Server-Sent Event](https://github.com/glynskyi/fetch_quest/blob/main/doc/github.md#refresh-a-pull-request-when-an-event-arrives). A burst of signals during a request queues one more read.
+- **Refresh a query on demand.** Pass a Dart stream to [`watchQuery`](#refresh-a-query-on-events) to refetch after a notification, a button tap or a [GitHub Server-Sent Event](https://github.com/glynskyi/fetch_quest/blob/main/doc/github.md#refresh-a-pull-request-when-an-event-arrives). A burst of signals during a request queues one more read. Add `.distinct()` to skip results that have not changed.
 - **Receive real-time updates.** Listen to [WebSocket subscriptions](#subscriptions) as typed Dart streams. The transport uses `graphql-transport-ws` and can [reconnect and resubscribe](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#reconcile-after-reconnecting) after a disconnect. You can also [adapt an existing streaming client](https://github.com/glynskyi/fetch_quest/blob/main/example/adapter.dart) with a callback.
 
 See the [supported features](#supported-features) or [run Fetch Quest alongside graphql_codegen](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md#run-both-generators-in-one-build) to migrate one operation at a time.
@@ -324,6 +324,16 @@ await listener.cancel();
 
 Listening fetches the first snapshot. The client runs one read at a time per watch and emits each result, including partial data. While paused, the watch keeps listening for signals and queues at most one read for resume. When the signal stream ends, the watch finishes any pending reads and closes.
 
+Results [compare by their contents](#compare-results-and-operations), so you can skip a refresh that changes nothing.
+
+```dart
+final changedBooks = client
+    .watchQuery(const GetBook(id: '42'), refreshOn: bookChanges)
+    .distinct();
+```
+
+`distinct` compares each result with the last one it passed on, including errors, extensions and HTTP status. If your server adds something like a request ID to every response, compare just the data with `.map((result) => result.dataOrThrow).distinct()`. Partial results then arrive as stream errors. Errors do not reset the comparison. After a failed read, a result equal to the last one is still skipped, so keep that result on screen.
+
 The timeout applies to each read. A failed request or signal source error reaches `onError`. The next signal can refresh the query again. Canceling the listener stops listening for signals, requests cancellation of the current read and discards late results.
 
 Generated queries implement `GraphQLQuery<T>` and work with both `execute` and `watchQuery`. Dart rejects generated mutations at the `watchQuery` call site. Run [the offline example](https://github.com/glynskyi/fetch_quest/blob/main/example/watch_query.dart) with `dart run example/watch_query.dart` to see the title change from `First edition` to `Second edition`.
@@ -433,6 +443,27 @@ for (final error in title.errors) {
 
 `isPartial` is true when the current result has non-null data and at least one error. A mapper can return null, so check the original response if you need to know whether the server returned partial data. If the input data is null, Fetch Quest skips the mapper and keeps the errors. The [offline example](https://github.com/glynskyi/fetch_quest/blob/main/example/partial_data.dart) displays one available book and groups two failures by their response aliases.
 
+## Compare results and operations
+
+Generated results, inputs and operations are equal if they have the same class and contents. `Optional` and `GraphQLResult` compare the same way. In a test, you can record the operations your code sends and compare them with the ones you expect.
+
+```dart
+expect(sent, [
+  EditBook(
+    id: '42',
+    patch: BookPatch(status: Optional.value(Status.PUBLISHED)),
+  ),
+]);
+```
+
+Operations also work as map keys, for example to share one request between two screens in the same session. Equality uses Dart input values before serialization.
+
+- Lists compare in order and maps by key. An omitted input differs from an explicit null.
+- Results of different operations are never equal, even if they share a fragment.
+- Custom scalars use the `==` of their Dart type. See [how to define it](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#comparing-values) for your own classes.
+- Dart does not allow objects with their own `==` in constant sets or as constant map keys. Leave out `const` there.
+- Keep nested lists and maps unchanged while a value is in a set or used as a map key.
+
 ## Supported features
 
 | Area | Available in 0.0.15 | Limits |
@@ -441,7 +472,7 @@ for (final error in title.errors) {
 | Schema | Local SDL with roots, type extensions, objects, interfaces, unions, enums, inputs and scalars | Supply one SDL file. No introspection downloads or OneOf inputs. |
 | Operations | Named queries, mutations and subscriptions, aliases, variables, defaults, `__typename`, `@skip`, `@include` and [custom directives](#custom-directives) declared in the schema | No `@defer`, `@stream`, conditional subscription roots or anonymous operations in generated code. |
 | Fragments | Named and inline fragments, merged fields and reusable Dart interfaces for guaranteed selections | Use every supplied fragment. A conditional spread alone cannot guarantee an interface. |
-| Types | Sealed variants, nested list nullability, typed enums, opt-in preservation of new enum members and scalar codecs | Use variables for structured custom scalar inputs. |
+| Types | Sealed variants, nested list nullability, typed enums, opt-in preservation of new enum members, scalar codecs and comparison by content | Use variables for structured custom scalar inputs. |
 | Validation | Interface contracts, built-in directive checks, input coercion, required arguments, variable positions, field merging and cycles | Partial specification coverage. Custom directives applied inside the schema are unchecked. The compiler limits nesting and selection expansion. |
 | Execution | Generated and raw operations, event-driven query refreshes, HTTP POST with dynamic headers and timeouts, WebSocket subscriptions with optional retry recovery and native pings | No normalized cache, event replay or built-in HTTP/2 or HTTP/3 negotiation controls. Browsers cannot set upgrade headers or control pings. |
 

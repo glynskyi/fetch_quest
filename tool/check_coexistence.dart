@@ -125,6 +125,9 @@ void main() {
     expect(current.subtitle, isNull);
     expect(current.status, fq.Status.PUBLISHED);
     expect(book.authors.single.name, old.book!.authors.single.name);
+    // Both generators compare models by their contents.
+    expect(legacy.Query$GetBook.fromJson(old.toJson()), old);
+    expect(query.decode(old.toJson()).book, book);
   });
 
   test('preserve omitted fields and explicit nulls on mutation', () {

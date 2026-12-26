@@ -1,4 +1,9 @@
+import 'equality.dart';
+
 /// A value that can be omitted from input independently of being null.
+///
+/// Two present values are equal if they hold the same contents. An omitted
+/// value never equals a present one, even if that holds null.
 sealed class Optional<T> {
   const Optional._();
 
@@ -20,6 +25,12 @@ sealed class Optional<T> {
 final class Absent<T> extends Optional<T> {
   /// Creates an omitted input value.
   const Absent() : super._();
+
+  @override
+  bool operator ==(Object other) => other is Absent<Object?>;
+
+  @override
+  int get hashCode => 0;
 }
 
 /// An explicitly supplied input value.
@@ -29,4 +40,11 @@ final class Present<T> extends Optional<T> {
 
   /// The supplied value, which may be null when [T] is nullable.
   final T value;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Present<Object?> && deepEquals(value, other.value);
+
+  @override
+  int get hashCode => deepHash(value);
 }

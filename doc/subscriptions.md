@@ -174,7 +174,7 @@ Stream<Readings> watchRide(GraphQLClient client, String id) {
 
 Listening starts the subscription and schedules an initial read. Every repeat send schedules another read, even on a quiet feed. Multiple signals during one read queue at most one follow-up. The timeout applies to each read separately. Enable reconnects on the transport for automatic recovery.
 
-The stream uses `initial` as its starting state and emits only changes according to `==`. Return a new immutable state for a change. Both merge functions receive the latest state at delivery time. A delayed response may contain a newer cadence and an older speed. Keep the latest value of each.
+The stream uses `initial` as its starting state and emits only changes according to `==`. Records and [generated results](../README.md#compare-results-and-operations) compare by their contents. A result of the subscription never equals one of the query, so copy the fields you need into your own state. Return a new immutable state for a change. Both merge functions receive the latest state at delivery time. A delayed response may contain a newer cadence and an older speed. Keep the latest value of each.
 
 The client uses `dataOrThrow` before merging. Handle stream errors for partial GraphQL results, failed reads or merge failures. The live feed can continue after a failed read. When the live stream ends or you cancel, the client stops the query watch and signals cancellation to the transport.
 
@@ -230,7 +230,7 @@ When both callbacks are set, the transport observer runs first. The listener cal
 
 If you implement `GraphQLSubscriptionTransport`, call `request.notifyResubscribed()` once after queuing a repeat send. Skip the initial send, failed attempts and ordinary events. The client stops forwarding notifications when the stream ends or the listener cancels. No callback or notification data appears in the wire payload.
 
-Updates can arrive while a refresh is in flight. If the server supplies revisions, apply snapshots and events only when their revision is newer than the stored one. For example, ignore a snapshot at revision 7 if an event has already advanced the book to revision 8. Discard late refreshes after cancellation or sign-out. Fetch Quest does not replay missed events or filter duplicates. For a service with cursor-based replay, start a new subscription with the last processed cursor.
+Updates can arrive while a refresh is in flight. If the server supplies revisions, apply snapshots and events only when their revision is newer than the stored one. For example, ignore a snapshot at revision 7 if an event has already advanced the book to revision 8. Discard late refreshes after cancellation or sign-out. Fetch Quest does not replay missed events. To drop an event that repeats the one before it, add `.distinct()` to the stream. For a service with cursor-based replay, start a new subscription with the last processed cursor.
 
 ### When each field has a timestamp
 

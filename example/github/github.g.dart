@@ -8,7 +8,10 @@ import 'package:fetch_quest/fetch_quest.dart' as fq;
 final class const RepositoryCard({
   required final String owner,
   required final String name,
-}) implements fq.GraphQLQuery<RepositoryCardData> {
+}) extends _Model<RepositoryCard> implements fq.GraphQLQuery<RepositoryCardData> {
+  @override
+  List<Object?> get _values => [owner, name];
+
   @override
   String get document =>
       "query RepositoryCard(\$owner: String!, \$name: String!) { repository(owner: \$owner, name: \$name) { ...PublicRepo stars: stargazerCount owner { __typename login ... on User { name } ... on Organization { name } } issues(last: 1) { nodes { number } } pullRequests(last: 1) { nodes { number } } } }\n"
@@ -30,7 +33,10 @@ final class const RepositoryCard({
 
 final class const RepositoryCardData({
   required final RepositoryCardDataRepository? repository,
-}) {
+}) extends _Model<RepositoryCardData> {
+  @override
+  List<Object?> get _values => [repository];
+
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardData(
         repository: _decodeNullable(data["repository"], (value) => RepositoryCardDataRepository.fromJson(value! as Map<String, Object?>)),
@@ -44,7 +50,10 @@ final class const RepositoryCardDataRepository({
   required final RepositoryCardDataRepositoryOwner owner,
   required final RepositoryCardDataRepositoryIssues issues,
   required final RepositoryCardDataRepositoryPullRequests pullRequests,
-}) implements FragmentPublicRepo {
+}) extends _Model<RepositoryCardDataRepository> implements FragmentPublicRepo {
+  @override
+  List<Object?> get _values => [nameWithOwner, isPrivate, stars, owner, issues, pullRequests];
+
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardDataRepository(
         nameWithOwner: data["nameWithOwner"]! as String,
@@ -73,7 +82,10 @@ sealed class RepositoryCardDataRepositoryOwner {
 final class const RepositoryCardDataRepositoryOwnerOrganization({
   @override required final String login,
   required final String? name,
-}) implements RepositoryCardDataRepositoryOwner {
+}) extends _Model<RepositoryCardDataRepositoryOwnerOrganization> implements RepositoryCardDataRepositoryOwner {
+  @override
+  List<Object?> get _values => [login, name];
+
   @override
   String get gqlTypeName => "Organization";
 
@@ -87,7 +99,10 @@ final class const RepositoryCardDataRepositoryOwnerOrganization({
 final class const RepositoryCardDataRepositoryOwnerUser({
   @override required final String login,
   required final String? name,
-}) implements RepositoryCardDataRepositoryOwner {
+}) extends _Model<RepositoryCardDataRepositoryOwnerUser> implements RepositoryCardDataRepositoryOwner {
+  @override
+  List<Object?> get _values => [login, name];
+
   @override
   String get gqlTypeName => "User";
 
@@ -102,7 +117,10 @@ final class const RepositoryCardDataRepositoryOwnerUnknown({
   @override required final String gqlTypeName,
   required final Map<String, Object?> rawData,
   @override required final String login,
-}) implements RepositoryCardDataRepositoryOwner {
+}) extends _Model<RepositoryCardDataRepositoryOwnerUnknown> implements RepositoryCardDataRepositoryOwner {
+  @override
+  List<Object?> get _values => [gqlTypeName, rawData, login];
+
   factory fromJson(String type, Map<String, Object?> data) =>
       RepositoryCardDataRepositoryOwnerUnknown(
         gqlTypeName: type,
@@ -113,7 +131,10 @@ final class const RepositoryCardDataRepositoryOwnerUnknown({
 
 final class const RepositoryCardDataRepositoryIssues({
   required final List<RepositoryCardDataRepositoryIssuesNodes?>? nodes,
-}) {
+}) extends _Model<RepositoryCardDataRepositoryIssues> {
+  @override
+  List<Object?> get _values => [nodes];
+
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardDataRepositoryIssues(
         nodes: _decodeNullable(data["nodes"], (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => RepositoryCardDataRepositoryIssuesNodes.fromJson(value! as Map<String, Object?>)))),
@@ -122,7 +143,10 @@ final class const RepositoryCardDataRepositoryIssues({
 
 final class const RepositoryCardDataRepositoryIssuesNodes({
   required final int number,
-}) {
+}) extends _Model<RepositoryCardDataRepositoryIssuesNodes> {
+  @override
+  List<Object?> get _values => [number];
+
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardDataRepositoryIssuesNodes(
         number: _checkedInt(data["number"]),
@@ -131,7 +155,10 @@ final class const RepositoryCardDataRepositoryIssuesNodes({
 
 final class const RepositoryCardDataRepositoryPullRequests({
   required final List<RepositoryCardDataRepositoryPullRequestsNodes?>? nodes,
-}) {
+}) extends _Model<RepositoryCardDataRepositoryPullRequests> {
+  @override
+  List<Object?> get _values => [nodes];
+
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardDataRepositoryPullRequests(
         nodes: _decodeNullable(data["nodes"], (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => RepositoryCardDataRepositoryPullRequestsNodes.fromJson(value! as Map<String, Object?>)))),
@@ -140,7 +167,10 @@ final class const RepositoryCardDataRepositoryPullRequests({
 
 final class const RepositoryCardDataRepositoryPullRequestsNodes({
   required final int number,
-}) {
+}) extends _Model<RepositoryCardDataRepositoryPullRequestsNodes> {
+  @override
+  List<Object?> get _values => [number];
+
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardDataRepositoryPullRequestsNodes(
         number: _checkedInt(data["number"]),
@@ -151,7 +181,10 @@ final class const WorkItem({
   required final String owner,
   required final String name,
   required final int number,
-}) implements fq.GraphQLQuery<WorkItemData> {
+}) extends _Model<WorkItem> implements fq.GraphQLQuery<WorkItemData> {
+  @override
+  List<Object?> get _values => [owner, name, number];
+
   @override
   String get document =>
       "query WorkItem(\$owner: String!, \$name: String!, \$number: Int!) { repository(owner: \$owner, name: \$name) { ...PublicRepo item: issueOrPullRequest(number: \$number) { __typename ... on Issue { number closed } ... on PullRequest { number merged } } } }\n"
@@ -174,7 +207,10 @@ final class const WorkItem({
 
 final class const WorkItemData({
   required final WorkItemDataRepository? repository,
-}) {
+}) extends _Model<WorkItemData> {
+  @override
+  List<Object?> get _values => [repository];
+
   factory fromJson(Map<String, Object?> data) =>
       WorkItemData(
         repository: _decodeNullable(data["repository"], (value) => WorkItemDataRepository.fromJson(value! as Map<String, Object?>)),
@@ -185,7 +221,10 @@ final class const WorkItemDataRepository({
   @override required final String nameWithOwner,
   @override required final bool isPrivate,
   required final WorkItemDataRepositoryItem? item,
-}) implements FragmentPublicRepo {
+}) extends _Model<WorkItemDataRepository> implements FragmentPublicRepo {
+  @override
+  List<Object?> get _values => [nameWithOwner, isPrivate, item];
+
   factory fromJson(Map<String, Object?> data) =>
       WorkItemDataRepository(
         nameWithOwner: data["nameWithOwner"]! as String,
@@ -210,7 +249,10 @@ sealed class WorkItemDataRepositoryItem {
 final class const WorkItemDataRepositoryItemIssue({
   required final int number,
   required final bool closed,
-}) implements WorkItemDataRepositoryItem {
+}) extends _Model<WorkItemDataRepositoryItemIssue> implements WorkItemDataRepositoryItem {
+  @override
+  List<Object?> get _values => [number, closed];
+
   @override
   String get gqlTypeName => "Issue";
 
@@ -224,7 +266,10 @@ final class const WorkItemDataRepositoryItemIssue({
 final class const WorkItemDataRepositoryItemPullRequest({
   required final int number,
   required final bool merged,
-}) implements WorkItemDataRepositoryItem {
+}) extends _Model<WorkItemDataRepositoryItemPullRequest> implements WorkItemDataRepositoryItem {
+  @override
+  List<Object?> get _values => [number, merged];
+
   @override
   String get gqlTypeName => "PullRequest";
 
@@ -238,7 +283,10 @@ final class const WorkItemDataRepositoryItemPullRequest({
 final class const WorkItemDataRepositoryItemUnknown({
   @override required final String gqlTypeName,
   required final Map<String, Object?> rawData,
-}) implements WorkItemDataRepositoryItem {
+}) extends _Model<WorkItemDataRepositoryItemUnknown> implements WorkItemDataRepositoryItem {
+  @override
+  List<Object?> get _values => [gqlTypeName, rawData];
+
   factory fromJson(String type, Map<String, Object?> data) =>
       WorkItemDataRepositoryItemUnknown(
         gqlTypeName: type,
@@ -256,12 +304,23 @@ int _checkedInt(Object? value) => switch (value) {
   _ => throw const FormatException('Expected a signed 32-bit GraphQL Int.'),
 };
 
-T? _decodeNullable<T>(
+_T? _decodeNullable<_T>(
   Object? value,
-  T Function(Object? value) decode,
+  _T Function(Object? value) decode,
 ) => value == null ? null : decode(value);
 
-List<T> _decodeList<T>(
+List<_T> _decodeList<_T>(
   Object? value,
-  T Function(Object? item) decode,
+  _T Function(Object? item) decode,
 ) => (value! as List<Object?>).map(decode).toList(growable: false);
+
+abstract class const _Model<_T extends _Model<_T>>() {
+  List<Object?> get _values => const [];
+
+  @override
+  bool operator ==(Object other) =>
+      other is _T && fq.deepEquals(_values, other._values);
+
+  @override
+  int get hashCode => fq.deepHash(_values);
+}

@@ -1,4 +1,9 @@
+import 'equality.dart';
+
 /// The response to a GraphQL operation.
+///
+/// Results are equal if their [data], [errors], [extensions] and [statusCode]
+/// have the same contents. [Stream.distinct] can then skip repeated results.
 final class GraphQLResult<T> {
   /// Creates a result with its data, GraphQL errors, and optional extensions.
   GraphQLResult({
@@ -64,6 +69,22 @@ final class GraphQLResult<T> {
       statusCode,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is GraphQLResult<Object?> &&
+      statusCode == other.statusCode &&
+      deepEquals(data, other.data) &&
+      deepEquals(errors, other.errors) &&
+      deepEquals(extensions, other.extensions);
+
+  @override
+  int get hashCode => Object.hash(
+    statusCode,
+    deepHash(data),
+    deepHash(errors),
+    deepHash(extensions),
+  );
 }
 
 /// A response rejected by [GraphQLResult.dataOrThrow].
@@ -112,6 +133,22 @@ final class GraphQLError {
 
   /// Additional metadata reported with the error.
   final Map<String, Object?>? extensions;
+
+  @override
+  bool operator ==(Object other) =>
+      other is GraphQLError &&
+      message == other.message &&
+      deepEquals(locations, other.locations) &&
+      deepEquals(path, other.path) &&
+      deepEquals(extensions, other.extensions);
+
+  @override
+  int get hashCode => Object.hash(
+    message,
+    deepHash(locations),
+    deepHash(path),
+    deepHash(extensions),
+  );
 }
 
 /// A location in a GraphQL document.
@@ -124,6 +161,15 @@ final class GraphQLErrorLocation {
 
   /// The one-based column number.
   final int column;
+
+  @override
+  bool operator ==(Object other) =>
+      other is GraphQLErrorLocation &&
+      line == other.line &&
+      column == other.column;
+
+  @override
+  int get hashCode => Object.hash(line, column);
 }
 
 /// The work in progress when a Fetch Quest request deadline expired.

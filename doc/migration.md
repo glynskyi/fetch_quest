@@ -121,6 +121,8 @@ try {
 
 A field alias like `label: title` appears as `label` in the model. When two operations share a fragment, generate them together and change the mapper parameter to the [fragment interface](fragments.md), for example `FragmentBookSummary`. Keep operation-specific fields on the concrete result type.
 
+Results, inputs and operations [compare by their contents](../README.md#compare-results-and-operations), as they do with graphql_codegen, so `distinct`, tests and state libraries that rely on `==` keep working. Fetch Quest does not generate `copyWith`. Call the constructor instead.
+
 ## Verify a larger project
 
 1. Group documents that share a schema in one [manifest](build_runner.md). Add the [scalar codecs](scalars.md) and choose how to handle [unknown enum values](enums.md). Keep independent endpoints in separate libraries.
