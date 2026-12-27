@@ -1,3 +1,8 @@
+## 0.0.12
+
+- Use Fetch Quest 0.0.18. Run the [nullable scalar audit](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#audit-nullable-inputs) against the same manifest you build. Audit flags belong to the CLI.
+- Verify that toggling only `rejectNullEncoding` in either direction marks affected output stale. Both freshness commands leave the file untouched, and rebuilding after restoring the setting reproduces the original bytes.
+
 ## 0.0.11
 
 - Generate path-aware scalar encoding errors with Fetch Quest 0.0.17. Set [`rejectNullEncoding: true`](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#prevent-accidental-clears) in the shared scalar mapping to protect nullable fields from accidental clears.

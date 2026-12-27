@@ -129,7 +129,7 @@ Fetch Quest defect. Keep live services optional for CI.
 Use Flutter 3.50.0 or later with Dart 3.14 or later, Node.js 18 or later and npm. The
 0.0.15 baseline used Flutter 3.50.4, Dart 3.14.4, Node.js 26.15.1, GraphQL.js
 16.15.0, hosted `fetch_quest` 0.0.15, hosted `fetch_quest_builder` 0.0.9 and
-build_runner 2.17.2. The runner in the current checkout targets core 0.0.17 and builder 0.0.11. Run from the repository root.
+build_runner 2.17.2. The runner in the current checkout targets core 0.0.18 and builder 0.0.12. Run from the repository root.
 
 ```sh
 bash tool/public_apis/run.sh

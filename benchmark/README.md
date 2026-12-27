@@ -57,6 +57,35 @@ one result. Each row uses 32 iterations per batch with the same warmup and
 sampling as the compiler benchmark. The harness checks the hash against the
 independently decoded copy. Dart hash codes may vary across runs.
 
+## Nested scalar inputs
+
+Run these commands from the repository root.
+
+```sh
+dart run benchmark/generate_scalar_inputs.dart --check
+dart run benchmark/scalar_inputs.dart
+```
+
+Omit `--check` to regenerate `benchmark/scalar_inputs.g.dart` after a
+generator or fixture change. The schema, operations and scalar mappings
+live in `benchmark/generate_scalar_inputs.dart`.
+
+Each iteration reads the generated `variables` getter for one mutation
+containing 512 show patches. Every patch supplies a valid value for its
+nullable capacity. Both custom scalar rows use a cheap nonnegative integer
+codec and track indexed field paths for errors. Compare the default row with
+`rejectNullEncoding: true` to measure the cost of checking for null results
+on successful conversions. The built-in `Int` row uses no path tracking,
+but also has a different list encoder and checks the signed 32-bit range.
+Its timing gives context for the overall cost of custom scalar handling.
+
+Before timing, the harness compares each operation's UTF-8 JSON variables
+byte for byte with an independently constructed payload. The harness rotates
+the starting row over three warmup and nine timed batches. Each batch runs
+256 iterations per row and checks a position-weighted sum of all capacities
+plus the patch count. The timer includes that traversal and excludes model
+construction, JSON encoding and network I/O.
+
 ## Partial results
 
 Run `dart run benchmark/partial_data.dart` to compare two ways of mapping a

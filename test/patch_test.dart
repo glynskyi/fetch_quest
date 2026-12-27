@@ -43,7 +43,7 @@ void main() {
     },
   );
 
-  test('a failed conversion cannot silently clear a field or send part of the batch', () async {
+  test('the same client sends only the corrected batch', () async {
     const patch = ShowPatch(
       id: 'private-id',
       capacity: Optional.value('private-text'),
@@ -64,10 +64,14 @@ void main() {
           isNot(contains('private')),
         );
     expect(patch.toJson, throwsA(failure('ShowPatch.capacity')));
-    var posts = 0;
-    final wire = MockClient((_) async {
-      posts++;
-      return http.Response('{}', 200);
+    final posts = <http.Request>[];
+    final wire = MockClient((request) async {
+      posts.add(request);
+      return http.Response(
+        '{"data":{"updateShows":[{"id":"a","capacity":null},'
+        '{"id":"private-id","capacity":80}]}}',
+        200,
+      );
     });
     final client = GraphQLClient.http(
       Uri.https('example.test', '/graphql'),
@@ -91,7 +95,26 @@ void main() {
             ),
       ),
     );
-    expect(posts, 0);
+    expect(posts, isEmpty);
+
+    const corrected = UpdateShows(
+      shows: [
+        ShowPatch(id: 'a'),
+        ShowPatch(id: 'private-id', capacity: Optional.value('80')),
+      ],
+    );
+    final result = (await client.execute(corrected)).dataOrThrow;
+    expect(posts, hasLength(1));
+    expect(posts.single.method, 'POST');
+    final body = jsonDecode(posts.single.body) as Map<String, Object?>;
+    expect(body['variables'], {
+      'shows': [
+        {'id': 'a'},
+        {'id': 'private-id', 'capacity': 80},
+      ],
+    });
+    expect(result.updateShows.last.id, 'private-id');
+    expect(result.updateShows.last.capacity, '80');
   });
 
   test('a codec error remains available without appearing in diagnostics', () {

@@ -1,0 +1,195 @@
+import 'package:fetch_quest/config.dart';
+import 'package:fetch_quest/generator.dart';
+import 'package:test/test.dart';
+
+const _mapping = ScalarMapping(
+  type: 'int',
+  import: 'codecs.dart',
+  fromJsonFunctionName: 'readCount',
+  toJsonFunctionName: 'writeCount',
+);
+const _guarded = ScalarMapping(
+  type: 'int',
+  import: 'codecs.dart',
+  fromJsonFunctionName: 'readCount',
+  toJsonFunctionName: 'writeCount',
+  rejectNullEncoding: true,
+);
+const _schema = '''
+  scalar Count
+  scalar Safe
+  scalar Raw
+  input Patch {
+    class: Count
+    guarded: Safe
+    raw: Raw
+    required: Count!
+    defaulted: Count = 5
+    nested: [[Count]!]!
+    nullableList: [Count!]
+  }
+  input Unused { value: Count }
+  type Query { result: Count }
+  type Mutation { apply(patches: [Patch!]!, count: Count): Count }
+''';
+const _document = r'''
+  mutation Apply($in: [Patch!]!, $value: Count = 5) {
+    apply(patches: $in, count: $value)
+  }
+''';
+
+void main() {
+  test('reports nullable leaf types, defaults and original GraphQL names', () {
+    final risks = <ScalarEncodingRisk>[];
+    final summary = validate(
+      schema: _schema,
+      document: _document,
+      scalars: const {'Count': _mapping, 'Safe': _guarded},
+      onScalarRisk: risks.add,
+    );
+    expect(summary, (operationCount: 1, fragmentCount: 0, documentCount: 1));
+    expect(risks, [
+      (scalar: 'Count', path: r'Apply.$in[].class'),
+      (scalar: 'Count', path: r'Apply.$in[].defaulted'),
+      (scalar: 'Count', path: r'Apply.$in[].nested[][]'),
+      (scalar: 'Count', path: r'Apply.$value'),
+    ]);
+  });
+
+  test(
+    'guards, unmapped inputs and response-only uses produce no findings',
+    () {
+      for (final scalars in [
+        const <String, ScalarMapping>{},
+        const {'Count': _guarded},
+      ]) {
+        validate(
+          schema: _schema,
+          document: _document,
+          scalars: scalars,
+          onScalarRisk: (_) => fail('unexpected risk'),
+        );
+      }
+      validate(
+        schema: _schema,
+        document: 'query Read { result }',
+        scalars: const {'Count': _mapping},
+        onScalarRisk: (_) => fail('response-only scalar'),
+      );
+    },
+  );
+
+  test('callbacks cannot change the count of validated documents', () {
+    final documents = {'operation.graphql': _document};
+    final summary = validateSources(
+      schema: _schema,
+      documents: documents,
+      scalars: const {'Count': _mapping},
+      onScalarRisk: (_) => documents.clear(),
+    );
+    expect(documents, isEmpty);
+    expect(summary.documentCount, 1);
+  });
+
+  test('OneOf selection strengthens only the outer type', () {
+    final risks = <ScalarEncodingRisk>[];
+    validate(
+      schema: '''
+        scalar Count
+        input Nested { value: Count }
+        input Choice @oneOf {
+          single: Count
+          requiredItems: [Count!]
+          items: [[Count]!]
+          object: Nested
+        }
+        type Query { choose(choice: Choice): Boolean! }
+      ''',
+      document: r'query Choose($key: Choice) { choose(choice: $key) }',
+      scalars: const {'Count': _mapping},
+      onScalarRisk: risks.add,
+    );
+    expect(risks, [
+      (scalar: 'Count', path: r'Choose.$key.items[][]'),
+      (scalar: 'Count', path: r'Choose.$key.object.value'),
+    ]);
+  });
+
+  test('uses the shortest path per field for each variable across cycles', () {
+    final risks = <ScalarEncodingRisk>[];
+    validateSources(
+      schema: '''
+        scalar Count
+        input Node { next: Node chain: Link direct: Value }
+        input Link { value: Value back: Node }
+        input Value { total: Count }
+        type Query { find(a: Node, b: Node): Int }
+      ''',
+      documents: const {
+        'z.graphql': r'query Last($n: Node) { find(b: $n) }',
+        'a.graphql': r'query First($a: Node, $b: Node) { find(a: $a, b: $b) }',
+      },
+      scalars: const {'Count': _mapping},
+      onScalarRisk: risks.add,
+    );
+    expect(risks, [
+      (scalar: 'Count', path: r'First.$a.direct.total'),
+      (scalar: 'Count', path: r'First.$b.direct.total'),
+      (scalar: 'Count', path: r'Last.$n.direct.total'),
+    ]);
+  });
+
+  test('a graph with billions of possible paths visits each input once', () {
+    final fields = StringBuffer();
+    for (var i = 0; i < 32; i++) {
+      fields.writeln('input N$i { a: N${i + 1} b: N${i + 1} }');
+    }
+    final risks = <ScalarEncodingRisk>[];
+    validate(
+      schema:
+          '''
+        scalar Count
+        $fields
+        input N32 { amount: Count }
+        type Query { find(key: N0): Int }
+      ''',
+      document: r'query Find($key: N0) { find(key: $key) }',
+      scalars: const {'Count': _mapping},
+      onScalarRisk: risks.add,
+    );
+    expect(risks.single.path, 'Find.\$key${'.a' * 32}.amount');
+  });
+
+  test(
+    'project audit keeps validation counts and generated bytes stable',
+    () async {
+      final files = {
+        'api.fetch_quest.yaml': '''
+schema: schema.graphql
+operations: [apply.graphql]
+scalars: scalars.yaml
+''',
+        'schema.graphql': _schema,
+        'apply.graphql': _document,
+        'scalars.yaml': '''
+scalars:
+  Count:
+    type: int
+    import: codecs.dart
+    fromJsonFunctionName: readCount
+    toJsonFunctionName: writeCount
+''',
+      };
+      final project = await FetchQuestProject.load(
+        'api.fetch_quest.yaml',
+        read: (path) async => files[path]!,
+        find: (glob) => Stream.fromIterable(files.keys.where(glob.matches)),
+      );
+      final before = project.generate();
+      final risks = <ScalarEncodingRisk>[];
+      expect(project.validate(onScalarRisk: risks.add), project.validate());
+      expect(risks, hasLength(4));
+      expect(project.generate(), before);
+    },
+  );
+}

@@ -53,15 +53,19 @@ scalar Timestamp
 enum Status { NEW }
 type Book { title: String!, pages: Int!, updated: Timestamp!, status: Status! }
 type Query { book: Book! }
+input BookPatch { updated: Timestamp }
+type Mutation { updateBook(patch: BookPatch!): Boolean! }
 ''');
-  scalars.writeAsStringSync('''
+  const mapping = '''
 scalars:
   Timestamp:
     type: DateTime
     import: package:builder_consumer/codecs.dart
     fromJsonFunctionName: readDate
     toJsonFunctionName: writeDate
-''');
+    rejectNullEncoding: false
+''';
+  scalars.writeAsStringSync(mapping);
   file('lib/codecs.dart').writeAsStringSync('''
 DateTime readDate(Object? value) => DateTime.parse(value as String);
 DateTime readUtc(Object? value) => readDate(value).toUtc();
@@ -70,6 +74,9 @@ String writeDate(DateTime value) => value.toIso8601String();
   final read = file('lib/graphql/read.graphql');
   const original = 'query Read { book { ...Fields } }';
   read.writeAsStringSync(original);
+  file('lib/graphql/update.graphql').writeAsStringSync(
+    r'mutation UpdateBook($patch: BookPatch!) { updateBook(patch: $patch) }',
+  );
   fields.writeAsStringSync(
     'fragment Fields on Book { title pages updated status }',
   );
@@ -168,6 +175,25 @@ String writeDate(DateTime value) => value.toIso8601String();
     }
     run(check);
   }
+
+  // Only the nullable BookPatch.updated encoder should change. Both check
+  // modes must leave the previous bytes in place, even if the runner reports
+  // a write while computing the diff.
+  scalars.writeAsStringSync(mapping.replaceFirst('false', 'true'));
+  checkStale(cold);
+  final strict = generate(timing: 'Enable rejectNullEncoding');
+  if (strict == cold ||
+      strict != cold.replaceFirst('rejectNull: false', 'rejectNull: true')) {
+    throw StateError('Expected only the nullable Timestamp guard to change');
+  }
+  run(check);
+  scalars.writeAsStringSync(mapping);
+  checkStale(strict);
+  generate(timing: 'Disable rejectNullEncoding');
+  if (outputBytes() != coldBytes) {
+    throw StateError('Restoring rejectNullEncoding changed the original bytes');
+  }
+  run(check);
 
   // Watch a single operation change without touching its shared fragment.
   read.writeAsStringSync('query Read { entry: book { ...Fields } }');

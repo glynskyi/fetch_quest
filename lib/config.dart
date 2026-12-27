@@ -173,15 +173,19 @@ final class FetchQuestProject {
 
   /// Validates the schema, mapped scalars and all documents without emitting Dart.
   /// [onWarning] receives diagnostics about missing introspection metadata.
-  ValidationSummary validate({void Function(String)? onWarning}) =>
-      validateSources(
-        onWarning: onWarning,
-        schema: _schema,
-        schemaName: _schemaName,
-        documents: _documents,
-        scalars: _scalars,
-        allowDeprecatedImplementations: _allowDeprecatedImplementations,
-      );
+  /// [onScalarRisk] audits nullable scalar inputs as in [validateSources].
+  ValidationSummary validate({
+    void Function(String)? onWarning,
+    void Function(ScalarEncodingRisk risk)? onScalarRisk,
+  }) => validateSources(
+    onWarning: onWarning,
+    onScalarRisk: onScalarRisk,
+    schema: _schema,
+    schemaName: _schemaName,
+    documents: _documents,
+    scalars: _scalars,
+    allowDeprecatedImplementations: _allowDeprecatedImplementations,
+  );
 
   /// Validates the complete project and returns the generated Dart library.
   /// [onWarning] receives diagnostics about missing introspection metadata.

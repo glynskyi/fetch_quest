@@ -1,3 +1,10 @@
+## 0.0.18
+
+- Run [`validate --audit-scalars`](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#audit-nullable-inputs) to find nullable inputs where a failed conversion could send null. Each finding names the scalar and shows an example path from an operation variable. Use `--fail-on-scalar-risk` to enforce the check in CI.
+- Collect structured `ScalarEncodingRisk` records in Dart through `onScalarRisk` on `validate`, `validateSources` and `FetchQuestProject.validate`.
+- Check a corrected mutation on the same client after an encoding failure. Compare the JSON and serialization time for 512 nested patches in the [scalar benchmark](https://github.com/glynskyi/fetch_quest/tree/main/benchmark).
+- For build_runner, use [fetch_quest_builder 0.0.12](https://pub.dev/packages/fetch_quest_builder/versions/0.0.12).
+
 ## 0.0.17
 
 - Find the failing scalar in a batch update. Generated encoders now throw `ScalarEncodingException` with the GraphQL scalar name, a path such as `UpdateShows.$shows[1].capacity` and the original cause if the codec threw. The client exposes this exception through `GraphQLProtocolException.cause` before sending.

@@ -22,7 +22,7 @@ print(result.data?.book?.label);
 
 Run codegen without build_runner using the standalone CLI, or add the optional [fetch_quest_builder](https://pub.dev/packages/fetch_quest_builder) for [watch mode](#generate-with-build_runner). Both workflows can share one YAML file. The CLI also accepts file paths directly.
 
-- **Validate in CI.** Check operations and shared [fragments](#share-a-fragment-across-operations) against local SDL or an [introspection JSON snapshot](#import-a-schema) with the [validator](#validation-and-generation). Use `generate --check` to catch stale Dart files.
+- **Validate in CI.** [Audit nullable scalar inputs](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#audit-nullable-inputs) to catch accidental clears. Check operations and shared [fragments](#share-a-fragment-across-operations) against local SDL or an [introspection JSON snapshot](#import-a-schema) with the [validator](#validation-and-generation). Use `generate --check` to catch stale Dart files.
 - **Choose one input.** Generate a sealed Dart class for each [OneOf input](#oneof-inputs) you use. Pass a book ID or ISBN with a named constructor.
 - **Model API types.** Map [custom scalars](#custom-scalars) to Dart types such as `DateTime` with a scalar codec. Switch over [unions and interfaces](#interfaces-unions-and-conditional-fields) with sealed classes. Opt in to [preserving unknown enum values](https://github.com/glynskyi/fetch_quest/blob/main/doc/enums.md) when the server adds new cases.
 - **Run queries and mutations.** Set [HTTP headers and timeouts](#http-errors-and-raw-documents) for authenticated requests. Read [partial data and errors](#partial-data) together. For a patch mutation, [omit an input or send an explicit null](#mutations-and-optional-inputs).
@@ -153,6 +153,8 @@ dart run fetch_quest generate --schema schema.graphql --output lib/books.g.dart 
 
 Validation counts executable operations, named fragments and document files separately. For example, `dart run fetch_quest validate --schema example/schema.graphql example/books.graphql` reports `Validated 2 operations and 1 fragment in 1 file.` The fragment is counted once even though both operations use it.
 
+Run `dart run fetch_quest validate --config lib/books.fetch_quest.yaml --audit-scalars` to [find nullable scalar inputs](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#audit-nullable-inputs) where an encoder could silently turn a supplied value into null. For example, `UpdateShows.$shows[].capacity` identifies the field inside each list item. Use `--fail-on-scalar-risk` to make findings fail CI. Both flags work with direct file arguments.
+
 Use `--check` in CI to verify the generated file without writing it. A missing file gets its own error. For stale output the CLI reports the first differing line without printing the source. It also identifies differences caused solely by CRLF line endings. Run the same command without `--check` to regenerate the file. The CLI skips unchanged output and refuses to replace a file without the Fetch Quest header.
 
 Try removing `(id: $id)` from the `book` field above. Running `validate` reports `books.graphql:2:3: Missing required argument or input field "id" on book.` Validation stops at the first error and leaves existing output untouched. Invalid inputs and stale output exit with status 1. Invalid command usage exits with status 64.
@@ -212,7 +214,7 @@ A field variable inside a literal, such as `{id: $id}`, needs a non-null type su
 To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
 
 ```sh
-flutter pub add 'dev:fetch_quest_builder:^0.0.11' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'dev:fetch_quest_builder:^0.0.12' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
@@ -515,7 +517,7 @@ Operations also work as map keys, for example to share one request between two s
 
 ## Supported features
 
-| Area | Available in 0.0.17 | Limits |
+| Area | Available in 0.0.18 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
 | Schema | Local SDL or introspection JSON, type extensions, interfaces, unions, enums, OneOf inputs and scalars | One local schema per library. No automatic downloads. Snapshot metadata depends on the introspection query. |

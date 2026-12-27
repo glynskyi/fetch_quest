@@ -753,16 +753,7 @@ List<_R> _encodeList<_T, _R>(
       final constructor = names.claim(field.name);
       _nonStandardMember = _nonStandardMember || _notLowerCamel(constructor);
       final variant = variants[field.name]!;
-      // Selecting a member strengthens only the outer type. Elements of a
-      // selected list retain their declared nullability at every depth.
-      final type = switch (field.type) {
-        NamedTypeNode(:final name) => NamedTypeNode(
-          name: name,
-          isNonNull: true,
-        ),
-        ListTypeNode(:final type) => ListTypeNode(type: type, isNonNull: true),
-        _ => throw StateError('Unknown GraphQL type'),
-      };
+      final type = program.inputFieldType(schemaName, field);
       final dart = _dartType(type);
       _output.writeln('  const factory $constructor($dart value) = $variant;');
       final key = _nameLiteral(field.name);

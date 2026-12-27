@@ -4,10 +4,12 @@ library;
 import 'src/compiler/compiler.dart';
 import 'src/compiler/emitter.dart';
 import 'src/compiler/enum_policy.dart';
+import 'src/compiler/scalar_audit.dart';
 import 'src/compiler/scalars.dart';
 import 'src/introspection.dart';
 
 export 'src/compiler/enum_policy.dart';
+export 'src/compiler/scalar_audit.dart' show ScalarEncodingRisk;
 export 'src/compiler/scalars.dart' show ScalarMapping;
 export 'src/introspection.dart' show importIntrospection;
 
@@ -43,17 +45,20 @@ String generate({
 
 /// Validates a single GraphQL [document] against [schema] without emitting code.
 ///
+/// Supply [onScalarRisk] to audit nullable inputs as in [validateSources].
 /// [allowDeprecatedImplementations] has the same effect as in [generate].
 /// Throws [FormatException] on the first invalid or unsupported definition.
 ValidationSummary validate({
   required String schema,
   required String document,
   Map<String, ScalarMapping> scalars = const {},
+  void Function(ScalarEncodingRisk risk)? onScalarRisk,
   bool allowDeprecatedImplementations = false,
 }) => validateSources(
   schema: schema,
   documents: {'operations.graphql': document},
   scalars: scalars,
+  onScalarRisk: onScalarRisk,
   allowDeprecatedImplementations: allowDeprecatedImplementations,
 );
 
@@ -91,6 +96,11 @@ String generateSources({
 
 /// Checks named GraphQL [documents] with the same rules as [generateSources].
 ///
+/// After successful validation, [onScalarRisk] receives each nullable mapped
+/// scalar input that permits a null encoder result. For each variable the
+/// audit shows one shortest path per input field, including recursive types.
+/// The callback is optional and has no effect on validation or generation.
+///
 /// A [schemaName] ending in `.json` selects a local introspection snapshot.
 /// [onWarning] reports missing metadata during conversion.
 ///
@@ -101,6 +111,7 @@ ValidationSummary validateSources({
   required Map<String, String> documents,
   String schemaName = 'schema.graphql',
   void Function(String message)? onWarning,
+  void Function(ScalarEncodingRisk risk)? onScalarRisk,
   Map<String, ScalarMapping> scalars = const {},
   bool allowDeprecatedImplementations = false,
 }) {
@@ -114,11 +125,13 @@ ValidationSummary validateSources({
     includeDocuments: false,
     allowDeprecatedImplementations: allowDeprecatedImplementations,
   );
-  return (
+  final summary = (
     operationCount: program.operations.length,
     fragmentCount: program.fragments?.definitions.length ?? 0,
     documentCount: documents.length,
   );
+  if (onScalarRisk != null) auditScalarInputs(program, scalars, onScalarRisk);
+  return summary;
 }
 
 ({String text, String name}) _loadSchema(

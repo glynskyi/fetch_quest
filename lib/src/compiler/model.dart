@@ -15,6 +15,17 @@ final class Program {
   final Map<String, List<String>> enums;
   final Map<String, List<Parameter>> inputs;
   final Set<String> oneOfInputs;
+
+  // Selecting a OneOf member strengthens only the outer type. A selected
+  // list retains the declared nullability of its elements at every depth.
+  TypeNode inputFieldType(String owner, Parameter field) {
+    if (!oneOfInputs.contains(owner)) return field.type;
+    return switch (field.type) {
+      NamedTypeNode(:final name) => NamedTypeNode(name: name, isNonNull: true),
+      ListTypeNode(:final type) => ListTypeNode(type: type, isNonNull: true),
+      _ => throw StateError('Unknown GraphQL type'),
+    };
+  }
 }
 
 /// Each projection owns a distinct field list, including projections with no

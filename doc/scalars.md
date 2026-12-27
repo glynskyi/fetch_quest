@@ -72,6 +72,68 @@ The encoding exception's own `cause` holds the original codec error, or
 null for a forbidden null result. Log the path and scalar name only.
 The original error may contain private input.
 
+## Audit nullable inputs
+
+Use the audit to review a project before enabling `rejectNullEncoding`.
+For example, the following commands validate the same project in two modes.
+
+```sh
+dart run fetch_quest validate --config lib/books/api.fetch_quest.yaml --audit-scalars
+dart run fetch_quest validate --config lib/books/api.fetch_quest.yaml --fail-on-scalar-risk
+```
+
+The first command reports findings and exits successfully for a valid
+project. The second runs the audit and exits with status 1 if it finds any
+risks. Either way, validation errors still fail the command. Ordinary
+`validate` skips the audit. Neither option writes files or runs Dart codecs.
+
+Try it on the [batch update](../example/patch) from the repository root.
+
+```sh
+dart run fetch_quest validate --schema example/patch/schema.graphql --scalars example/patch/scalars.yaml --audit-scalars example/patch/update.graphql
+```
+
+The checked-in mapping has its guard enabled, so the count is zero. With
+`rejectNullEncoding` omitted or set to `false`, the audit prints this warning
+to stderr and a count of one risk to stdout.
+
+```text
+fetch_quest: warning: UpdateShows.$shows[].capacity accepts a null result from the SeatCount encoder. Consider rejectNullEncoding: true for SeatCount.
+```
+
+A finding means the mapping permits a null result. Review the encoder to
+decide whether that behavior is deliberate. To guard the field, enable
+`rejectNullEncoding` for the scalar and regenerate. You can still send an
+explicit null. A mapping applies to every use of its scalar in that project.
+
+The audit starts at each operation variable. It uses GraphQL names and
+`[]` for a list element, so it needs no request values. For each variable it
+shows one example per affected input field. It takes the fewest field steps,
+breaking ties in declaration order. Shared types and recursive references
+therefore stay finite. For example, if `delivery` and `billing` both use
+`Address`, a finding at `delivery.zip` also applies to `billing.zip`.
+
+Only the nullability of the scalar itself matters. A nullable list of
+`[SeatCount!]` already rejects a null encoder result for every item. The
+items of `[SeatCount]!` need review. A selected OneOf member is required,
+and its list elements keep their declared nullability. Response fields,
+unmapped types, literals and unused inputs produce no findings.
+
+For a programmatic check, supply `onScalarRisk` to `validate`, `validateSources`
+or `FetchQuestProject.validate`. The callback receives records after all
+documents validate. The ordinary validation counts stay the same.
+
+```dart
+import 'package:fetch_quest/config.dart';
+import 'package:fetch_quest/generator.dart';
+
+List<ScalarEncodingRisk> review(FetchQuestProject project) {
+  final risks = <ScalarEncodingRisk>[];
+  project.validate(onScalarRisk: risks.add);
+  return risks;
+}
+```
+
 ## Strict dates and times
 
 For schedules with calendar dates and 24-hour times, use the optional codecs in
