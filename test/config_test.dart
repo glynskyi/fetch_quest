@@ -318,11 +318,23 @@ type Query implements Tracked { status: String @deprecated }
         file('lib/new.graphql').writeAsStringSync('query New { missing }');
         final failed = await run(generate);
         expect(failed.exitCode, 1);
-        final source = p.join('lib', 'new.graphql');
+        // The manifest loader supplies package-relative names with forward
+        // slashes on every platform. Diagnostics preserve those names.
+        const source = 'lib/new.graphql';
         expect(
           failed.stderr,
           contains('$source:1:13: Unknown field "Query.missing"'),
         );
+        final json = await run(['validate', '--config', _manifest, '--json']);
+        expect(json.exitCode, 1);
+        final report =
+            jsonDecode(json.stdout as String) as Map<String, dynamic>;
+        expect(report['error'], {
+          'code': 'graphqlValidation',
+          'file': source,
+          'line': 1,
+          'column': 13,
+        });
         expect(file(output).readAsStringSync(), before);
       },
     );
