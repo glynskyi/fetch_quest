@@ -156,6 +156,9 @@ final class GraphQLClient {
 
   /// Creates a client that sends JSON POST requests to [endpoint].
   ///
+  /// The body is always UTF-8. The default `Content-Type` is `application/json`
+  /// because some servers reject a charset parameter.
+  ///
   /// [headers] are copied once. [requestHeaders] runs before each POST and
   /// can override those headers case-insensitively. A failed callback
   /// prevents sending the operation. Fetch Quest never retries an HTTP POST.
@@ -712,7 +715,7 @@ final class _HttpTransport implements GraphQLTransport {
     this.requestHeaders,
   ) : headers = {
         'accept': 'application/graphql-response+json, application/json',
-        'content-type': 'application/json; charset=utf-8',
+        'content-type': 'application/json',
         for (final entry in headers.entries)
           entry.key.toLowerCase(): entry.value,
       };

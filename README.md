@@ -155,6 +155,8 @@ Validation counts executable operations, named fragments and document files sepa
 
 Run `dart run fetch_quest validate --config lib/books.fetch_quest.yaml --audit-scalars` to [find nullable scalar inputs](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#audit-nullable-inputs) where an encoder could silently turn a supplied value into null. For example, `UpdateShows.$shows[].capacity` identifies the field inside each list item. Use `--fail-on-scalar-risk` to make findings fail CI. Both flags work with direct file arguments.
 
+Use `validate --group-scalars` to see a count and up to three paths per scalar. Add [`--json`](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#json-validation-report) for a versioned report. The [seat count example](https://github.com/glynskyi/fetch_quest/tree/main/example/patch) runs the same audit and freshness checks on SDL and introspection JSON.
+
 Use `--check` in CI to verify the generated file without writing it. A missing file gets its own error. For stale output the CLI reports the first differing line without printing the source. It also identifies differences caused solely by CRLF line endings. Run the same command without `--check` to regenerate the file. The CLI skips unchanged output and refuses to replace a file without the Fetch Quest header.
 
 Try removing `(id: $id)` from the `book` field above. Running `validate` reports `books.graphql:2:3: Missing required argument or input field "id" on book.` Validation stops at the first error and leaves existing output untouched. Invalid inputs and stale output exit with status 1. Invalid command usage exits with status 64.
@@ -186,6 +188,16 @@ Import converts the available metadata. Use `validate` to check the resulting sc
 
 In Dart, `importIntrospection(jsonText)` from `package:fetch_quest/generator.dart` returns a record with `sdl` and `warnings`. For direct generation, pass a `schemaName` ending in `.json` and an `onWarning` callback to `generateSources` or `validateSources`. Diagnostics labeled `converted SDL` refer to the converted text returned by the importer.
 
+### Diagnose enum defaults
+
+For `title(style: Format = "HTML")`, when `HTML` is a member of `Format`, validation and generation report the owner and the fix.
+
+```text
+Invalid default for Query.title(style:). Expected enum Format. "HTML" is a string. Use HTML without quotes.
+```
+
+Write `style: Format = HTML` in SDL. An introspection snapshot stores GraphQL literals as text, so its JSON should contain `"defaultValue": "HTML"`. The importer preserves the supplied literal. Validation remains strict even if response decoding preserves unknown enums.
+
 ## OneOf inputs
 
 An input marked `@oneOf` accepts exactly one non-null field. The schema declares each field as nullable and gives it no default value.
@@ -214,7 +226,7 @@ A field variable inside a literal, such as `{id: $id}`, needs a non-null type su
 To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
 
 ```sh
-flutter pub add 'dev:fetch_quest_builder:^0.0.12' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'dev:fetch_quest_builder:^0.0.13' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
@@ -517,7 +529,7 @@ Operations also work as map keys, for example to share one request between two s
 
 ## Supported features
 
-| Area | Available in 0.0.18 | Limits |
+| Area | Available in 0.0.19 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
 | Schema | Local SDL or introspection JSON, type extensions, interfaces, unions, enums, OneOf inputs and scalars | One local schema per library. No automatic downloads. Snapshot metadata depends on the introspection query. |
@@ -539,6 +551,10 @@ dart test
 dart run benchmark/benchmark.dart
 dart run benchmark/partial_data.dart
 ```
+
+The [public API checks](https://github.com/glynskyi/fetch_quest/blob/main/doc/public-apis.md)
+cover 102 read-only queries across 100 distinct GraphQL schemas. The report
+explains the two schema adjustments and how to replay captured responses offline.
 
 The [benchmark](https://github.com/glynskyi/fetch_quest/blob/main/benchmark/README.md) measures validation, generation and response decoding separately. The [roadmap](https://github.com/glynskyi/fetch_quest/blob/main/doc/roadmap.md) describes the next milestones and their release checks. Report reproducible failures with a small schema, operation and expected result in the [issue tracker](https://github.com/glynskyi/fetch_quest/issues).
 

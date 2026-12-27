@@ -14,7 +14,7 @@ Future<void> main() async {
       final query = c['query'] as String;
       final r = await client.executeRaw(
         query,
-        operationName: RegExp(r'query (\w+)').firstMatch(query)![1],
+        operationName: RegExp(r'^query\s+(\w+)').firstMatch(query)![1],
         variables: c['variables'] as Json,
       );
       if (r.errors.isNotEmpty) throw StateError(r.errors.first.message);

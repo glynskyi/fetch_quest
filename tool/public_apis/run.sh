@@ -5,10 +5,17 @@ set -euo pipefail
 
 src=$(cd "$(dirname "$0")" && pwd)
 cache=
-if [[ $# == 2 && $1 == --replay ]]; then
-  cache=$(cd "$2" && pwd)
-elif [[ $# != 0 ]]; then
-  echo 'Usage: bash run.sh [--replay /path/to/previous/cache]' >&2
+only=
+while [[ $# -ge 2 && -n $2 ]]; do
+  case $1 in
+    --replay) cache=$(cd "$2" && pwd) ;;
+    --only) only=$2 ;;
+    *) break ;;
+  esac
+  shift 2
+done
+if [[ $# != 0 ]]; then
+  echo 'Usage: bash run.sh [--only id1,id2] [--replay /path/to/previous/cache]' >&2
   exit 2
 fi
 
@@ -20,12 +27,9 @@ cp "$src"/*.dart bin/
 cp "$src"/*.cjs "$src/cases.json" .
 cp "$src/pubspec.yaml.in" pubspec.yaml
 cp "$src/../../analysis_options.yaml" analysis_options.yaml
-cp "$src/typed.dart.in" bin/typed.dart
-sed 's@/api.fetch_quest.dart@/preserve.dart@g' bin/typed.dart > bin/replay.dart
+cp "$src/typed.dart.in" .
 
 if [[ -n $cache ]]; then
-  # Only reuse data. Never execute scripts or generated Dart from the cache.
-  cp "$cache"/*.intro "$cache"/*.typed "$cache"/*.metadata.json cache/
   flutter pub get --offline
   export npm_config_offline=true
 else
@@ -33,6 +37,8 @@ else
 fi
 echo '{"private":true}' > package.json
 npm install --ignore-scripts --no-audit --no-fund --save-exact graphql@16.15.0
+node --test ./*.test.cjs
+node prepare.cjs "$only" "$cache"
 
 if [[ -z $cache ]]; then
   node -e "console.log(require('graphql').getIntrospectionQuery())" > introspection.graphql

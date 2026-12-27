@@ -22,13 +22,18 @@ Fetch Quest starts with a local GraphQL schema and the operations an application
 | 16 · [0.0.16](public-apis.md) | Generate typed OneOf inputs, read local introspection JSON and explain schema and redirect failures. | Compare the 20 public API snapshots with 0.0.15, reject empty choices, check typed variables in both workflows and measure large model comparisons. |
 | 17 · [0.0.17](scalars.md#prevent-accidental-clears) | Report scalar encoding failures by input path and let callers guard nullable fields. | Toggle OneOf metadata in both build APIs, restore a calendar cache entry and sign out during a pending snapshot. |
 | 18 · [0.0.18](scalars.md#audit-nullable-inputs) | Audit nullable scalar inputs before sending updates. | Traverse recursive inputs, switch scalar policy in both build APIs, correct an invalid submission and benchmark 512 patches. |
+| 19 · [0.0.19](scalars.md#json-validation-report) | Diagnose malformed enum defaults, send plain JSON media types and group scalar findings for CI. | Verify SDL and introspection defaults, guard a nullable field and replay 100 distinct schemas. |
 | 1.0 readiness | Close validation gaps, test interoperation with existing Dart clients, document compatibility and stabilize public APIs. | Check supported GraphQL rules against a published corpus, audit breaking changes, rerun client examples and profile representative apps. |
 
 Release each increment after its checks pass. Document features and limitations in the changelog. Test the exact hosted package in a clean consumer project and prioritize the next milestone by observed migration failures.
 
 ## Ongoing compatibility checks
 
-Keep the [public API checks](public-apis.md) separate from network-free unit tests.
+Keep the [100 public schema checks](public-apis.md) separate from network-free unit tests.
+Use synthetic cases for the quoted enum default seen on Thoth, optional
+introspection fields missing from indexers and the JSON media type required
+by Genomic Data Commons. Keep strict validation and report the failing
+argument when a server supplies a string in place of an enum default.
 Use the same snapshots across releases to distinguish a changed schema from
 a generator regression. Preserve the original diagnostics for upstream issues.
 

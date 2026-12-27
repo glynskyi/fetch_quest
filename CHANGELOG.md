@@ -1,3 +1,11 @@
+## 0.0.19
+
+- Find invalid enum defaults by argument, input field or operation variable in SDL and introspection snapshots. A quoted enum member such as `"HTML"` now comes with an unquoted correction. Nested diagnostics include list indices.
+- Send UTF-8 GraphQL requests with `Content-Type: application/json` by default for endpoints that reject charset parameters. Explicit header overrides still take precedence.
+- Run [`validate --group-scalars --json`](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#json-validation-report) for a versioned CI report with counts and example paths per scalar. Use `--audit-scalars --json` for every finding.
+- Try the [nullable input example](https://github.com/glynskyi/fetch_quest/tree/main/example/patch) against equivalent SDL and JSON schemas. The [public API suite](https://github.com/glynskyi/fetch_quest/blob/main/doc/public-apis.md) now checks 100 distinct schemas.
+- For build_runner, use [fetch_quest_builder 0.0.13](https://pub.dev/packages/fetch_quest_builder/versions/0.0.13).
+
 ## 0.0.18
 
 - Run [`validate --audit-scalars`](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#audit-nullable-inputs) to find nullable inputs where a failed conversion could send null. Each finding names the scalar and shows an example path from an operation variable. Use `--fail-on-scalar-risk` to enforce the check in CI.

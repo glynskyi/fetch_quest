@@ -1,0 +1,137 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:args/args.dart';
+import 'package:fetch_quest/generator.dart';
+
+/// Collects only the diagnostics needed by the selected output format.
+final class ValidationReport {
+  ValidationReport(ArgResults command, this._warn)
+    : json = command.flag('json'),
+      _group = command.flag('group-scalars'),
+      _strict = command.flag('fail-on-scalar-risk'),
+      _requested = command.flag('audit-scalars');
+
+  final void Function(String) _warn;
+  final bool json;
+  final bool _group;
+  final bool _strict;
+  final bool _requested;
+
+  bool get _audit => _requested || _strict || _group;
+
+  final _warnings = <String>[];
+  final _groups = <String, _Group>{};
+  final _findings = <ScalarEncodingRisk>[];
+  var _risks = 0;
+
+  void warning(String message) {
+    if (json) {
+      _warnings.add(message);
+    } else {
+      _warn(message);
+    }
+  }
+
+  void Function(ScalarEncodingRisk)? get onScalarRisk =>
+      _audit ? _record : null;
+
+  void _record(ScalarEncodingRisk risk) {
+    _risks++;
+    if (_group) {
+      (_groups[risk.scalar] ??= _Group()).add(risk.path);
+    } else if (json) {
+      _findings.add(risk);
+    } else {
+      _warn(
+        '${risk.path} accepts a null result from the ${risk.scalar} encoder. '
+        'Consider rejectNullEncoding: true for ${risk.scalar}.',
+      );
+    }
+  }
+
+  void finish(ValidationSummary summary, String? mappingFile) {
+    final failed = _strict && _risks > 0;
+    if (failed) exitCode = 1;
+    if (json) {
+      writeJson(failed ? 'scalarRisk' : 'valid', summary, mappingFile);
+      return;
+    }
+    String count(int value, String noun) =>
+        '$value $noun${value == 1 ? '' : 's'}';
+    for (final MapEntry(key: scalar, value: group) in _groups.entries) {
+      _warn(
+        '$scalar accepts a null encoder result at '
+        '${count(group.count, 'position')} (e.g. ${group.paths.join(', ')}). '
+        'Consider rejectNullEncoding: true for $scalar in $mappingFile.',
+      );
+    }
+    stdout.writeln(
+      'Validated ${count(summary.operationCount, 'operation')} and '
+      '${count(summary.fragmentCount, 'fragment')} in '
+      '${count(summary.documentCount, 'file')}.',
+    );
+    if (_audit) stdout.writeln('Scalar audit: ${count(_risks, 'risk')}.');
+  }
+
+  void writeJson(
+    String status, [
+    ValidationSummary? summary,
+    String? mappingFile,
+  ]) {
+    stdout.writeln(
+      jsonEncode({
+        'version': 1,
+        'status': status,
+        'summary': summary == null
+            ? null
+            : {
+                'operationCount': summary.operationCount,
+                'fragmentCount': summary.fragmentCount,
+                'documentCount': summary.documentCount,
+              },
+        'metadataWarnings': _warnings,
+        'scalarAudit': !_audit || summary == null
+            ? null
+            : {
+                'mappingFile': mappingFile,
+                'riskCount': _risks,
+                if (_group)
+                  'groups': [
+                    for (final entry in _groups.entries)
+                      {
+                        'scalar': entry.key,
+                        'count': entry.value.count,
+                        'examples': entry.value.paths.map(_position).toList(),
+                        'suggestion': {'rejectNullEncoding': true},
+                      },
+                  ]
+                else
+                  'findings': [
+                    for (final risk in _findings)
+                      {'scalar': risk.scalar, ..._position(risk.path)},
+                  ],
+              },
+      }),
+    );
+  }
+}
+
+// The audit path always starts with the GraphQL identifiers Operation.$variable.
+// Extract just this prefix, excluding list markers and input field names.
+final _prefix = RegExp(r'^(\w+)\.\$(\w+)');
+
+Map<String, String> _position(String path) {
+  final names = _prefix.firstMatch(path)!;
+  return {'operation': names[1]!, 'variable': names[2]!, 'path': path};
+}
+
+final class _Group {
+  var count = 0;
+  final paths = <String>[];
+
+  void add(String path) {
+    count++;
+    if (paths.length < 3) paths.add(path);
+  }
+}

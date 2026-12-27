@@ -17,8 +17,9 @@ final class Values {
   void arguments(
     InputDefinitions definitions,
     Iterable<({NameNode name, ValueNode value})> values,
-    NameNode at,
-  ) {
+    NameNode at, {
+    String? defaultPath,
+  }) {
     final seen = <String>{};
     for (final (:name, :value) in values) {
       if (!seen.add(name.value)) {
@@ -31,7 +32,13 @@ final class Values {
           at: name,
         );
       }
-      check(value, def.type, name, hasDefault: def.defaultValue != null);
+      check(
+        value,
+        def.type,
+        name,
+        hasDefault: def.defaultValue != null,
+        defaultPath: defaultPath == null ? null : '$defaultPath.${name.value}',
+      );
     }
     if (seen.length == definitions.byName.length) return;
     for (final name in definitions.requiredNames) {
@@ -49,6 +56,7 @@ final class Values {
     TypeNode expected,
     NameNode at, {
     bool hasDefault = false,
+    String? defaultPath,
   }) {
     if (value is VariableNode) {
       final name = value.name.value;
@@ -75,6 +83,14 @@ final class Values {
     }
     if (value is NullValueNode) {
       if (expected.isNonNull) {
+        if (defaultPath != null &&
+            schema.enums.containsKey(baseType(expected))) {
+          fail(
+            'Invalid default for $defaultPath. Expected ${printNode(expected)}, got null.',
+            span: value.span,
+            at: at,
+          );
+        }
         fail(
           'Expected ${printNode(expected)} for ${at.value}, got null.',
           at: at,
@@ -85,11 +101,16 @@ final class Values {
     if (expected is ListTypeNode) {
       // GraphQL also coerces a single literal into a one-item list.
       if (value is ListValueNode) {
-        for (final item in value.values) {
-          check(item, expected.type, at);
+        for (final (index, item) in value.values.indexed) {
+          check(
+            item,
+            expected.type,
+            at,
+            defaultPath: defaultPath == null ? null : '$defaultPath[$index]',
+          );
         }
       } else {
-        check(value, expected.type, at);
+        check(value, expected.type, at, defaultPath: defaultPath);
       }
       return;
     }
@@ -128,6 +149,7 @@ final class Values {
         fields,
         value.fields.map((f) => (name: f.name, value: f.value)),
         at,
+        defaultPath: defaultPath,
       );
       return;
     }
@@ -149,6 +171,20 @@ final class Values {
       _ => value is! ObjectValueNode && value is! ListValueNode,
     };
     if (!valid) {
+      if (schema.enums[name] case final members? when defaultPath != null) {
+        // Only repeat a quoted value if it is a member of this enum. Other
+        // strings can be large or contain sensitive data from a snapshot.
+        final hint = switch (value) {
+          StringValueNode(value: final text) when members.contains(text) =>
+            '"$text" is a string. Use $text without quotes.',
+          _ => 'Use an unquoted member of $name, for example ${members.first}.',
+        };
+        fail(
+          'Invalid default for $defaultPath. Expected enum ${printNode(expected)}. $hint',
+          span: value.span,
+          at: at,
+        );
+      }
       fail(
         'Invalid value for ${at.value}, expected ${printNode(expected)}.',
         at: at,

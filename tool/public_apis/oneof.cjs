@@ -9,7 +9,7 @@ module.exports = function restoreOneOf(id, info) {
   const file = base + '.metadata.json';
   const {oneOf} = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : {};
   if (!oneOf) {
-    if (types.find(t => t.name === '__Type').fields.some(f => f.name === 'isOneOf')) {
+    if (types.find(t => t.name === '__Type')?.fields.some(f => f.name === 'isOneOf')) {
       console.log(id, 'optional OneOf metadata unavailable');
     }
     return;

@@ -199,5 +199,729 @@
     "variables": {"term":"slides","first":2},
     "probe": ["search","nodes",0,"handle"],
     "schema": "shopify"
+  },
+  {
+    "id": "sonda_store",
+    "name": "Sondahub Store",
+    "url": "https://api.sondahub.com/v1/store/graphql",
+    "docs": "https://sondahub.com/public-graphql-api/",
+    "query": "query DemoStore($limit: Int!) { products(limit: $limit) { total data { sku name status } } }",
+    "variables": {"limit":1},
+    "probe": ["products","data",0,"sku"]
+  },
+  {
+    "id": "sonda_fleet",
+    "name": "Sondahub Fleet",
+    "url": "https://api.sondahub.com/v1/fleet/graphql",
+    "docs": "https://sondahub.com/public-graphql-api/",
+    "query": "query DemoFleet($limit: Int!) { sites(limit: $limit) { total data { code kind status } } }",
+    "variables": {"limit":1},
+    "probe": ["sites","data",0,"code"]
+  },
+  {
+    "id": "sonda_bank",
+    "name": "Sondahub Bank",
+    "url": "https://api.sondahub.com/v1/bank/graphql",
+    "docs": "https://sondahub.com/public-graphql-api/",
+    "query": "query DemoBank($limit: Int!) { fx_rates(limit: $limit) { total data { pair base quote rate } } }",
+    "variables": {"limit":1},
+    "probe": ["fx_rates","data",0,"pair"]
+  },
+  {
+    "id": "sonda_social",
+    "name": "Sondahub Social",
+    "url": "https://api.sondahub.com/v1/social/graphql",
+    "docs": "https://sondahub.com/public-graphql-api/",
+    "query": "query DemoSocial($limit: Int!) { posts(limit: $limit) { total data { id likes_count comments_count } } }",
+    "variables": {"limit":1},
+    "probe": ["posts","data",0,"id"]
+  },
+  {
+    "id": "sonda_helpdesk",
+    "name": "Sondahub Helpdesk",
+    "url": "https://api.sondahub.com/v1/helpdesk/graphql",
+    "docs": "https://sondahub.com/public-graphql-api/",
+    "query": "query DemoHelpdesk($limit: Int!) { teams(limit: $limit) { total data { name timezone } } }",
+    "variables": {"limit":1},
+    "probe": ["teams","data",0,"name"]
+  },
+  {
+    "id": "sonda_flights",
+    "name": "Sondahub Flights",
+    "url": "https://api.sondahub.com/v1/flights/graphql",
+    "docs": "https://sondahub.com/public-graphql-api/",
+    "query": "query DemoFlights($limit: Int!) { airports(limit: $limit) { total data { iata city country } } }",
+    "variables": {"limit":1},
+    "probe": ["airports","data",0,"iata"]
+  },
+  {
+    "id": "sonda_identity",
+    "name": "Sondahub Identity",
+    "url": "https://api.sondahub.com/v1/identity/graphql",
+    "docs": "https://sondahub.com/public-graphql-api/",
+    "query": "query DemoIdentity($limit: Int!) { groups(limit: $limit) { total data { display_name kind member_count } } }",
+    "variables": {"limit":1},
+    "probe": ["groups","data",0,"display_name"]
+  },
+  {
+    "id": "odyssey",
+    "name": "Apollo Odyssey",
+    "url": "https://odyssey-lift-off-server.herokuapp.com/",
+    "docs": "https://www.apollographql.com/tutorials/client-side-graphql-react/03-apollo-sandbox-explorer",
+    "query": "query LearningTrack($id: ID!) { track(id: $id) { id title } }",
+    "variables": {"id":"c_0"},
+    "probe": ["track","title"]
+  },
+  {
+    "id": "apollo_launch",
+    "name": "Apollo Space Explorer",
+    "url": "https://apollo-fullstack-tutorial.herokuapp.com/graphql",
+    "docs": "https://www.apollographql.com/docs/ios/tutorial/tutorial-add-graphql-schema",
+    "query": "query LaunchList($size: Int!) { launches(pageSize: $size) { launches { id mission { name } } } }",
+    "variables": {"size":1},
+    "probe": ["launches","launches",0,"id"]
+  },
+  {
+    "id": "funapi",
+    "name": "Fun API Playground",
+    "url": "https://funapi.dev/graphql",
+    "docs": "https://funapi.dev/docs/graphql",
+    "query": "query DemoCharacter($id: Int!) { character(id: $id) { id name job } }",
+    "variables": {"id":1},
+    "probe": ["character","name"]
+  },
+  {
+    "id": "niles",
+    "name": "Niles Labs Playground",
+    "url": "https://playground.nileslabs.com/api/v1/graphql",
+    "docs": "https://playground.nileslabs.com/",
+    "query": "query DemoTodos($size: Int!) { todos(limit: $size) { id completed } }",
+    "variables": {"size":1},
+    "probe": ["todos",0,"id"]
+  },
+  {
+    "id": "testingapis",
+    "name": "Testing APIs",
+    "url": "https://api.testingapis.com/graphql",
+    "docs": "https://testingapis.com/guides/free-graphql-api-for-testing/",
+    "query": "query DemoBook($id: Int!) { book(id: $id) { title genre publishedYear } }",
+    "variables": {"id":1},
+    "probe": ["book","title"]
+  },
+  {
+    "id": "totalshift",
+    "name": "Total Shift Left",
+    "url": "https://demo.totalshiftleft.ai/graphql",
+    "docs": "https://totalshiftleft.ai/free-test-apis/graphql",
+    "query": "query PracticeProducts($size: Int!) { products(limit: $size) { items { id name price } } }",
+    "variables": {"size":1},
+    "probe": ["products","items",0,"name"]
+  },
+  {
+    "id": "tetiva",
+    "name": "Tetiva",
+    "url": "https://playground.tetiva.app/graphql",
+    "docs": "https://tetiva.app/en/test-api",
+    "query": "query LibrarySample($size: Int!) { books(first: $size) { title year author { name } } }",
+    "variables": {"size":1},
+    "probe": ["books",0,"title"]
+  },
+  {
+    "id": "chilli_workshop",
+    "name": "ChilliCream Workshop",
+    "url": "https://workshop.chillicream.com/graphql",
+    "docs": "https://chillicream.com/docs/strawberryshake/get-started/console",
+    "query": "query ConferenceSessions($first: Int!) { sessions(first: $first) { nodes { title duration } pageInfo { hasNextPage } } }",
+    "variables": {"first":1},
+    "probe": ["sessions","nodes",0,"title"]
+  },
+  {
+    "id": "birdweather",
+    "name": "BirdWeather",
+    "url": "https://app.birdweather.com/graphql",
+    "docs": "https://app.birdweather.com/api/index.html",
+    "query": "query BirdCatalogue($ids: [ID!]!) { allSpecies(ids: $ids) { nodes { id commonName scientificName } } }",
+    "variables": {"ids":["4"]},
+    "probe": ["allSpecies","nodes",0,"commonName"]
+  },
+  {
+    "id": "civic",
+    "name": "CIViC",
+    "url": "https://civicdb.org/api/graphql",
+    "docs": "https://docs.civicdb.org/en/latest/api.html",
+    "query": "query DiseaseTerms($limit: Int!) { diseases(first: $limit) { nodes { id name doid } } }",
+    "variables": {"limit":1},
+    "probe": ["diseases","nodes",0,"name"]
+  },
+  {
+    "id": "cryoet",
+    "name": "CryoET Data Portal",
+    "url": "https://graphql.cryoetdataportal.czscience.com/graphql",
+    "docs": "https://zitniklab.hms.harvard.edu/ToolUniverse/en/_modules/tooluniverse/cryoet_tool.html",
+    "query": "query ArchiveMetadata($page: LimitOffsetClause!) { datasets(limitOffset: $page) { id title } }",
+    "variables": {"page":{"limit":1}},
+    "probe": ["datasets",0,"title"]
+  },
+  {
+    "id": "dgidb",
+    "name": "DGIdb",
+    "url": "https://dgidb.org/api/graphql",
+    "docs": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10767982/",
+    "query": "query DatabaseSources($size: Int!) { sources(first: $size) { nodes { sourceDbName sourceDbVersion } } }",
+    "variables": {"size":2},
+    "probe": ["sources","nodes",0,"sourceDbName"]
+  },
+  {
+    "id": "ensembl",
+    "name": "Ensembl",
+    "url": "https://www.ensembl.org/data/graphql",
+    "docs": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11701638/",
+    "query": "query AssemblyInfo($input: GenomeBySpecificKeywordInput!) { genomes(by_keyword: $input) { scientific_name taxon_id assembly_accession } }",
+    "variables": {"input":{"assembly_accession_id":"GCA_000001405.29"}},
+    "probe": ["genomes",0,"scientific_name"]
+  },
+  {
+    "id": "enturvehicles",
+    "name": "Entur Vehicle Positions",
+    "url": "https://api.entur.io/realtime/v2/vehicles/graphql",
+    "docs": "https://developer.entur.no/apis/graphql/vehicle-positions",
+    "query": "query TransitCodespaces { codespaces { codespaceId } }",
+    "variables": {},
+    "probe": ["codespaces",0,"codespaceId"],
+    "headers": {"ET-Client-Name":"glynskyi-fetchquest"}
+  },
+  {
+    "id": "escholarship",
+    "name": "UC eScholarship",
+    "url": "https://escholarship.org/graphql",
+    "docs": "https://help.escholarship.org/support/solutions/articles/9000147730-escholarship-api",
+    "query": "query ResearchUnit($id: ID!) { unit(id: $id) { id name type } }",
+    "variables": {"id":"lbnl"},
+    "probe": ["unit","name"]
+  },
+  {
+    "id": "foen",
+    "name": "Swiss Federal Office for the Environment",
+    "url": "https://data.bafu.admin.ch/api",
+    "docs": "https://data.bafu.admin.ch/en/",
+    "query": "query UrbanTreeCover($size: Int!) { climate { climate { urban_tree_canopy_cover(limit: $size) { municipalityName canton treeCanopyShareSettlementPct } } } }",
+    "variables": {"size":2},
+    "probe": ["climate","climate","urban_tree_canopy_cover",0,"municipalityName"]
+  },
+  {
+    "id": "gdc",
+    "name": "NCI Genomic Data Commons",
+    "url": "https://api.gdc.cancer.gov/v0/graphql",
+    "docs": "https://docs.gdc.cancer.gov/API/Users_Guide/GraphQL_Examples/",
+    "query": "query ResearchProjects($limit: Int!) { projects { hits(first: $limit) { total edges { node { project_id name } } } } }",
+    "variables": {"limit":1},
+    "probe": ["projects","hits","edges",0,"node","project_id"]
+  },
+  {
+    "id": "hirn",
+    "name": "HIRN Resource Browser",
+    "url": "https://graphql.hirnetwork.org/graphql",
+    "docs": "https://resourcebrowser.hirnetwork.org/Data/GraphQL",
+    "query": "query ResourceCatalogue($id: String!) { resource(id: $id) { id canonicalId name } }",
+    "variables": {"id":"c6d993bf-cf18-11e7-b8c5-c5f835ee25ab"},
+    "probe": ["resource","canonicalId"]
+  },
+  {
+    "id": "mobility",
+    "name": "Entur Mobility",
+    "url": "https://api.entur.io/mobility/v2/graphql",
+    "docs": "https://developer.entur.no/apis/open",
+    "query": "query BikeStations($latitude: Float!, $longitude: Float!) { stations(lat: $latitude, lon: $longitude, range: 3000, count: 2) { id name { translation { language value } } } }",
+    "variables": {"latitude":59.91,"longitude":10.75},
+    "probe": ["stations",0,"name","translation",0,"value"],
+    "headers": {"ET-Client-Name":"glynskyi-fetchquest"}
+  },
+  {
+    "id": "nde",
+    "name": "Dutch Digital Heritage Dataset Register",
+    "url": "https://datasetregister.netwerkdigitaalerfgoed.nl/graphql",
+    "docs": "https://docs.nde.nl/nl/services/dataset-register/graphql/",
+    "query": "query HeritageCatalogues($count: Int!) { datasets(perPage: $count) { items { title { language value } status } } }",
+    "variables": {"count":1},
+    "probe": ["datasets","items",0,"title",0,"value"]
+  },
+  {
+    "id": "neon",
+    "name": "NEON",
+    "url": "https://data.neonscience.org/graphql",
+    "docs": "https://data.neonscience.org/data-api/graphql/",
+    "query": "query EcologicalSite($code: String!) { site(siteCode: $code) { siteCode siteName stateName } }",
+    "variables": {"code":"HARV"},
+    "probe": ["site","siteName"]
+  },
+  {
+    "id": "scilake",
+    "name": "SciLake",
+    "url": "https://scilake-api.athenarc.gr/graphql",
+    "docs": "https://scilake.eu/guide-lake-api",
+    "query": "query EnergySources($size: Int!) { getEnergyTypes(pageSize: $size) { name source } }",
+    "variables": {"size":2},
+    "probe": ["getEnergyTypes",0,"name"],
+    "headers": {"graphdb":"energy"}
+  },
+  {
+    "id": "solum",
+    "name": "ISRIC Solum",
+    "url": "https://graphql.isric.org/solum/graphql",
+    "docs": "https://graphql.isric.org/",
+    "query": "query SoilGroups($order: [SoilClassificationWrbsOrderBy!]!) { soilClassificationWrbs(first: 2, orderBy: $order) { referenceSoilGroup } }",
+    "variables": {"order":["REFERENCE_SOIL_GROUP_ASC"]},
+    "probe": ["soilClassificationWrbs",0,"referenceSoilGroup"]
+  },
+  {
+    "id": "terminology",
+    "name": "Dutch Digital Heritage Network of Terms",
+    "url": "https://termennetwerk-api.netwerkdigitaalerfgoed.nl/graphql",
+    "docs": "https://docs.nde.nl/services/network-of-terms/graphql/",
+    "query": "query VocabularyProviders { sources { name } }",
+    "variables": {},
+    "probe": ["sources",0,"name"]
+  },
+  {
+    "id": "timdex",
+    "name": "MIT TIMDEX",
+    "url": "https://timdex.mit.edu/graphql",
+    "docs": "https://timdex.mit.edu/",
+    "query": "query LibrarySearch($term: String!) { search(title: $term, perPage: 1) { hits records { timdexRecordId title } } }",
+    "variables": {"term":"astronomy"},
+    "probe": ["search","records",0,"title"]
+  },
+  {
+    "id": "transit",
+    "name": "Entur Transit Data",
+    "url": "https://api.entur.io/transit-data/v1beta/graphql",
+    "docs": "https://developer.entur.no/docs/open-services/transit-data",
+    "query": "query TransitAuthorities($count: Int!) { authorities(first: $count) { nodes { id name } pageInfo { hasNextPage } } }",
+    "variables": {"count":2},
+    "probe": ["authorities","nodes",0,"id"],
+    "headers": {"ET-Client-Name":"glynskyi-fetchquest"}
+  },
+  {
+    "id": "vicflora",
+    "name": "VicFlora",
+    "url": "https://vicflora.rbg.vic.gov.au/graphql",
+    "docs": "https://vicflora.rbg.vic.gov.au/api/",
+    "query": "query BotanicalGlossary($term: String!) { glossaryTermsByName(name: $term) { id name definition } }",
+    "variables": {"term":"petal"},
+    "probe": ["glossaryTermsByName",0,"name"]
+  },
+  {
+    "id": "wosis",
+    "name": "ISRIC World Soil Information Service",
+    "url": "https://graphql.isric.org/wosis/graphql",
+    "docs": "https://graphql.isric.org/",
+    "query": "query SoilLayers($count: Int!) { wosisLatestLayers(first: $count) { layerId upperDepth lowerDepth } }",
+    "variables": {"count":2},
+    "probe": ["wosisLatestLayers",0,"layerId"]
+  },
+  {
+    "id": "tcgdex",
+    "name": "TCGdex",
+    "url": "https://api.tcgdex.net/v2/graphql",
+    "docs": "https://tcgdex.dev/graphql",
+    "query": "query CardLookup($id: ID!) { card(id: $id) { id name hp set { id name } } }",
+    "variables": {"id":"base1-4"},
+    "probe": ["card","name"]
+  },
+  {
+    "id": "pokemon",
+    "name": "GraphQL Pokémon",
+    "url": "https://graphql-pokemon2.vercel.app/",
+    "docs": "https://github.com/lucasbento/graphql-pokemon",
+    "query": "query PocketMonster($name: String!) { pokemon(name: $name) { name number types weight { minimum maximum } } }",
+    "variables": {"name":"Pikachu"},
+    "probe": ["pokemon","name"]
+  },
+  {
+    "id": "favware",
+    "name": "Favware GraphQL Pokémon",
+    "url": "https://graphqlpokemon.favware.tech/v8",
+    "docs": "https://graphql-pokemon.js.org/introduction/javascript-examples",
+    "query": "query PokemonStats($number: Int!) { getPokemonByDexNumber(number: $number) { key baseStats { attack speed } } }",
+    "variables": {"number":7},
+    "probe": ["getPokemonByDexNumber","key"]
+  },
+  {
+    "id": "potterdb",
+    "name": "Potter DB",
+    "url": "https://api.potterdb.com/graphql",
+    "docs": "https://docs.potterdb.com/en/apis/graphql",
+    "query": "query BookPages($first: Int!) { books(first: $first) { nodes { title pages releaseDate } totalCount } }",
+    "variables": {"first":1},
+    "probe": ["books","nodes",0,"title"]
+  },
+  {
+    "id": "taizen",
+    "name": "Taizen (native anime query)",
+    "url": "https://taizen.moe/api/graphql",
+    "docs": "https://taizen.moe/api-docs",
+    "query": "query AnimeByMal($mal: Int!) { anime(idMal: $mal) { title { preferred romaji } episodes } }",
+    "variables": {"mal":38000},
+    "probe": ["anime","title","romaji"]
+  },
+  {
+    "id": "graphbrainz",
+    "name": "GraphBrainz",
+    "url": "https://graphbrainz.fly.dev/",
+    "docs": "https://github.com/exogen/graphbrainz",
+    "query": "query ArtistInfo { lookup { artist(mbid: \"5b11f4ce-a62d-471e-81fc-a69a8278c7da\") { name } } }",
+    "variables": {},
+    "probe": ["lookup","artist","name"]
+  },
+  {
+    "id": "shikimori",
+    "name": "Shikimori",
+    "url": "https://shikimori.io/api/graphql",
+    "docs": "https://shikimori.io/api/doc/graphql",
+    "query": "query ShowById($ids: String!) { animes(ids: $ids, limit: 1) { id name english episodes } }",
+    "variables": {"ids":"1"},
+    "probe": ["animes",0,"name"]
+  },
+  {
+    "id": "zeepkist",
+    "name": "ZeepCentraal",
+    "url": "https://graphql.zeepki.st",
+    "docs": "https://zeepki.st/developer/graphql",
+    "query": "query VisibleLevels($first: Int!) { levels(first: $first, condition: { publiclyVisible: true }) { nodes { id adventure } } }",
+    "variables": {"first":1},
+    "probe": ["levels","nodes",0,"id"]
+  },
+  {
+    "id": "objkt",
+    "name": "Objkt artwork metadata",
+    "url": "https://data.objkt.com/v3/graphql",
+    "docs": "https://objkt.com/reference",
+    "query": "query ArtTag($name: String!) { tag(limit: 1, where: {name: {_eq: $name}}) { name } }",
+    "variables": {"name":"art"},
+    "probe": ["tag",0,"name"]
+  },
+  {
+    "id": "cooper",
+    "name": "Cooper Hewitt Collections",
+    "url": "https://api.cooperhewitt.org/",
+    "docs": "https://apidocs.cooperhewitt.org/the-api/",
+    "query": "query MuseumObject($size: Int!) { object(size: $size) { id collectionsOnlineId loaned } }",
+    "variables": {"size":1},
+    "probe": ["object",0,"id"]
+  },
+  {
+    "id": "casaacademy",
+    "name": "Casa Academy catalog",
+    "url": "https://casaacademy.com/api/catalog/graphql",
+    "docs": "https://casaacademy.com/developers",
+    "query": "query PrepCatalog { examPrep { product currency } }",
+    "variables": {},
+    "probe": ["examPrep","product"]
+  },
+  {
+    "id": "ohos",
+    "name": "Our Heritage, Our Stories",
+    "url": "https://tna.rosetta.k-int.com/rosetta-3/graphql",
+    "docs": "https://ohos.ac.uk/query-the-data/",
+    "query": "query ArchiveFormat($field: String!) { metadataByQuery(field: $field, size: 1) { format community_archive } }",
+    "variables": {"field":"format:Glass Negative"},
+    "probe": ["metadataByQuery",0,"format",0]
+  },
+  {
+    "id": "csdl",
+    "name": "IEEE Computer Society Digital Library",
+    "url": "https://www.computer.org/csdl/api/v1/graphql",
+    "docs": "https://www.monperrus.net/martin/open-access-bibliographic-apis",
+    "query": "query PublicationCount { totalArticlesCount }",
+    "variables": {},
+    "probe": ["totalArticlesCount"]
+  },
+  {
+    "id": "pharos",
+    "name": "Pharos",
+    "url": "https://pharos-api.ncats.io/graphql",
+    "docs": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9825581/",
+    "query": "query DatabaseRelease { dbVersion }",
+    "variables": {},
+    "probe": ["dbVersion"]
+  },
+  {
+    "id": "arcurban",
+    "name": "ArcGIS Urban",
+    "url": "https://urban-api.arcgis.com/graphql",
+    "docs": "https://developers.arcgis.com/arcgis-urban-api/get-started/",
+    "query": "query UrbanModels($limit: Int!) { urbanModels(limit: $limit) { title } }",
+    "variables": {"limit":1},
+    "probe": ["urbanModels",0,"title"]
+  },
+  {
+    "id": "mobilizon",
+    "name": "Mobilizon",
+    "url": "https://mobilizon.fr/api",
+    "docs": "https://docs.mobilizon.org/5.%20Interoperability/3.graphql_api/",
+    "query": "query PublicEventCount($limit: Int!) { searchEvents(limit: $limit) { total } }",
+    "variables": {"limit":1},
+    "probe": ["searchEvents","total"]
+  },
+  {
+    "id": "agoric",
+    "name": "Agoric",
+    "url": "https://api.subquery.network/sq/agoric-labs/agoric-mainnet-v2",
+    "docs": "https://github.com/Agoric/agoric-subql/blob/be52afec5990bd2e37ebc4bb91ca438c54bbc29a/README.md",
+    "query": "query NetworkChannels { iBCChannels { totalCount } }",
+    "variables": {},
+    "probe": ["iBCChannels","totalCount"]
+  },
+  {
+    "id": "aptos",
+    "name": "Aptos",
+    "url": "https://api.mainnet.aptoslabs.com/v1/graphql",
+    "docs": "https://aptos.dev/build/apis",
+    "query": "query AptosStatus($count: Int!) { processor_status(limit: $count, order_by: {processor: asc}) { processor last_success_version } }",
+    "variables": {"count":2},
+    "probe": ["processor_status",0,"processor"]
+  },
+  {
+    "id": "arcns",
+    "name": "ArcNS Mainnet",
+    "url": "https://api.goldsky.com/api/public/project_cmpn4idciwist01th4uejh86p/subgraphs/arcns-mainnet/1.0.1/gn",
+    "docs": "https://github.com/khenzarr/arcns/blob/15af280015ab804dd55754ef6e895919dfe81156/README.md",
+    "query": "query ReadArcns($count: Int!) { domains(first: $count) { createdAt expiry } }",
+    "variables": {"count":1},
+    "probe": ["domains",0,"createdAt"]
+  },
+  {
+    "id": "arweave",
+    "name": "Arweave",
+    "url": "https://arweave.net/graphql",
+    "docs": "https://cookbook.arweave.net/fundamentals/gateways/graphql.html",
+    "query": "query ArweaveBlocks($count: Int!) { blocks(first: $count) { edges { node { height timestamp } } } }",
+    "variables": {"count":2},
+    "probe": ["blocks","edges",0,"node","height"]
+  },
+  {
+    "id": "baazaar",
+    "name": "Aavegotchi GBM Baazaar",
+    "url": "https://api.goldsky.com/api/public/project_cmh3flagm0001r4p25foufjtt/subgraphs/aavegotchi-gbm-baazaar-base/prod/gn",
+    "docs": "https://github.com/aavegotchi/aavegotchi-cli/blob/551d42c864aec37e6c1d64077a6c8d909aa2723e/README.md",
+    "query": "query ReadBaazaar($count: Int!) { auctions(first: $count) { totalBids claimed } }",
+    "variables": {"count":1},
+    "probe": ["auctions",0,"totalBids"]
+  },
+  {
+    "id": "beefy",
+    "name": "Beefy CLM",
+    "url": "https://api.goldsky.com/api/public/project_clu2walwem1qm01w40v3yhw1f/subgraphs/beefy-clm-arbitrum/latest/gn",
+    "docs": "https://github.com/beefyfinance/cowcentrated-subgraph/blob/29c47ea4778c6e44fe17d0ddf64a500ec753c25a/README.md",
+    "query": "query ReadBeefy($count: Int!) { tokens(first: $count) { decimals symbol } }",
+    "variables": {"count":1},
+    "probe": ["tokens",0,"decimals"]
+  },
+  {
+    "id": "beefy_vaults",
+    "name": "Beefy Balances",
+    "url": "https://api.goldsky.com/api/public/project_clu2walwem1qm01w40v3yhw1f/subgraphs/beefy-balances-ethereum/latest/gn",
+    "docs": "https://github.com/beefyfinance/beefy-balances-subgraph/blob/0bec8ba600a31ef3a823dafc4e07ec48d56311db/README.md",
+    "query": "query ReadBeefyVaults($count: Int!) { tokenStatistics(first: $count) { holderCount totalSupply } }",
+    "variables": {"count":1},
+    "probe": ["tokenStatistics",0,"holderCount"]
+  },
+  {
+    "id": "bridge",
+    "name": "Mezo Bridge",
+    "url": "https://api.goldsky.com/api/public/project_cm6ks2x8um4aj01uj8nwg1f6r/subgraphs/mezo-bridge-mainnet/1.0.0/gn",
+    "docs": "https://github.com/thesis/mezo-analytics/blob/668c5099fd839facbcaa7b5c0ab05398c305629a/README.md",
+    "query": "query ReadBridge($count: Int!) { assetsLockeds(first: $count) { block_number timestamp_ } }",
+    "variables": {"count":1},
+    "probe": ["assetsLockeds",0,"block_number"]
+  },
+  {
+    "id": "cauldrons",
+    "name": "Abracadabra Cauldrons",
+    "url": "https://api.studio.thegraph.com/query/56065/cauldrons/version/latest",
+    "docs": "https://github.com/Abracadabra-money/abracadabra-subgraph/blob/4f48f86c1a69b6eb70454f141ba35aeb763f97a7/README.md",
+    "query": "query ReadCauldrons($count: Int!) { protocolDailySnapshots(first: $count) { timestamp liquidationCount } }",
+    "variables": {"count":1},
+    "probe": ["protocolDailySnapshots",0,"timestamp"]
+  },
+  {
+    "id": "decentraland",
+    "name": "Decentraland Collections",
+    "url": "https://api.goldsky.com/api/public/project_cmgkzv60kjf3401sw4gu08g2t/subgraphs/collections-matic-mainnet/latest/gn",
+    "docs": "https://github.com/decentraland/collections-graph/blob/ab6c58670d94bfbe774a0f56dadef1b541c53e8b/README.md",
+    "query": "query ReadDecentraland($count: Int!) { collections(first: $count) { itemsCount isApproved } }",
+    "variables": {"count":1},
+    "probe": ["collections",0,"itemsCount"]
+  },
+  {
+    "id": "delphi",
+    "name": "Gensyn Delphi",
+    "url": "https://api.goldsky.com/api/public/project_cmnoqdag1obop01z3efnu8ssq/subgraphs/delphi-testnet-lmsr/1.0.0/gn",
+    "docs": "https://github.com/gensyn-ai/gensyn-delphi-sdk/blob/fd133ae34658fce72d75e0986d7cd194e6b0e8d1/README.md",
+    "query": "query ReadDelphi($count: Int!) { gatewayBuys(first: $count) { block_number outcomeIdx } }",
+    "variables": {"count":1},
+    "probe": ["gatewayBuys",0,"block_number"]
+  },
+  {
+    "id": "fuel",
+    "name": "Fuel",
+    "url": "https://mainnet.fuel.network/v1/graphql",
+    "docs": "https://docs.fuel.network/docs/fuels-ts/getting-started/connecting-to-the-network/",
+    "query": "query FuelNetwork { chain { name latestBlock { header { height time } } } }",
+    "variables": {},
+    "probe": ["chain","name"]
+  },
+  {
+    "id": "gmx",
+    "name": "GMX Synthetics",
+    "url": "https://gmx.squids.live/gmx-synthetics-arbitrum/graphql",
+    "docs": "https://github.com/WilliamPyke/gmx/blob/f8eb84a153e3ff3f871176a19a5c3b697781f72f/sdk/README.md",
+    "query": "query PlatformStats($count: Int!) { platformStats(limit: $count) { depositedUsers tradedUsers } }",
+    "variables": {"count":1},
+    "probe": ["platformStats",0,"depositedUsers"]
+  },
+  {
+    "id": "gotchi",
+    "name": "Aavegotchi Core",
+    "url": "https://api.goldsky.com/api/public/project_cmh3flagm0001r4p25foufjtt/subgraphs/aavegotchi-core-base/prod/gn",
+    "docs": "https://github.com/robertatkinson3570/gotchi-closet/blob/6979cc47a5a402b0c7a6adf8687cac34a4bf96ed/README.md",
+    "query": "query ReadGotchi($count: Int!) { aavegotchis(first: $count) { hauntId gotchiId } }",
+    "variables": {"count":1},
+    "probe": ["aavegotchis",0,"hauntId"]
+  },
+  {
+    "id": "gstake",
+    "name": "gStake",
+    "url": "https://api.studio.thegraph.com/query/57666/gstake-arbitrum-sepolia/version/latest",
+    "docs": "https://github.com/gstake/thegraph-subgraph/blob/bf6efcc90fdfe5c243e599a2c73162447945a88c/README.md",
+    "query": "query ReadGstake($count: Int!) { tokenInfos(first: $count) { blockNumber blockTimestamp } }",
+    "variables": {"count":1},
+    "probe": ["tokenInfos",0,"blockNumber"]
+  },
+  {
+    "id": "kleros",
+    "name": "Kleros Court",
+    "url": "https://api.goldsky.com/api/public/project_cmgx9all3003atlp2bqha1zif/subgraphs/kleros-v2-coreneo/v0.17.2/gn",
+    "docs": "https://github.com/jnptzl/kleros-analytics-dashboard/blob/66b89ef1fd730422b54746f70d9d9bdad540a4f7/README.md",
+    "query": "query ReadKleros($count: Int!) { penalties(first: $count) { numberDraws amount } }",
+    "variables": {"count":1},
+    "probe": ["penalties",0,"numberDraws"]
+  },
+  {
+    "id": "market",
+    "name": "Mezo Market",
+    "url": "https://api.goldsky.com/api/public/project_cm6ks2x8um4aj01uj8nwg1f6r/subgraphs/market-mezo/1.0.0/gn",
+    "docs": "https://github.com/thesis/mezo-analytics/blob/668c5099fd839facbcaa7b5c0ab05398c305629a/README.md",
+    "query": "query ReadMarket($count: Int!) { initializeds(first: $count) { version block_number } }",
+    "variables": {"count":1},
+    "probe": ["initializeds",0,"block_number"]
+  },
+  {
+    "id": "mezo",
+    "name": "Mezo Portal",
+    "url": "https://api.goldsky.com/api/public/project_cm6ks2x8um4aj01uj8nwg1f6r/subgraphs/mezo-portal-mainnet/1.0.0/gn",
+    "docs": "https://github.com/thesis/mezo-analytics/blob/668c5099fd839facbcaa7b5c0ab05398c305629a/README.md",
+    "query": "query ReadMezo($count: Int!) { depositeds(first: $count) { block_number timestamp_ } }",
+    "variables": {"count":1},
+    "probe": ["depositeds",0,"block_number"]
+  },
+  {
+    "id": "nouns",
+    "name": "Nouns Builder",
+    "url": "https://api.goldsky.com/api/public/project_cm33ek8kjx6pz010i2c3w8z25/subgraphs/nouns-builder-ethereum-mainnet/latest/gn",
+    "docs": "https://github.com/BuilderOSS/nouns-builder/blob/30b5f43e3079047c2e7393b652d1f76607774180/README.md",
+    "query": "query ReadNouns($count: Int!) { daos(first: $count) { totalSupply symbol } }",
+    "variables": {"count":1},
+    "probe": ["daos",0,"totalSupply"]
+  },
+  {
+    "id": "nouns_dao",
+    "name": "Nouns DAO",
+    "url": "https://api.goldsky.com/api/public/project_clnbcoajmebxn33wdbt98f439/subgraphs/nouns-mainnet/1.0.0/gn",
+    "docs": "https://github.com/nuthatch-org/nuthatch/blob/171b18a2b40090ded4ade51238f67c05e378df44/examples/nouns-votes/README.md",
+    "query": "query ReadNounsDao($count: Int!) { delegationEvents(first: $count) { blockNumber blockTimestamp } }",
+    "variables": {"count":1},
+    "probe": ["delegationEvents",0,"blockNumber"]
+  },
+  {
+    "id": "soneium",
+    "name": "QuickSwap Soneium",
+    "url": "https://api.goldsky.com/api/public/project_clo2p14by0j082owzfjn47bag/subgraphs/quickswap-v4-soneium/prod/gn",
+    "docs": "https://github.com/cryptoalgebra/algebra-integrations/blob/6a7b9ce00930b730b11dca3b070b9548e7753f62/README.md",
+    "query": "query SoneiumPools($count: Int!) { factories(first: $count) { poolCount txCount } }",
+    "variables": {"count":1},
+    "probe": ["factories",0,"poolCount"]
+  },
+  {
+    "id": "railgun",
+    "name": "RAILGUN Token Index",
+    "url": "https://rail-squid.squids.live/squid-railgun-ethereum-v2/v/v1/graphql",
+    "docs": "https://github.com/Railgun-Community/subsquid-integration/blob/49922b3aa644a7fcafcc55e7264c020065302f0a/apiList.md",
+    "query": "query TokenIndex($count: Int!) { tokens(limit: $count) { tokenSubID } }",
+    "variables": {"count":1},
+    "probe": ["tokens",0,"tokenSubID"]
+  },
+  {
+    "id": "reserve",
+    "name": "Reserve DTF Index",
+    "url": "https://api.goldsky.com/api/public/project_cmgzim3e100095np2gjnbh6ry/subgraphs/dtf-index-mainnet/prod/gn",
+    "docs": "https://github.com/reserve-protocol/register/blob/0dfa9dc6bd936a7cf3a7e4165426d6d9fd98eab8/docs/data-sources.md",
+    "query": "query ReadReserve($count: Int!) { tokens(first: $count) { decimals symbol } }",
+    "variables": {"count":1},
+    "probe": ["tokens",0,"decimals"]
+  },
+  {
+    "id": "secured",
+    "name": "Secured Finance",
+    "url": "https://api.studio.thegraph.com/query/64582/sf-prd-mainnet/version/latest",
+    "docs": "https://github.com/Secured-Finance/secured-finance-docs/blob/ee3c5813c8d4af7020bc5e8f0156aec24d6e91e0/developer-portal/api-reference/README.md",
+    "query": "query ReadSecured($count: Int!) { transactions(first: $count) { blockNumber maturity } }",
+    "variables": {"count":1},
+    "probe": ["transactions",0,"blockNumber"]
+  },
+  {
+    "id": "sui",
+    "name": "Sui",
+    "url": "https://graphql.mainnet.sui.io/graphql",
+    "docs": "https://www.docs.sui.io/develop/accessing-data/graphql/query-with-graphql",
+    "query": "query SuiNetwork { chainIdentifier checkpoint { sequenceNumber timestamp } }",
+    "variables": {},
+    "probe": ["checkpoint","sequenceNumber"]
+  },
+  {
+    "id": "trove",
+    "name": "Mezo Trove Manager",
+    "url": "https://api.goldsky.com/api/public/project_cm6ks2x8um4aj01uj8nwg1f6r/subgraphs/musd-trove-manager/1.0.0/gn",
+    "docs": "https://github.com/thesis/mezo-analytics/blob/668c5099fd839facbcaa7b5c0ab05398c305629a/README.md",
+    "query": "query ReadTrove($count: Int!) { initializeds(first: $count) { version block_number } }",
+    "variables": {"count":1},
+    "probe": ["initializeds",0,"block_number"]
+  },
+  {
+    "id": "uma_skinny",
+    "name": "UMA Skinny Optimistic Oracle",
+    "url": "https://api.goldsky.com/api/public/project_clus2fndawbcc01w31192938i/subgraphs/mainnet-skinny-optimistic-oracle/1.1.0/gn",
+    "docs": "https://github.com/UMAprotocol/subgraphs/blob/62644bbbd6750ebcb20048b5082c195276d1d31c/README.md",
+    "query": "query ReadUmaSkinny($count: Int!) { optimisticPriceRequests(first: $count) { time reward } }",
+    "variables": {"count":1},
+    "probe": ["optimisticPriceRequests",0,"time"]
+  },
+  {
+    "id": "uniswap",
+    "name": "Uniswap V3 HyperEVM",
+    "url": "https://api.goldsky.com/api/public/project_cmbbm2iwckb1b01t39xed236t/subgraphs/uniswap-v3-hyperevm-position/prod/gn",
+    "docs": "https://github.com/ship333/hyperliquid-arbitrage-bot/blob/688242d6698d662beba5eb38990cd587376c799c/README.md",
+    "query": "query ReadUniswap($count: Int!) { factories(first: $count) { poolCount txCount } }",
+    "variables": {"count":1},
+    "probe": ["factories",0,"poolCount"]
+  },
+  {
+    "id": "verax",
+    "name": "Verax Attestations",
+    "url": "https://api.studio.thegraph.com/query/67521/verax-v2-linea/v0.0.1",
+    "docs": "https://github.com/Consensys-Incorporated/linea-attestation-registry/blob/8e59870896fe7c6bf91c12eed9b8da0b6ec47f4c/README.md",
+    "query": "query ReadVerax($count: Int!) { attestations(first: $count) { version attestedDate } }",
+    "variables": {"count":1},
+    "probe": ["attestations",0,"version"]
   }
 ]

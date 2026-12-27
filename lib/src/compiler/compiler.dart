@@ -29,8 +29,13 @@ Program compile(
     }
   }
   final defaults = Values(schema);
-  for (final field in schema.defaults) {
-    defaults.check(field.defaultValue!, field.type, field.name);
+  for (final (:field, :path) in schema.defaults) {
+    defaults.check(
+      field.defaultValue!,
+      field.type,
+      field.name,
+      defaultPath: path,
+    );
   }
 
   final operations = <OperationDefinitionNode>[];
@@ -168,7 +173,12 @@ final class _OperationCompiler {
       reachable.add(variable.type);
       final defaultValue = variable.defaultValue?.value;
       if (defaultValue != null) {
-        values.check(defaultValue, variable.type, variable.variable.name);
+        values.check(
+          defaultValue,
+          variable.type,
+          variable.variable.name,
+          defaultPath: '${op.name!.value}.\$${entry.key}',
+        );
       }
       parameters.add((
         name: entry.key,

@@ -1,0 +1,92 @@
+{
+  "data": {
+    "__schema": {
+      "queryType": {"name": "Query"},
+      "mutationType": {"name": "Mutation"},
+      "directives": [],
+      "types": [
+        {"name": "SeatCount", "kind": "SCALAR", "specifiedByURL": null},
+        {
+          "name": "Query",
+          "kind": "OBJECT",
+          "interfaces": [],
+          "fields": [{
+            "name": "show",
+            "type": {"kind": "OBJECT", "name": "Show"},
+            "isDeprecated": false,
+            "args": [{
+              "name": "id",
+              "type": {"kind": "NON_NULL", "ofType": {"kind": "SCALAR", "name": "ID"}},
+              "defaultValue": null,
+              "isDeprecated": false
+            }]
+          }]
+        },
+        {
+          "name": "Mutation",
+          "kind": "OBJECT",
+          "interfaces": [],
+          "fields": [{
+            "name": "updateShows",
+            "type": {
+              "kind": "NON_NULL",
+              "ofType": {"kind": "LIST", "ofType": {
+                "kind": "NON_NULL", "ofType": {"kind": "OBJECT", "name": "Show"}
+              }}
+            },
+            "isDeprecated": false,
+            "args": [{
+              "name": "shows",
+              "type": {
+                "kind": "NON_NULL",
+                "ofType": {"kind": "LIST", "ofType": {
+                  "kind": "NON_NULL", "ofType": {"kind": "INPUT_OBJECT", "name": "ShowPatch"}
+                }}
+              },
+              "defaultValue": null,
+              "isDeprecated": false
+            }]
+          }]
+        },
+        {
+          "name": "Show",
+          "kind": "OBJECT",
+          "interfaces": [],
+          "fields": [
+            {
+              "name": "capacity",
+              "type": {"kind": "SCALAR", "name": "SeatCount"},
+              "args": [],
+              "isDeprecated": false
+            },
+            {
+              "name": "id",
+              "type": {"kind": "NON_NULL", "ofType": {"kind": "SCALAR", "name": "ID"}},
+              "args": [],
+              "isDeprecated": false
+            }
+          ]
+        },
+        {
+          "name": "ShowPatch",
+          "kind": "INPUT_OBJECT",
+          "isOneOf": false,
+          "inputFields": [
+            {
+              "name": "capacity",
+              "type": {"kind": "SCALAR", "name": "SeatCount"},
+              "defaultValue": null,
+              "isDeprecated": false
+            },
+            {
+              "name": "id",
+              "type": {"kind": "NON_NULL", "ofType": {"kind": "SCALAR", "name": "ID"}},
+              "defaultValue": null,
+              "isDeprecated": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

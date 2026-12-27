@@ -134,6 +134,83 @@ List<ScalarEncodingRisk> review(FetchQuestProject project) {
 }
 ```
 
+### Group findings by scalar
+
+Use `--group-scalars` to run the audit and see one warning per affected
+mapping. Each warning gives the number of positions, the first three paths
+at most, and a guard suggestion with the mapping file to edit. The total
+still counts all positions. To see every finding, replace `--group-scalars`
+with `--audit-scalars`. Either view works with `--fail-on-scalar-risk` and
+with both manifest and direct inputs.
+
+```sh
+dart run fetch_quest validate --config lib/books/api.fetch_quest.yaml --group-scalars
+dart run fetch_quest validate --config lib/books/api.fetch_quest.yaml --group-scalars --fail-on-scalar-risk --json
+```
+
+### JSON validation report
+
+Add `--json` to `validate` to write one JSON object to stdout. This flag
+alone skips the scalar audit. For example, running `--json --audit-scalars`
+on the batch update with the guard disabled produces the following report,
+shown here with indentation.
+
+```json
+{
+  "version": 1,
+  "status": "valid",
+  "summary": {"operationCount": 1, "fragmentCount": 0, "documentCount": 1},
+  "metadataWarnings": [],
+  "scalarAudit": {
+    "mappingFile": "example/patch/scalars.yaml",
+    "riskCount": 1,
+    "findings": [
+      {
+        "scalar": "SeatCount",
+        "operation": "UpdateShows",
+        "variable": "shows",
+        "path": "UpdateShows.$shows[].capacity"
+      }
+    ]
+  }
+}
+```
+
+Check the integer `version` before reading the report. Version 1 always
+includes the five top-level fields above. Readers should ignore unknown
+fields. The `status` string determines the exit code.
+
+| Status | Exit | Meaning |
+| --- | --- | --- |
+| `valid` | 0 | Validation passed. An advisory audit can still report risks. |
+| `scalarRisk` | 1 | Validation passed and `--fail-on-scalar-risk` found at least one risk. |
+| `invalid` | 1 | The configuration, schema, mapping or documents failed validation. |
+| `inputError` | 1 | A filesystem error prevented validation. |
+
+`summary` contains integer counts of operations, named fragments and
+distinct document files. Both `summary` and `scalarAudit` are null for
+`invalid` and `inputError`. The `metadataWarnings` array holds strings
+about missing introspection metadata, including warnings issued before a
+later error. Their wording can change. They never change the exit code.
+
+`scalarAudit` is null when skipped. A completed audit always has an integer
+`riskCount` and a `mappingFile` string (the manifest's package-relative
+`scalars` path or the supplied `--scalars` path), or null for no mapping
+file. It also has one of the following arrays, empty for zero risks.
+
+- `findings` lists all positions in audit order. Each object has four
+  strings as shown above. The variable name omits the `$` prefix.
+- With `--group-scalars`, `groups` lists scalars in order of first finding.
+  Each object has a `scalar` string, an integer `count`, a `suggestion`
+  object equal to `{"rejectNullEncoding": true}` and an `examples` array.
+  The first three positions for that scalar, or fewer if applicable, each
+  have the same `operation`, `variable` and `path` fields as a finding.
+
+Reports include file paths and GraphQL names. JSON mode omits source text,
+literal values, codec details and raw error messages. Run without `--json`
+locally for detailed diagnostics. Help and command-line usage errors remain
+plain text. Usage errors exit with status 64.
+
 ## Strict dates and times
 
 For schedules with calendar dates and 24-hour times, use the optional codecs in

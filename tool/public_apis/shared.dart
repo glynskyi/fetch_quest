@@ -23,7 +23,7 @@ GraphQLClient connect(Json c, {http.Client? transport}) {
     client: transport,
     headers: {
       'User-Agent':
-          'FetchQuest/0.0.18 (+https://github.com/glynskyi/fetch_quest)',
+          'FetchQuest/0.0.19 (+https://github.com/glynskyi/fetch_quest)',
       ...?(c['headers'] as Json?)?.cast<String, String>(),
     },
     requestTimeout: const Duration(seconds: 35),

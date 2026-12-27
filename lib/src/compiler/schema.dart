@@ -130,7 +130,7 @@ final class Schema {
   final inputs = <String, InputDefinitions>{};
   final oneOfInputs = <String>{};
   final enums = <String, List<String>>{};
-  final defaults = <InputValueDefinitionNode>[];
+  final defaults = <({InputValueDefinitionNode field, String path})>[];
   final directives = <String, DirectiveRules>{
     'include': _condition,
     'skip': _condition,
@@ -272,15 +272,20 @@ final class Schema {
 
   InputDefinitions _parameters(
     List<InputValueDefinitionNode> parameters,
-    String context,
-  ) {
+    String context, {
+    bool inputObject = false,
+  }) {
     final requiredNames = <String>[];
     for (final parameter in parameters) {
       _checkName(parameter.name);
       _checkBuiltinDirectives(parameter, parameter.directives);
       checkInput(parameter.type, parameter.name);
       if (parameter.defaultValue != null) {
-        defaults.add(parameter);
+        final name = parameter.name.value;
+        defaults.add((
+          field: parameter,
+          path: inputObject ? '$context.$name' : '$context($name:)',
+        ));
       } else if (parameter.type.isNonNull) {
         if (_deprecated(parameter.directives)) {
           fail(
@@ -358,7 +363,7 @@ final class Schema {
             }
           }
         }
-        inputs[name] = _parameters(fields, name);
+        inputs[name] = _parameters(fields, name, inputObject: true);
       case EnumTypeDefinitionNode(:final values):
         if (values.isEmpty) _empty(node, 'Enum', 'values');
         enums[name] = indexByName(

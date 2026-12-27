@@ -13,13 +13,10 @@ void main() {
       expect(request.url, endpoint);
       expect(request.method, 'POST');
       expect(request.headers['authorization'], 'Bearer test');
-      expect(
-        request.headers['content-type'],
-        'application/json; charset=utf-8',
-      );
+      expect(request.headers['content-type'], 'application/json');
       expect(
         request.headers['accept'],
-        contains('application/graphql-response+json'),
+        'application/graphql-response+json, application/json',
       );
       expect(jsonDecode(utf8.decode(request.bodyBytes)), {
         'query': _Greeting().document,

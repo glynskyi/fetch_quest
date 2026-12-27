@@ -57,6 +57,9 @@ Future<void> check<T>(
       file.writeAsStringSync(capture.body);
     }
     final wire = jsonDecode(file.readAsStringSync()) as Json;
+    if ((wire['errors'] as List<dynamic>?)?.isNotEmpty ?? false) {
+      throw StateError('Cached response contains GraphQL errors');
+    }
     if (read(data) != probe(c, wire['data'])) {
       throw StateError('Typed field mismatch');
     }

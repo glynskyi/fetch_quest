@@ -1,0 +1,3 @@
+mutation SetCapacity($capacity: SeatCount) {
+  updateShows(shows: [{id: "a", capacity: $capacity}]) { id capacity }
+}

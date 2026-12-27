@@ -65,7 +65,7 @@ jobs:
           test/recovery_test.dart test/temporal_test.dart test/temporal_adapter_test.dart
           test/mutation_outcome_test.dart test/equality_test.dart
           test/migration_test.dart test/http_options_test.dart test/partial_data_test.dart
-          test/introspection_test.dart test/patch_test.dart test/scalar_audit_test.dart
+          test/introspection_test.dart test/enum_defaults_test.dart test/patch_test.dart test/scalar_audit_test.dart
         if: matrix.sdk == 'stable'
       - run: dart run fetch_quest generate --schema example/schema.graphql --output example/books.g.dart --check example/books.graphql
       - run: dart run fetch_quest generate --schema example/catalog.graphqls --output example/catalog.g.dart --unknown-enums preserve --check example/catalog.graphql
@@ -76,6 +76,8 @@ jobs:
       - run: dart run fetch_quest generate --schema example/lookup/schema.json --output example/lookup/lookup.g.dart --check example/lookup/lookup.graphql
       - run: dart run fetch_quest generate --schema example/patch/schema.graphql --scalars example/patch/scalars.yaml --output example/patch/update.g.dart --check example/patch/update.graphql
       - run: dart run fetch_quest validate --schema example/patch/schema.graphql --scalars example/patch/scalars.yaml --fail-on-scalar-risk example/patch/update.graphql
+      - run: dart run fetch_quest generate --schema example/patch/schema.json --scalars example/patch/scalars.yaml --output example/patch/capacity.g.dart --check example/patch/capacity.graphql
+      - run: dart run fetch_quest validate --schema example/patch/schema.graphql --scalars example/patch/scalars.yaml --group-scalars --json --fail-on-scalar-risk example/patch/capacity.graphql example/patch/update.graphql
       - run: dart run example/patch/update.dart
       - run: dart run example/lookup/lookup.dart
       - run: dart run example/temporal/adapted.dart

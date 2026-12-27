@@ -1,3 +1,8 @@
+## 0.0.13
+
+- Use Fetch Quest 0.0.19. A quoted enum default now identifies its owner and suggests the unquoted member in build errors. Invalid schemas produce no new Dart output.
+- Run [`validate --group-scalars --json`](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#json-validation-report) against the same manifest for a machine-readable audit before building.
+
 ## 0.0.12
 
 - Use Fetch Quest 0.0.18. Run the [nullable scalar audit](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#audit-nullable-inputs) against the same manifest you build. Audit flags belong to the CLI.

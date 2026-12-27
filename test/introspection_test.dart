@@ -308,6 +308,47 @@ type Write {
     },
   );
 
+  test('OneOf metadata survives omitted introspection types', () {
+    final types = [
+      _object('Read', [
+        _field('find', _ref('String'), [
+          _input('key', 'Choice'),
+          _input('filter', 'Filter'),
+        ]),
+      ]),
+      {
+        'name': 'Choice',
+        'kind': 'INPUT_OBJECT',
+        'isOneOf': true,
+        'inputFields': [_input('id', 'ID'), _input('alias', 'String')],
+      },
+      {
+        'name': 'Filter',
+        'kind': 'INPUT_OBJECT',
+        'inputFields': [_input('tag', 'String')],
+      },
+    ];
+    final result = importIntrospection(jsonEncode(_snapshot(types)));
+    expect(result.warnings, [contains('__Type.isOneOf')]);
+    validate(
+      schema: result.sdl,
+      document: 'query Find { find(key: {id: 1}, filter: {}) }',
+    );
+    expect(
+      () => validate(
+        schema: result.sdl,
+        document: 'query Find { find(key: {}) }',
+      ),
+      throwsFormatException,
+    );
+
+    // Advertising the field does not fill in missing values on input objects.
+    types.add(_object('__Type', [_field('isOneOf', _ref('Boolean'))]));
+    final advertised = importIntrospection(jsonEncode(_snapshot(types)));
+    expect(advertised.sdl, result.sdl);
+    expect(advertised.warnings, result.warnings);
+  });
+
   test('named JSON sources share the SDL path and report warnings', () {
     final snapshot = _snapshot([
       _object('Read', [

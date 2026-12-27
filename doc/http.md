@@ -2,6 +2,11 @@
 
 Run `dart run example/authenticated.dart` from the repository root. The [example](../example/authenticated.dart) makes two simultaneous reads and one edit using the generated [book operations](../example/books.graphql) and an injected HTTP client. Everything runs offline.
 
+Fetch Quest sends the JSON body as UTF-8 bytes with `Content-Type: application/json`.
+For a server that explicitly requires the charset parameter, pass
+`headers: const {'Content-Type': 'application/json; charset=utf-8'}`.
+An HTTP 415 response does not trigger a retry.
+
 ## Read credentials at request time
 
 ```dart

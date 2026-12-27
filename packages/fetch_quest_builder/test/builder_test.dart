@@ -276,6 +276,12 @@ scalars:
     });
   }
 
+  fails(
+    'reports the owner of a quoted enum default without emitting a library',
+    ['lib/schema.graphql:', 'Query.title(style:)', 'Use HTML without quotes.'],
+    schema: 'enum Format { HTML } type Query { title(style: Format = "HTML"): String }',
+  );
+
   const deprecatedSchema = '''
 interface Titled { title: String }
 type Query implements Titled { title: String @deprecated }

@@ -7,15 +7,20 @@ import 'package:fetch_quest/generator.dart';
 import 'package:glob/glob.dart';
 import 'package:glob/list_local_fs.dart';
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart' show yamlWarningCallback;
+
+import 'src/validation.dart';
 
 const _usage = '''
 Usage:
   dart run fetch_quest import-schema --input <snapshot.json> --output <schema.graphqls> [--check]
   dart run fetch_quest generate --config <name>.fetch_quest.yaml [--check]
-  dart run fetch_quest validate --config <name>.fetch_quest.yaml [--audit-scalars] [--fail-on-scalar-risk]
+  dart run fetch_quest validate --config <name>.fetch_quest.yaml [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk]
   dart run fetch_quest generate --schema <file> --output <file> [--scalars <yaml>] [--unknown-enums reject|preserve] [--allow-deprecated-implementations] [--check] <operations...>
-  dart run fetch_quest validate --schema <file> [--scalars <yaml>] [--allow-deprecated-implementations] [--audit-scalars] [--fail-on-scalar-risk] <operations...>
+  dart run fetch_quest validate --schema <file> [--scalars <yaml>] [--allow-deprecated-implementations] [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk] <operations...>
 
+  --json                 Write a versioned validation report to stdout.
+  --group-scalars        Audit and show counts and example paths per scalar.
   --audit-scalars        List nullable mapped inputs that accept a null encoder result.
   --fail-on-scalar-risk  Run the same audit and exit 1 if it finds any risks.
 ''';
@@ -61,6 +66,8 @@ Future<void> main(List<String> arguments) async {
     ..addCommand(
       'validate',
       _commandParser()
+        ..addFlag('json', negatable: false)
+        ..addFlag('group-scalars', negatable: false)
         ..addFlag('audit-scalars', negatable: false)
         ..addFlag('fail-on-scalar-risk', negatable: false),
     )
@@ -107,6 +114,8 @@ Future<void> main(List<String> arguments) async {
       const allowed = {
         'config',
         'check',
+        'json',
+        'group-scalars',
         'audit-scalars',
         'fail-on-scalar-risk',
       };
@@ -117,7 +126,7 @@ Future<void> main(List<String> arguments) async {
           )) {
         throw const FormatException(
           'Use --config with a manifest path and no other inputs. '
-          'Only generate --check and validate audit flags may accompany it.',
+          'Only generate --check and validate reporting flags may accompany it.',
         );
       }
     } else {
@@ -144,6 +153,23 @@ Future<void> main(List<String> arguments) async {
     return;
   }
 
+  final report = command.name == 'validate'
+      ? ValidationReport(command, _warn)
+      : null;
+  void fail(String status, String message) {
+    if (report != null && report.json) {
+      // Parser and server messages may contain source text or literal values.
+      report.writeJson(status);
+    } else {
+      stderr.writeln('fetch_quest: $message');
+    }
+    exitCode = 1;
+  }
+
+  // The YAML parser can print source excerpts directly to stdout, including
+  // values from a manifest or mapping. Keep JSON output a single safe object.
+  final previousWarning = yamlWarningCallback;
+  if (report?.json ?? false) yamlWarningCallback = (_, [_]) {};
   try {
     if (command.name == 'import-schema') {
       final path = command.option('input')!;
@@ -183,11 +209,12 @@ Future<void> main(List<String> arguments) async {
               return p.split(p.relative(file.path)).join('/');
             }),
       );
-      if (command.name == 'validate') {
-        _validate(
-          command,
-          (report) => project.validate(onWarning: _warn, onScalarRisk: report),
+      if (report != null) {
+        final summary = project.validate(
+          onWarning: report.warning,
+          onScalarRisk: report.onScalarRisk,
         );
+        report.finish(summary, project.scalarMappingPath);
       } else {
         final parent = File(project.outputPath).parent;
         if (!p.isWithin(
@@ -209,18 +236,18 @@ Future<void> main(List<String> arguments) async {
         );
       }
     } else {
-      _run(command);
+      _run(command, report);
     }
   } on FormatException catch (error) {
-    stderr.writeln('fetch_quest: ${error.message}');
-    exitCode = 1;
+    fail('invalid', error.message);
   } on FileSystemException catch (error) {
-    stderr.writeln('fetch_quest: $error');
-    exitCode = 1;
+    fail('inputError', error.toString());
+  } finally {
+    yamlWarningCallback = previousWarning;
   }
 }
 
-void _run(ArgResults command) {
+void _run(ArgResults command, ValidationReport? report) {
   final schemaPath = p.normalize(command.option('schema')!);
   final schemaFile = File(schemaPath);
   final schema = schemaFile.readAsStringSync();
@@ -239,19 +266,17 @@ void _run(ArgResults command) {
     'allow-deprecated-implementations',
   );
 
-  if (command.name == 'validate') {
-    _validate(
-      command,
-      (report) => validateSources(
-        schema: schema,
-        documents: documents,
-        schemaName: schemaPath,
-        onWarning: _warn,
-        onScalarRisk: report,
-        scalars: scalars,
-        allowDeprecatedImplementations: allowDeprecatedImplementations,
-      ),
+  if (report != null) {
+    final summary = validateSources(
+      schema: schema,
+      documents: documents,
+      schemaName: schemaPath,
+      onWarning: report.warning,
+      onScalarRisk: report.onScalarRisk,
+      scalars: scalars,
+      allowDeprecatedImplementations: allowDeprecatedImplementations,
     );
+    report.finish(summary, config);
     return;
   }
 
@@ -272,35 +297,6 @@ void _run(ArgResults command) {
       ),
     ),
   );
-}
-
-void _validate(
-  ArgResults command,
-  ValidationSummary Function(void Function(ScalarEncodingRisk)? report) run,
-) {
-  final strict = command.flag('fail-on-scalar-risk');
-  final audit = strict || command.flag('audit-scalars');
-  var risks = 0;
-  void report(ScalarEncodingRisk risk) {
-    risks++;
-    _warn(
-      '${risk.path} accepts a null result from the ${risk.scalar} encoder. '
-      'Consider rejectNullEncoding: true for ${risk.scalar}.',
-    );
-  }
-
-  final summary = run(audit ? report : null);
-  String count(int value, String noun) =>
-      '$value $noun${value == 1 ? '' : 's'}';
-  stdout.writeln(
-    'Validated ${count(summary.operationCount, 'operation')} and '
-    '${count(summary.fragmentCount, 'fragment')} in '
-    '${count(summary.documentCount, 'file')}.',
-  );
-  if (audit) {
-    stdout.writeln('Scalar audit: ${count(risks, 'risk')}.');
-    if (strict && risks > 0) exitCode = 1;
-  }
 }
 
 void _generate(

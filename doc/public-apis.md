@@ -1,5 +1,84 @@
 # Public GraphQL interoperability
 
+## 0.0.19 compatibility changes
+
+Fetch Quest now sends UTF-8 bytes with `Content-Type: application/json`.
+The Genomic Data Commons raw and generated queries both succeeded after
+removing the per-service header override. The runner still checks all 100
+schemas and keeps the WPGraphQL and Shopify exceptions explicit.
+
+Validation of the separate Thoth snapshot now identifies
+`Award.prizeStatement(markupFormat:)` and suggests `JATS_XML` without
+quotes. The importer preserves the supplied default. The malformed snapshot
+remains outside the 100-schema suite.
+
+## 0.0.18 live results
+
+On 27 December 2026, Fetch Quest ran **102 read-only queries against 100
+distinct public GraphQL schemas on 70 hosts**. Each query returned a nonempty
+scalar through both the raw client and a generated Dart model. No credentials
+were used. These results cover the selected queries and snapshots. They do
+not measure support for every field, mutation or subscription.
+
+| Check | Result |
+| --- | ---: |
+| Raw HTTP 200 responses without GraphQL errors | 102 / 102 |
+| Schemas accepted by the default generator | 98 / 100 |
+| Schemas accepted after the two adjustments below | 100 / 100 |
+| Generated libraries matching across direct generation, CLI and build_runner | 102 / 102 |
+| Live typed reads matching the corresponding JSON responses | 102 / 102 |
+| Responses decoded again with unknown enum preservation | 102 / 102 |
+
+The [case registry](../tool/public_apis/cases.json) links to the sources and
+records the exact endpoints, headers, operations, variables and response
+paths. The [Dart checks](../tool/public_apis/typed.dart.in) exercise real
+constructors and typed accessors. Examples include an Ensembl genome input,
+an ISRIC list of ordering enums, a Dutch heritage catalogue with multilingual
+titles and a nested Entur bike station name. Of the 102 queries, 93 use variables.
+
+| Coverage | Schemas | Examples |
+| --- | ---: | --- |
+| Original suite | 20 | GitLab, PokeAPI, Open Targets, Shopify Mock Shop |
+| Developer demos and training | 15 | Sondahub, Apollo Odyssey, ChilliCream |
+| Science, transport and open data | 20 | CryoET, Entur, NEON, ISRIC, MIT TIMDEX |
+| Media, heritage, education and community services | 16 | TCGdex, Cooper Hewitt, IEEE, ArcGIS Urban, Mobilizon |
+| Public network and application indexers | 29 | Sui, Fuel, Decentraland, Nouns, Verax |
+
+The runner checks schema identity before applying workarounds. It sorts
+the schema and ignores descriptions and deprecation messages. Two endpoints
+with the same structural fingerprint fail the run. Extra union queries for
+AniList and Shopify explicitly reuse the original snapshots. Several hosts
+serve multiple distinct schemas, including seven Sondahub demos.
+
+### Compatibility findings
+
+- **WPGraphQL and Shopify Mock Shop** still require
+  `allow_deprecated_implementations`. Mock Shop also exposes an empty
+  `GiftCard` object. The runner validates its exact shape and removes only
+  that type and its single lookup in a separate catalog copy. The full
+  Shopify schema fails validation. These exceptions are confined to the demos.
+- **[Genomic Data Commons](https://docs.gdc.cancer.gov/API/Users_Guide/GraphQL_Examples/)**
+  returned HTTP 415 with the client's default JSON media type including a
+  charset. Repeating the request with `headers: {'content-type': 'application/json'}`
+  succeeded. This run applied that override to this service alone.
+- **Introspection metadata varies.** Twenty-two responses omitted the
+  `__Type` entry. The runner now checks which optional fields a service
+  advertises before requesting metadata. It restored 19 OneOf flags across
+  Entur, Open Collective, Mock Shop, the Dutch Dataset Register and Fuel.
+  GitLab rejected the optional metadata query. Its OneOf count is unknown.
+- **[Thoth](https://api.thoth.pub/)** was screened separately and excluded
+  from the 100. Its public query succeeded, but introspection supplied
+  `"JATS_XML"` as a quoted string for an enum default. Fetch Quest rejected
+  it. GraphQL.js 16.15.0 imported `QueryRoot.titles(markupFormat:)` with
+  the default missing. A diagnostic should identify the argument, show the
+  quoted literal and explain the expected enum syntax.
+
+The run used hosted `fetch_quest` 0.0.18 and `fetch_quest_builder` 0.0.12
+with Flutter 3.50.4, Dart 3.14.4, build_runner 2.17.2, Node.js 26.15.1 and
+GraphQL.js 16.15.0. The largest schema was GitLab with 4,974 types excluding
+introspection types. Strict Dart analysis and the builder's read-only check
+passed. [Run the checks](#reproduce-the-checks) on a subset first.
+
 ## 0.0.16 offline comparison
 
 We replayed the same 22 operations with the 13 known OneOf flags restored
@@ -15,6 +94,9 @@ identical Dart, and both enum modes decoded the captured responses.
 The table below records the earlier live baseline.
 
 ## 0.0.15 baseline
+
+The original run used hosted core 0.0.15 and builder 0.0.9 with Flutter
+3.50.4, Dart 3.14.4, Node.js 26.15.1, GraphQL.js 16.15.0 and build_runner 2.17.2.
 
 On 26 December 2026, Fetch Quest 0.0.15 executed **22 read-only queries across
 20 public APIs** without registration, credentials or API keys. Every raw query
@@ -126,10 +208,16 @@ Fetch Quest defect. Keep live services optional for CI.
 
 ## Reproduce the checks
 
-Use Flutter 3.50.0 or later with Dart 3.14 or later, Node.js 18 or later and npm. The
-0.0.15 baseline used Flutter 3.50.4, Dart 3.14.4, Node.js 26.15.1, GraphQL.js
-16.15.0, hosted `fetch_quest` 0.0.15, hosted `fetch_quest_builder` 0.0.9 and
-build_runner 2.17.2. The runner in the current checkout targets core 0.0.18 and builder 0.0.12. Run from the repository root.
+Use Flutter 3.50.0 or later, Dart 3.14 or later, Node.js 18 or later and npm.
+Run from the repository root. Start with a few case IDs. Selecting an alias
+such as `anilist_union` also selects its source case for introspection.
+
+```sh
+bash tool/public_apis/run.sh --only countries,ensembl,anilist_union
+```
+
+Omit `--only` to run all 100 schemas. This sends hundreds of public requests,
+including introspection. Prefer replay for repeat runs.
 
 ```sh
 bash tool/public_apis/run.sh
@@ -137,7 +225,7 @@ bash tool/public_apis/run.sh
 
 The runner creates a new temporary consumer and prints its path. Review
 `tool/public_apis/cases.json` for the endpoints, exact operations, variables,
-probe paths and Entur's client identification header. Public services can
+probe paths and service-specific headers. Public services can
 change data, schemas and availability. Run sparingly. The runner stops after
 a failed required stage. Optional metadata failures are reported separately.
 
@@ -151,7 +239,7 @@ a failed required stage. Optional metadata failures are reported separately.
    `build_runner build --only-check`, CLI `generate --check` and strict analysis.
 4. Execute the generated queries, compare encoded variables with the supplied
    JSON and read a typed field against the **same response bytes**. Decode a
-   fresh copy and compare values and hash codes. Replay the 22 responses with
+   fresh copy and compare values and hash codes. Replay the same responses with
    enum preservation enabled. No unknown enum was injected.
 
 To rebuild and decode locally, use the cache from a successful run on the
@@ -159,8 +247,14 @@ same machine with dependencies still in the Flutter and npm caches.
 
 ```sh
 bash tool/public_apis/run.sh --replay /path/to/consumer/cache
+bash tool/public_apis/run.sh --replay /path/to/consumer/cache --only gdc,nde
 ```
 
-Replay skips the live requests. Downloaded schemas, responses, dependencies
+Replay skips the live requests. Keep the case manifest with the cache.
+The runner rejects mismatched requests and responses with GraphQL errors.
+For older runs, keep the original `cases.json` beside the cache directory and
+select the case IDs present in that run.
+
+Downloaded schemas, responses, dependencies
 and generated libraries stay in the temporary consumer. Only the test cases
 and scripts live in the repository. See the [release priorities](roadmap.md#ongoing-compatibility-checks).

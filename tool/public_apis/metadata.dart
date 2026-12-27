@@ -13,10 +13,13 @@ Future<void> main() async {
     final schema =
         (jsonDecode(source.readAsStringSync()) as Json)['__schema'] as Json;
     bool supports(String type, String field) {
-      final t = (schema['types'] as List<dynamic>).cast<Json>().singleWhere(
+      // Some indexers omit the introspection types from a valid response.
+      // Don't ask for optional fields unless they are advertised.
+      final t = (schema['types'] as List<dynamic>).cast<Json>().firstWhere(
         (t) => t['name'] == type,
+        orElse: () => const {},
       );
-      return (t['fields'] as List<dynamic>).cast<Json>().any(
+      return (t['fields'] as List<dynamic>? ?? []).cast<Json>().any(
         (f) => f['name'] == field,
       );
     }

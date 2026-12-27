@@ -302,7 +302,12 @@ void main() {
     () async {
       final auth = Completer<String>();
       final sent = <http.Request>[];
-      final defaults = {'Authorization': 'initial', 'X-Version': '1'};
+      const withCharset = 'application/json; charset=utf-8';
+      final defaults = {
+        'Authorization': 'initial',
+        'X-Version': '1',
+        'Content-Type': withCharset,
+      };
       final httpClient = MockClient((req) async {
         sent.add(req);
         return http.Response('{"data":{"book":null}}', 200);
@@ -314,6 +319,7 @@ void main() {
         requestHeaders: (request) async => switch (request.operationName) {
           'GetBook' => {
             'AUTHORIZATION': await auth.future,
+            'CONTENT-TYPE': 'application/vnd.example+json',
             'X-Id': request.variables['id']! as String,
           },
           _ => {},
@@ -334,10 +340,11 @@ void main() {
       ]);
       expect(sent.map((r) => r.headers['x-id']), [null, '42', null]);
       expect(sent[1].headers['x-version'], '1');
-      expect(
-        sent[1].headers['content-type'],
-        'application/json; charset=utf-8',
-      );
+      expect(sent.map((r) => r.headers['content-type']), [
+        withCharset,
+        'application/vnd.example+json',
+        withCharset,
+      ]);
       expect(
         sent[1].headers.keys.where((s) => s.toLowerCase() == 'authorization'),
         hasLength(1),

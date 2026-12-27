@@ -15,6 +15,7 @@ final class FetchQuestProject {
   FetchQuestProject._(
     this.outputPath,
     this.inputPaths,
+    this.scalarMappingPath,
     this._schemaName,
     this._schema,
     this._documents,
@@ -28,6 +29,9 @@ final class FetchQuestProject {
 
   /// All input files, including the manifest, schema and scalar mapping.
   final List<String> inputPaths;
+
+  /// The package-relative scalar mapping file, or null if none was specified.
+  final String? scalarMappingPath;
 
   final String _schemaName;
   final String _schema;
@@ -162,6 +166,7 @@ final class FetchQuestProject {
     return FetchQuestProject._(
       output,
       List.unmodifiable([...inputs, ...documents.keys]),
+      mapping,
       schemaName,
       schema,
       documents,

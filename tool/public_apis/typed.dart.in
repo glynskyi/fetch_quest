@@ -1,45 +1,3 @@
-import 'package:fetch_quest/fetch_quest.dart';
-import 'package:fetch_quest_public_checks/countries/api.fetch_quest.dart'
-    as countries;
-import 'package:fetch_quest_public_checks/rick/api.fetch_quest.dart' as rick;
-import 'package:fetch_quest_public_checks/swapi/api.fetch_quest.dart' as swapi;
-import 'package:fetch_quest_public_checks/anilist/api.fetch_quest.dart'
-    as anilist;
-import 'package:fetch_quest_public_checks/pokeapi/api.fetch_quest.dart'
-    as pokeapi;
-import 'package:fetch_quest_public_checks/zero/api.fetch_quest.dart' as zero;
-import 'package:fetch_quest_public_checks/rcsb/api.fetch_quest.dart' as rcsb;
-import 'package:fetch_quest_public_checks/targets/api.fetch_quest.dart'
-    as targets;
-import 'package:fetch_quest_public_checks/earthdata/api.fetch_quest.dart'
-    as earthdata;
-import 'package:fetch_quest_public_checks/openneuro/api.fetch_quest.dart'
-    as openneuro;
-import 'package:fetch_quest_public_checks/datacite/api.fetch_quest.dart'
-    as datacite;
-import 'package:fetch_quest_public_checks/rail/api.fetch_quest.dart' as rail;
-import 'package:fetch_quest_public_checks/gitlab/api.fetch_quest.dart'
-    as gitlab;
-import 'package:fetch_quest_public_checks/entur/api.fetch_quest.dart' as entur;
-import 'package:fetch_quest_public_checks/opencollective/api.fetch_quest.dart'
-    as opencollective;
-import 'package:fetch_quest_public_checks/wpgraphql/api.fetch_quest.dart'
-    as wpgraphql;
-import 'package:fetch_quest_public_checks/shopify/api.fetch_quest.dart'
-    as shopify;
-import 'package:fetch_quest_public_checks/magento/api.fetch_quest.dart'
-    as magento;
-import 'package:fetch_quest_public_checks/disney/api.fetch_quest.dart'
-    as disney;
-import 'package:fetch_quest_public_checks/dnd/api.fetch_quest.dart' as dnd;
-import 'package:fetch_quest_public_checks/anilist_union/api.fetch_quest.dart'
-    as anilist_union;
-import 'package:fetch_quest_public_checks/shopify_union/api.fetch_quest.dart'
-    as shopify_union;
-
-import 'check.dart';
-
-Future<void> main() async {
   await check(
     'countries',
     const countries.CountryLookup(code: 'PL', flag: true),
@@ -170,5 +128,403 @@ Future<void> main() async {
       _ => throw StateError('Unexpected search result'),
     },
   );
-  if (pending.isNotEmpty) throw StateError('Missing cases $pending');
-}
+  await check(
+    'sonda_store',
+    const sonda_store.DemoStore(limit: 1),
+    (d) => d.products.data.first.sku,
+  );
+  await check(
+    'sonda_fleet',
+    const sonda_fleet.DemoFleet(limit: 1),
+    (d) => d.sites.data.first.code,
+  );
+  await check(
+    'sonda_bank',
+    const sonda_bank.DemoBank(limit: 1),
+    (d) => d.fx_rates.data.first.pair,
+  );
+  await check(
+    'sonda_social',
+    const sonda_social.DemoSocial(limit: 1),
+    (d) => d.posts.data.first.id,
+  );
+  await check(
+    'sonda_helpdesk',
+    const sonda_helpdesk.DemoHelpdesk(limit: 1),
+    (d) => d.teams.data.first.name,
+  );
+  await check(
+    'sonda_flights',
+    const sonda_flights.DemoFlights(limit: 1),
+    (d) => d.airports.data.first.iata,
+  );
+  await check(
+    'sonda_identity',
+    const sonda_identity.DemoIdentity(limit: 1),
+    (d) => d.groups.data.first.display_name,
+  );
+  await check(
+    'odyssey',
+    const odyssey.LearningTrack(id: 'c_0'),
+    (d) => d.track.title,
+  );
+  await check(
+    'apollo_launch',
+    const apollo_launch.LaunchList(size: 1),
+    (d) => d.launches.launches.first!.id,
+  );
+  await check(
+    'funapi',
+    const funapi.DemoCharacter(id: 1),
+    (d) => d.character!.name,
+  );
+  await check(
+    'niles',
+    const niles.DemoTodos(size: 1),
+    (d) => d.todos!.first!.id,
+  );
+  await check(
+    'testingapis',
+    const testingapis.DemoBook(id: 1),
+    (d) => d.book!.title,
+  );
+  await check(
+    'totalshift',
+    const totalshift.PracticeProducts(size: 1),
+    (d) => d.products.items.first!.name,
+  );
+  await check(
+    'tetiva',
+    const tetiva.LibrarySample(size: 1),
+    (d) => d.books.first.title,
+  );
+  await check(
+    'chilli_workshop',
+    const chilli_workshop.ConferenceSessions(first: 1),
+    (d) => d.sessions!.nodes!.first.title,
+  );
+  await check(
+    'birdweather',
+    const birdweather.BirdCatalogue(ids: ['4']),
+    (d) => d.allSpecies!.nodes!.first!.commonName,
+  );
+  await check(
+    'civic',
+    const civic.DiseaseTerms(limit: 1),
+    (d) => d.diseases.nodes.first.name,
+  );
+  await check(
+    'cryoet',
+    const cryoet.ArchiveMetadata(
+      page: cryoet.LimitOffsetClause(limit: Optional.value(1)),
+    ),
+    (d) => d.datasets.first.title,
+  );
+  await check(
+    'dgidb',
+    const dgidb.DatabaseSources(size: 2),
+    (d) => d.sources.nodes!.first!.sourceDbName,
+  );
+  await check(
+    'ensembl',
+    const ensembl.AssemblyInfo(
+      input: ensembl.GenomeBySpecificKeywordInput(
+        assembly_accession_id: Optional.value('GCA_000001405.29'),
+      ),
+    ),
+    (d) => d.genomes!.first!.scientific_name,
+  );
+  await check(
+    'enturvehicles',
+    const enturvehicles.TransitCodespaces(),
+    (d) => d.codespaces!.first!.codespaceId,
+  );
+  await check(
+    'escholarship',
+    const escholarship.ResearchUnit(id: 'lbnl'),
+    (d) => d.unit!.name,
+  );
+  await check(
+    'foen',
+    const foen.UrbanTreeCover(size: 2),
+    (d) => d.climate.climate.urban_tree_canopy_cover.first.municipalityName,
+  );
+  await check(
+    'gdc',
+    const gdc.ResearchProjects(limit: 1),
+    (d) => d.projects!.hits!.edges.first!.node!.project_id,
+  );
+  await check(
+    'hirn',
+    const hirn.ResourceCatalogue(id: 'c6d993bf-cf18-11e7-b8c5-c5f835ee25ab'),
+    (d) => d.resource.canonicalId,
+  );
+  await check(
+    'mobility',
+    const mobility.BikeStations(latitude: 59.91, longitude: 10.75),
+    (d) => d.stations!.first!.name.translation.first!.value,
+  );
+  await check(
+    'nde',
+    const nde.HeritageCatalogues(count: 1),
+    (d) => d.datasets.items.first.title.first.value,
+  );
+  await check(
+    'neon',
+    const neon.EcologicalSite(code: 'HARV'),
+    (d) => d.site.siteName,
+  );
+  await check(
+    'scilake',
+    const scilake.EnergySources(size: 2),
+    (d) => d.getEnergyTypes.first.name,
+  );
+  await check(
+    'solum',
+    const solum.SoilGroups(
+      order: [solum.SoilClassificationWrbsOrderBy.REFERENCE_SOIL_GROUP_ASC],
+    ),
+    (d) => d.soilClassificationWrbs!.first.referenceSoilGroup,
+  );
+  await check(
+    'terminology',
+    const terminology.VocabularyProviders(),
+    (d) => d.sources!.first!.name,
+  );
+  await check(
+    'timdex',
+    const timdex.LibrarySearch(term: 'astronomy'),
+    (d) => d.search.records!.first.title,
+  );
+  await check(
+    'transit',
+    const transit.TransitAuthorities(count: 2),
+    (d) => d.authorities.nodes.first.id,
+  );
+  await check(
+    'vicflora',
+    const vicflora.BotanicalGlossary(term: 'petal'),
+    (d) => d.glossaryTermsByName!.first!.name,
+  );
+  await check(
+    'wosis',
+    const wosis.SoilLayers(count: 2),
+    (d) => d.wosisLatestLayers!.first.layerId,
+  );
+  await check(
+    'tcgdex',
+    const tcgdex.CardLookup(id: 'base1-4'),
+    (d) => d.card!.name,
+  );
+  await check(
+    'pokemon',
+    const pokemon.PocketMonster(name: 'Pikachu'),
+    (d) => d.pokemon!.name,
+  );
+  await check(
+    'favware',
+    const favware.PokemonStats(number: 7),
+    (d) => d.getPokemonByDexNumber.key.toJson(),
+  );
+  await check(
+    'potterdb',
+    const potterdb.BookPages(first: 1),
+    (d) => d.books.nodes!.first!.title,
+  );
+  await check(
+    'taizen',
+    const taizen.AnimeByMal(mal: 38000),
+    (d) => d.anime!.title.romaji,
+  );
+  await check(
+    'graphbrainz',
+    const graphbrainz.ArtistInfo(),
+    (d) => d.lookup!.artist!.name,
+  );
+  await check(
+    'shikimori',
+    const shikimori.ShowById(ids: '1'),
+    (d) => d.animes.first.name,
+  );
+  await check(
+    'zeepkist',
+    const zeepkist.VisibleLevels(first: 1),
+    (d) => d.levels!.nodes.first.id,
+  );
+  await check(
+    'objkt',
+    const objkt.ArtTag(name: 'art'),
+    (d) => d.tag.first.name,
+  );
+  await check(
+    'cooper',
+    const cooper.MuseumObject(size: 1),
+    (d) => d.object!.first!.id,
+  );
+  await check(
+    'casaacademy',
+    const casaacademy.PrepCatalog(),
+    (d) => d.examPrep.product,
+  );
+  await check(
+    'ohos',
+    const ohos.ArchiveFormat(field: 'format:Glass Negative'),
+    (d) => d.metadataByQuery!.first!.format!.first,
+  );
+  await check(
+    'csdl',
+    const csdl.PublicationCount(),
+    (d) => d.totalArticlesCount,
+  );
+  await check('pharos', const pharos.DatabaseRelease(), (d) => d.dbVersion);
+  await check(
+    'arcurban',
+    const arcurban.UrbanModels(limit: 1),
+    (d) => d.urbanModels!.first.title,
+  );
+  await check(
+    'mobilizon',
+    const mobilizon.PublicEventCount(limit: 1),
+    (d) => d.searchEvents!.total,
+  );
+  await check(
+    'agoric',
+    const agoric.NetworkChannels(),
+    (d) => d.iBCChannels!.totalCount,
+  );
+  await check(
+    'aptos',
+    const aptos.AptosStatus(count: 2),
+    (d) => d.processor_status.first.processor,
+  );
+  await check(
+    'arcns',
+    const arcns.ReadArcns(count: 1),
+    (d) => d.domains.first.createdAt,
+  );
+  await check(
+    'arweave',
+    const arweave.ArweaveBlocks(count: 2),
+    (d) => d.blocks.edges.first.node.height,
+  );
+  await check(
+    'baazaar',
+    const baazaar.ReadBaazaar(count: 1),
+    (d) => d.auctions.first.totalBids,
+  );
+  await check(
+    'beefy',
+    const beefy.ReadBeefy(count: 1),
+    (d) => d.tokens.first.decimals,
+  );
+  await check(
+    'beefy_vaults',
+    const beefy_vaults.ReadBeefyVaults(count: 1),
+    (d) => d.tokenStatistics.first.holderCount,
+  );
+  await check(
+    'bridge',
+    const bridge.ReadBridge(count: 1),
+    (d) => d.assetsLockeds.first.block_number,
+  );
+  await check(
+    'cauldrons',
+    const cauldrons.ReadCauldrons(count: 1),
+    (d) => d.protocolDailySnapshots.first.timestamp,
+  );
+  await check(
+    'decentraland',
+    const decentraland.ReadDecentraland(count: 1),
+    (d) => d.collections.first.itemsCount,
+  );
+  await check(
+    'delphi',
+    const delphi.ReadDelphi(count: 1),
+    (d) => d.gatewayBuys.first.block_number,
+  );
+  await check('fuel', const fuel.FuelNetwork(), (d) => d.chain.name);
+  await check(
+    'gmx',
+    const gmx.PlatformStats(count: 1),
+    (d) => d.platformStats.first.depositedUsers,
+  );
+  await check(
+    'gotchi',
+    const gotchi.ReadGotchi(count: 1),
+    (d) => d.aavegotchis.first.hauntId,
+  );
+  await check(
+    'gstake',
+    const gstake.ReadGstake(count: 1),
+    (d) => d.tokenInfos.first.blockNumber,
+  );
+  await check(
+    'kleros',
+    const kleros.ReadKleros(count: 1),
+    (d) => d.penalties.first.numberDraws,
+  );
+  await check(
+    'market',
+    const market.ReadMarket(count: 1),
+    (d) => d.initializeds.first.block_number,
+  );
+  await check(
+    'mezo',
+    const mezo.ReadMezo(count: 1),
+    (d) => d.depositeds.first.block_number,
+  );
+  await check(
+    'nouns',
+    const nouns.ReadNouns(count: 1),
+    (d) => d.daos.first.totalSupply,
+  );
+  await check(
+    'nouns_dao',
+    const nouns_dao.ReadNounsDao(count: 1),
+    (d) => d.delegationEvents.first.blockNumber,
+  );
+  await check(
+    'soneium',
+    const soneium.SoneiumPools(count: 1),
+    (d) => d.factories.first.poolCount,
+  );
+  await check(
+    'railgun',
+    const railgun.TokenIndex(count: 1),
+    (d) => d.tokens.first.tokenSubID,
+  );
+  await check(
+    'reserve',
+    const reserve.ReadReserve(count: 1),
+    (d) => d.tokens.first.decimals,
+  );
+  await check(
+    'secured',
+    const secured.ReadSecured(count: 1),
+    (d) => d.transactions.first.blockNumber,
+  );
+  await check(
+    'sui',
+    const sui.SuiNetwork(),
+    (d) => d.checkpoint!.sequenceNumber,
+  );
+  await check(
+    'trove',
+    const trove.ReadTrove(count: 1),
+    (d) => d.initializeds.first.block_number,
+  );
+  await check(
+    'uma_skinny',
+    const uma_skinny.ReadUmaSkinny(count: 1),
+    (d) => d.optimisticPriceRequests.first.time,
+  );
+  await check(
+    'uniswap',
+    const uniswap.ReadUniswap(count: 1),
+    (d) => d.factories.first.poolCount,
+  );
+  await check(
+    'verax',
+    const verax.ReadVerax(count: 1),
+    (d) => d.attestations.first.version,
+  );
