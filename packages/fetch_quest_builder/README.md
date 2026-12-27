@@ -9,7 +9,7 @@ Use `fetch_quest_builder` to include Fetch Quest in an existing Dart or Flutter 
 From the app directory containing `pubspec.yaml`, run the following command with Flutter 3.50.0 or later and Dart 3.14 or later. If the app already has a compatible `build_runner`, omit `dev:build_runner` to keep its constraint.
 
 ```sh
-flutter pub add 'fetch_quest:^0.0.16' 'dev:fetch_quest_builder:^0.0.10' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'fetch_quest:^0.0.17' 'dev:fetch_quest_builder:^0.0.11' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the schema as `lib/books/schema.graphql`.
@@ -58,6 +58,8 @@ If you already use `graphql_codegen`, [run both generators in one build](https:/
 - If an implementation deprecates a field that remains active on its interface, set `allow_deprecated_implementations: true` in that manifest. See the [GitHub schema example](https://github.com/glynskyi/fetch_quest/blob/main/doc/github.md). The default is `false`.
 - No application `build.yaml` is needed for the layout above. For other source directories, merge them into [the target's sources](https://pub.dev/packages/build_config#how-can-i-include-additional-sources-in-my-build). Keep existing entries, including `lib/**`, `pubspec.*` and `$package$`. If you restrict `generate_for`, match the `*.fetch_quest.yaml` files.
 - To check committed output without rewriting it, run `dart run build_runner build --only-check` with build_runner 2.16 or later. For a single library, `dart run fetch_quest generate --config lib/books/api.fetch_quest.yaml --check` reports a missing file, the first differing line or a CRLF-only change. See [troubleshooting stale output](https://github.com/glynskyi/fetch_quest/blob/main/doc/build_runner.md#troubleshoot-stale-output-after-an-upgrade).
+
+Set [`rejectNullEncoding: true`](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#prevent-accidental-clears) on a scalar to fail before sending if its encoder turns a supplied value into null. The builder tracks the mapping file and the schema, including changes to `isOneOf` in introspection JSON. Run `dart run build_runner build --only-check` to detect stale output without overwriting it.
 
 ## Instructions for a coding agent
 

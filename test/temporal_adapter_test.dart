@@ -2,7 +2,7 @@ import 'package:fetch_quest/fetch_quest.dart';
 import 'package:fetch_quest/temporal.dart';
 import 'package:test/test.dart';
 
-import '../example/temporal/adapted.dart' show DepartureKey;
+import '../example/temporal/adapted.dart' show DepartureKey, departureKey;
 import '../example/temporal/models.dart';
 import '../example/temporal/models.g.dart';
 
@@ -22,24 +22,37 @@ void main() {
       day: ServiceDay(DateTime(2040, 2, 29, 23, 45)),
       after: const ClockTime(10, 0),
     );
+    final duplicate = NextDeparture(
+      day: ServiceDay(DateTime(2040, 2, 29, 0, 15)),
+      after: readClock('10:00'),
+    );
+    expect(duplicate, morning);
+    expect(duplicate.hashCode, morning.hashCode);
+    final key = departureKey('a', morning);
+    expect(key, (accountId: 'a', day: '2040-02-29', after: '10:00'));
     final cache = <DepartureKey, String>{
-      (accountId: 'a', query: morning): 'platform 1',
-      (accountId: 'b', query: morning): 'platform 2',
+      key: 'platform 1',
+      departureKey('b', morning): 'platform 2',
     };
     for (final query in [restored, evening]) {
       expect(query.variables, morning.variables);
-      expect(query, morning);
-      expect(query.hashCode, morning.hashCode);
-      expect(cache[(accountId: 'a', query: query)], 'platform 1');
-      expect(cache[(accountId: 'b', query: query)], 'platform 2');
-      expect(cache[(accountId: 'c', query: query)], isNull);
+      expect(query.day, isNot(morning.day));
+      expect(query, isNot(morning));
+      expect(departureKey('a', query), key);
+      expect(departureKey('a', query).hashCode, key.hashCode);
+      expect(cache[departureKey('a', query)], 'platform 1');
+      expect(cache[departureKey('b', query)], 'platform 2');
+      expect(cache[departureKey('c', query)], isNull);
     }
     for (final query in [
       NextDeparture(day: readDay('2040-03-01'), after: morning.after),
       NextDeparture(day: morning.day, after: const ClockTime(10, 1)),
     ]) {
-      expect(cache[(accountId: 'a', query: query)], isNull);
+      expect(cache[departureKey('a', query)], isNull);
     }
+    cache.removeWhere((key, _) => key.accountId == 'a');
+    expect(cache[departureKey('a', restored)], isNull);
+    expect(cache[departureKey('b', restored)], 'platform 2');
   });
 
   test('invalid text fails before invoking model constructors', () {
@@ -147,7 +160,15 @@ void main() {
                 'stage',
                 GraphQLRequestStage.beforeSend,
               )
-              .having((e) => e.cause, 'cause', isArgumentError),
+              .having(
+                (e) => e.cause,
+                'cause',
+                isA<ScalarEncodingException>().having(
+                  (e) => e.cause,
+                  'original',
+                  isArgumentError,
+                ),
+              ),
         ),
       );
       expect(transport.requests, 0);

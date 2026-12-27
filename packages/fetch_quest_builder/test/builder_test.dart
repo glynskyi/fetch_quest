@@ -98,6 +98,48 @@ scalars:
     },
   );
 
+  test('scalar YAML can reject null encodings for nullable inputs', () async {
+    const schema = 'scalar Code type Query { title(code: Code): String }';
+    const query = r'query Lookup($code: Code) { title(code: $code) }';
+    String expected(bool rejectNullEncoding) => generate(
+      schema: schema,
+      document: query,
+      scalars: {
+        'Code': ScalarMapping(
+          type: 'String',
+          import: 'codecs.dart',
+          fromJsonFunctionName: 'readCode',
+          toJsonFunctionName: 'writeCode',
+          rejectNullEncoding: rejectNullEncoding,
+        ),
+      },
+    );
+
+    await testBuilder(
+      builder,
+      {
+        'app|lib/api.fetch_quest.yaml':
+            '${_manifest}scalars: lib/scalars.yaml\n',
+        'app|lib/schema.graphql': schema,
+        'app|lib/read.graphql': query,
+        'app|lib/scalars.yaml': '''
+scalars:
+  Code:
+    type: String
+    import: codecs.dart
+    fromJsonFunctionName: readCode
+    toJsonFunctionName: writeCode
+    rejectNullEncoding: true
+''',
+      },
+      outputs: {
+        'app|lib/api.fetch_quest.dart': decodedMatches(
+          allOf(equals(expected(true)), isNot(equals(expected(false)))),
+        ),
+      },
+    );
+  });
+
   test('only queries can be refreshed by watchQuery', () async {
     await testBuilder(
       builder,

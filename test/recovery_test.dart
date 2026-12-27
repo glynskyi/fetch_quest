@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 
 import '../example/readings.dart' show Json, Readings;
 import '../example/readings.g.dart';
-import '../example/recovery.dart' show watchRide;
+import '../example/recovery.dart' show signOut, watchRide;
 
 typedef _Feed = ({GraphQLRequest request, StreamController<Json> events});
 
@@ -263,6 +263,57 @@ void main() {
     expect(values, isEmpty);
     expect(errors, isEmpty);
   });
+
+  test(
+    'sign-out waits for cleanup and isolates a new account on the same ride',
+    () async {
+      await start();
+      final old = server.feeds.single;
+      server.replies.single.complete(_data(5, 25, 70));
+      await _flush();
+      expect(values.single.speed!.value, 25);
+      old.request.notifyResubscribed();
+      await _flush();
+      expect(server.reads, hasLength(2));
+      final recovery = server.replies.last;
+      final released = Completer<void>();
+      old.events.onCancel = () => released.future;
+      var signedOut = false;
+      final leaving = signOut(client, listener).then((_) => signedOut = true);
+      await _flush();
+      expect(server.reads.last.isAborted, isTrue);
+      expect(old.events.hasListener, isFalse);
+      expect(signedOut, isFalse);
+      released.complete();
+      await leaving;
+      await expectLater(
+        watchRide(client, 'bike'),
+        emitsInOrder([emitsError(isStateError), emitsDone]),
+      );
+
+      values.clear();
+      final next = GraphQLClient(server, subscriptionTransport: server);
+      addTearDown(next.close);
+      final other = watchRide(
+        next,
+        'bike',
+      ).listen(values.add, onError: errors.add);
+      addTearDown(other.cancel);
+      await _flush();
+      // A transport may ignore the abort signal and deliver a delayed response.
+      recovery.complete(_data(99, 99, 99));
+      old.events.add(_data(100, 100, 100));
+      old.request.notifyResubscribed();
+      await _flush();
+      expect(values, isEmpty);
+      expect(server.reads, hasLength(3));
+      server.replies.last.complete(_data(1, 10));
+      await _flush();
+      expect(values.single.speed!.value, 10);
+      expect(values.single.cadence, isNull);
+      expect(errors, isEmpty);
+    },
+  );
 
   for (final end in ['done', 'error', 'client close']) {
     test('$end stops pending snapshots and reconnects', () async {

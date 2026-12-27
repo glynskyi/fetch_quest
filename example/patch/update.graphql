@@ -1,0 +1,3 @@
+mutation UpdateShows($shows: [ShowPatch!]!) {
+  updateShows(shows: $shows) { id capacity }
+}

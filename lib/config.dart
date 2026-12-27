@@ -227,6 +227,7 @@ Map<String, ScalarMapping> parseScalarMappings(
       'typeImport',
       'fromJsonFunctionName',
       'toJsonFunctionName',
+      'rejectNullEncoding',
     };
     for (final key in props.keys) {
       if (!keys.contains(key)) {
@@ -248,6 +249,13 @@ Map<String, ScalarMapping> parseScalarMappings(
       typeImport: props.containsKey('typeImport') ? read('typeImport') : null,
       fromJsonFunctionName: read('fromJsonFunctionName'),
       toJsonFunctionName: read('toJsonFunctionName'),
+      rejectNullEncoding: switch (props['rejectNullEncoding']) {
+        null when !props.containsKey('rejectNullEncoding') => false,
+        final bool enabled => enabled,
+        _ => throw FormatException(
+          '$path: Expected true or false for scalars.$name.rejectNullEncoding.',
+        ),
+      },
     );
   }
   return mappings;

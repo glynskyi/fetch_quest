@@ -213,18 +213,27 @@ void main() {
       '{"optionalList":["code-2",null,null]}');
   assert(const Direct().variables.isEmpty);
   assert(const Direct(code: Optional.value(4)).variables['code'] == 'code-4');
-  for (final bad in [
-    () => const Via.gql_code(-1).toJson(),
-    () => const Via.list([2, -1]).toJson(),
-    () => const Direct(code: Optional.value(-1)).variables,
-    () => const Via.class3(2147483648).toJson(),
+  const nested = Via.visit(Stop(place: 'A', nearby: Optional.value(Via.gql_code(-1))));
+  for (final (bad, path) in [
+    (() => const Via.gql_code(-1).toJson(), 'Via._code'),
+    (() => const Via.list([2, -1]).toJson(), 'Via.list[1]'),
+    (() => const Direct(code: Optional.value(-1)).variables, r'Direct.$code'),
+    (() => const Read(via: Optional.value([pass, nested])).variables,
+     r'Read.$via[1].visit.nearby._code'),
   ]) {
     try {
       bad();
       throw StateError('Expected invalid member to fail');
-    } on FormatException {
-      // Invalid codecs and numbers must fail before serialization.
+    } on ScalarEncodingException catch (error) {
+      assert(error.scalar == 'Code' && error.path == path);
+      assert(error.cause == null);
     }
+  }
+  try {
+    const Via.class3(2147483648).toJson();
+    throw StateError('Expected invalid number to fail');
+  } on FormatException {
+    // Built-in Int bounds are checked separately from scalar codecs.
   }
 }
 ''';

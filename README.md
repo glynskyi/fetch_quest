@@ -212,7 +212,7 @@ A field variable inside a literal, such as `{id: $id}`, needs a non-null type su
 To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
 
 ```sh
-flutter pub add 'dev:fetch_quest_builder:^0.0.10' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'dev:fetch_quest_builder:^0.0.11' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
@@ -317,6 +317,8 @@ The demo also receives an enum value added after the client was generated. With 
 For date-only `YYYY-MM-DD` and time-only `HH:mm` fields, use the [strict codecs](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#strict-dates-and-times) in `package:fetch_quest/temporal.dart`. Run the [schedule example](https://github.com/glynskyi/fetch_quest/tree/main/example/temporal) with `dart run example/temporal/schedule.dart`.
 
 Map API types such as `Instant` to `DateTime` or to a Dart extension type. Put the type, import and two conversion function names in a [scalar mapping file](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md). Pass `--scalars scalars.yaml` to `validate` and `generate`. The generator handles missing keys, nulls and list elements around each codec. Unmapped scalars use JSON-compatible values.
+
+A failed conversion can clear a nullable field in a patch mutation. Set [`rejectNullEncoding: true`](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#prevent-accidental-clears) on that scalar and regenerate. If a supplied value encodes as null, `ScalarEncodingException` identifies the field, for example `UpdateShows.$shows[1].capacity`. You can still omit the field or clear it explicitly. Try `dart run example/patch/update.dart`.
 
 Already have date and time models? [Keep your existing types](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#keep-your-calendar-models) with `DateAdapter<T>` and `TimeAdapter<T>`. They check the original fields before constructing a date or duration.
 
@@ -513,7 +515,7 @@ Operations also work as map keys, for example to share one request between two s
 
 ## Supported features
 
-| Area | Available in 0.0.16 | Limits |
+| Area | Available in 0.0.17 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
 | Schema | Local SDL or introspection JSON, type extensions, interfaces, unions, enums, OneOf inputs and scalars | One local schema per library. No automatic downloads. Snapshot metadata depends on the introspection query. |

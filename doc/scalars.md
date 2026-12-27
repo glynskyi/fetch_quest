@@ -7,7 +7,7 @@ DateTime readInstant(String text) => DateTime.parse(text);
 String writeInstant(DateTime value) => value.toUtc().toIso8601String();
 ```
 
-Save the mapping in `scalars.yaml`. The file contains a single `scalars` block. Use only the keys shown here and the optional `typeImport` key.
+Save the mapping in `scalars.yaml`. The file contains a single `scalars` block. Each mapping requires the four keys below. The optional keys are `typeImport` and `rejectNullEncoding`.
 
 ```yaml
 scalars:
@@ -27,6 +27,50 @@ dart run fetch_quest generate --schema schema.graphql --scalars scalars.yaml --o
 ```
 
 Relative import paths resolve from the generated Dart file. You can also use package URIs such as `package:calendar/codecs.dart`. The library named by `import` must export both functions.
+
+## Prevent accidental clears
+
+Some form converters return null when parsing fails. In a patch mutation,
+that can erase a saved value. Set `rejectNullEncoding: true` on the scalar
+and regenerate with the CLI or build_runner. In Dart, pass the same boolean
+to `ScalarMapping`.
+
+```yaml
+scalars:
+  SeatCount:
+    type: String
+    import: seats.dart
+    fromJsonFunctionName: readSeats
+    toJsonFunctionName: writeSeats
+    rejectNullEncoding: true
+```
+
+The [batch update](../example/patch/update.dart) uses a nullable `capacity`
+field. Run `dart run example/patch/update.dart` from the repository root.
+
+| Dart input | Effect with the check enabled |
+| --- | --- |
+| Omitted | Leave the key out. |
+| `Optional.value(null)` | Send an explicit null without calling the encoder. |
+| `Optional.value('120')` | Send the number `120`. |
+| `Optional.value('twelve')` | Reject the update before sending it. |
+
+The default is `false`, which allows a nullable position to accept an
+encoder's null result. Non-null positions always reject it. These rules
+also apply to list elements.
+
+When an encoder throws or returns a forbidden null, reading `variables`
+throws `ScalarEncodingException`, a subtype of `FormatException`.
+Its `scalar` identifies the GraphQL type. Its `path` uses the operation name,
+original variable and field names, and zero-based list indices. For example,
+`UpdateShows.$shows[1].capacity` points to the second show. Calling an input's
+`toJson()` directly starts the path with the GraphQL input type.
+
+The client reports `GraphQLProtocolException` at
+`GraphQLRequestStage.beforeSend` with the encoding exception as its cause.
+The encoding exception's own `cause` holds the original codec error, or
+null for a forbidden null result. Log the path and scalar name only.
+The original error may contain private input.
 
 ## Strict dates and times
 
@@ -128,20 +172,21 @@ The decoder takes a non-null JSON value and returns the mapped type. Its argumen
 
 Generated results, inputs and operations compare a custom scalar with the `==` of its Dart type. Types such as `DateTime` and `Uri` already define it. Lists and maps, including `Uint8List`, compare by their contents. Your own class needs `==` and `hashCode`. Without them, two results decoded from the same response are not equal.
 
-An operation compares its Dart inputs before serialization. Two `DateTime` values
-on the same calendar day can encode to the same date but compare unequal if
-the times differ. For a day-only model, compare and hash the same calendar
-fields you send. The [timetable models](../example/temporal/models.dart) use
-one record for both equality and encoding.
-
-The [timetable example](../example/temporal/adapted.dart) looks up a cached
-departure using a query restored from text. The original local time and the
-restored UTC midnight have the same calendar fields. The cache key includes
-the signed-in account because operation equality only sees the inputs.
+An operation compares Dart inputs before serialization. Two timestamps on
+the same calendar day can encode to the same date and still compare unequal.
+The [timetable models](../example/temporal/models.dart) keep timestamp equality.
+For cache lookups, the [timetable example](../example/temporal/adapted.dart)
+uses the date and minute sent to the server plus the signed-in account.
+A query restored at midnight then finds the original departure.
 
 ```dart
-typedef DepartureKey = ({String accountId, NextDeparture query});
-final departures = <DepartureKey, NextDepartureData>{};
+typedef DepartureKey = ({String accountId, String day, String after});
+
+DepartureKey departureKey(String accountId, NextDeparture query) => (
+  accountId: accountId,
+  day: writeDay(query.day),
+  after: writeClock(query.after),
+);
 ```
 
 Use the same account ID for the request and its cache entry. Clear that

@@ -1,0 +1,6 @@
+scalar SeatCount
+
+type Query { show(id: ID!): Show }
+type Mutation { updateShows(shows: [ShowPatch!]!): [Show!]! }
+type Show { id: ID! capacity: SeatCount }
+input ShowPatch { id: ID! capacity: SeatCount }

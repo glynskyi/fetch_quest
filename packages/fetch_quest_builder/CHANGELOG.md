@@ -1,3 +1,8 @@
+## 0.0.11
+
+- Generate path-aware scalar encoding errors with Fetch Quest 0.0.17. Set [`rejectNullEncoding: true`](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#prevent-accidental-clears) in the shared scalar mapping to protect nullable fields from accidental clears.
+- Verify that changing only `isOneOf` in an introspection snapshot triggers regeneration. Both check commands report stale output without writing files.
+
 ## 0.0.10
 
 - Generate sealed Dart models for GraphQL `@oneOf` inputs with Fetch Quest 0.0.16. The [example](https://github.com/glynskyi/fetch_quest/tree/main/packages/fetch_quest_builder/example) looks up a book by ID or ISBN.

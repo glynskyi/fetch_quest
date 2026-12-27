@@ -45,7 +45,14 @@ Future<void> main() async {
       );
     } on GraphQLProtocolException catch (error) {
       if (error.requestStage != GraphQLRequestStage.beforeSend) rethrow;
-      print('Invalid departure filter');
+      if (error.cause case ScalarEncodingException(
+        :final scalar,
+        :final path,
+      )) {
+        print('Invalid $scalar at $path');
+      } else {
+        rethrow;
+      }
     }
 
     try {

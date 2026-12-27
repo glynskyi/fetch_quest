@@ -12,6 +12,12 @@ final class const ScalarMapping({
   /// Library exporting [type]. Defaults to dart:core for common core types
   /// and to [import] for other types.
   final String? typeImport,
+
+  /// Reject a null encoder result even in nullable GraphQL positions.
+  ///
+  /// Non-null positions always reject null results. Omitted values and
+  /// explicit null inputs bypass the encoder regardless of this setting.
+  final bool rejectNullEncoding = false,
 }) {
   /// The resolved import URI for [type].
   String get typeLibrary =>

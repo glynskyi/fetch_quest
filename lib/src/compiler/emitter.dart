@@ -21,6 +21,27 @@ final class _Emitter {
   final _imports = <String, String>{};
   bool _usesScalarDecoder = false;
   bool _usesScalarEncoder = false;
+  bool _usesListEncoder = false;
+
+  // Follow reverse edges so recursive and shared inputs get paths, while
+  // input trees without mapped scalars keep their ordinary toJson calls.
+  late final _encodingTypes = _findEncodingTypes();
+  Set<String> _findEncodingTypes() {
+    if (_scalars.isEmpty) return const {};
+    final parents = <String, List<String>>{};
+    for (final input in program.inputs.entries) {
+      for (final field in input.value) {
+        (parents[baseType(field.type)] ??= []).add(input.key);
+      }
+    }
+    final pending = _scalars.keys.toList();
+    final types = <String>{};
+    while (pending.isNotEmpty) {
+      final name = pending.removeLast();
+      if (types.add(name)) pending.addAll(parents[name] ?? const []);
+    }
+    return types;
+  }
 
   // GraphQL names starting with an underscore are always renamed by _Names.
   String _prefix(String uri) =>
@@ -104,17 +125,45 @@ final class _Emitter {
     }
     for (final entry in program.inputs.entries) {
       _writeInput(
-        _inputs[entry.key]!,
+        entry.key,
         entry.value,
         oneOf: program.oneOfInputs.contains(entry.key),
       );
     }
     if (_usesScalarEncoder) {
-      _output.writeln();
-      _output.writeln('Object _encodedScalar(Object? value, String type) =>');
-      _output.writeln(
-        "    value ?? (throw FormatException('Non-null scalar \$type encoded as null.'));",
-      );
+      // Preserve the name of any generated Error class.
+      final error = _typeNames.isUsed('Error')
+          ? '${_prefix('dart:core')}.Error'
+          : 'Error';
+      _output.writeln('''
+Object? _encodeScalar<_T>(
+  _T value,
+  Object? Function(_T value) encode,
+  String scalar,
+  String Function() path, {
+  required bool rejectNull,
+}) {
+  final Object? encoded;
+  try {
+    encoded = encode(value);
+  } catch (cause, stack) {
+    $error.throwWithStackTrace(
+      fq.ScalarEncodingException(scalar: scalar, path: path(), cause: cause),
+      stack,
+    );
+  }
+  if (encoded == null && rejectNull) {
+    throw fq.ScalarEncodingException(scalar: scalar, path: path());
+  }
+  return encoded;
+}''');
+    }
+    if (_usesListEncoder) {
+      _output.writeln('''
+List<_R> _encodeList<_T, _R>(
+  List<_T> values,
+  _R Function(_T item, int index) encode,
+) => [for (var i = 0; i < values.length; i++) encode(values[i], i)];''');
     }
     if (_usesInt) {
       _output.writeln();
@@ -244,7 +293,12 @@ final class _Emitter {
     );
     _output.writeln();
     _output.writeln('  @override');
-    _writeSerialization('get variables', operation.variables, names);
+    _writeSerialization(
+      'get variables',
+      operation.variables,
+      names,
+      operation: operation.name,
+    );
     _output.writeln();
     _output.writeln('  @override');
     _output.writeln('  $resultName decode(Map<String, Object?> data) =>');
@@ -648,7 +702,12 @@ final class _Emitter {
     _output.writeln('  };');
   }
 
-  void _writeInput(String name, List<Parameter> fields, {required bool oneOf}) {
+  void _writeInput(
+    String schemaName,
+    List<Parameter> fields, {
+    required bool oneOf,
+  }) {
+    final name = _inputs[schemaName]!;
     final names = _memberNames(
       name,
       fields.map((field) => field.name),
@@ -659,15 +718,26 @@ final class _Emitter {
     );
     _output.writeln();
     if (oneOf) {
-      _writeOneOf(name, fields, names);
+      _writeOneOf(schemaName, fields, names);
       return;
     }
     _writeClass(name, _parameterMembers(fields, names));
-    _writeSerialization('toJson()', fields, names);
+    _writeSerialization(_inputSerializer(schemaName), fields, names);
     _output.writeln('}');
   }
 
-  void _writeOneOf(String name, List<Parameter> fields, _Names names) {
+  // Materialize the path only on failure. Public toJson calls start with
+  // the GraphQL input name, while nested calls inherit their caller's path.
+  String _inputSerializer(String schemaName) {
+    if (!_encodingTypes.contains(schemaName)) return 'toJson()';
+    _output.writeln(
+      '  Map<String, Object?> toJson() => _toJson(() => "$schemaName");',
+    );
+    return r'_toJson(String Function() $path)';
+  }
+
+  void _writeOneOf(String schemaName, List<Parameter> fields, _Names names) {
+    final name = _inputs[schemaName]!;
     final variants = <String, String>{
       for (final field in fields)
         field.name: _typeNames.claim(
@@ -677,6 +747,7 @@ final class _Emitter {
     };
     names.reserve(variants.values);
     _output.writeln('sealed class const $name() extends _Model<$name> {');
+    final serializer = _inputSerializer(schemaName);
     final bodies = StringBuffer();
     for (final field in fields) {
       final constructor = names.claim(field.name);
@@ -695,7 +766,7 @@ final class _Emitter {
       final dart = _dartType(type);
       _output.writeln('  const factory $constructor($dart value) = $variant;');
       final key = _nameLiteral(field.name);
-      final encoded = _encode(type, 'value');
+      final encoded = _encode(type, 'value', _inputPath(field.name));
       bodies
         ..writeln()
         ..writeln(
@@ -705,10 +776,10 @@ final class _Emitter {
         ..writeln('  List<Object?> get _values => [$key, value];')
         ..writeln()
         ..writeln('  @override')
-        ..writeln('  Map<String, Object?> toJson() => {$key: $encoded};')
+        ..writeln('  Map<String, Object?> $serializer => {$key: $encoded};')
         ..writeln('}');
     }
-    _output.writeln('  Map<String, Object?> toJson();');
+    _output.writeln('  Map<String, Object?> $serializer;');
     _output.writeln('}');
     _output.write(bodies);
   }
@@ -755,8 +826,9 @@ final class _Emitter {
   void _writeSerialization(
     String declaration,
     List<Parameter> parameters,
-    _Names names,
-  ) {
+    _Names names, {
+    String? operation,
+  }) {
     if (parameters.isEmpty) {
       _output.writeln('  Map<String, Object?> $declaration => const {};');
       return;
@@ -765,15 +837,18 @@ final class _Emitter {
     for (final parameter in parameters) {
       final name = names[parameter.name];
       final key = _nameLiteral(parameter.name);
+      final path = operation == null
+          ? _inputPath(parameter.name)
+          : '$operation.\\\$${parameter.name}';
       if (_isOptional(parameter)) {
         final local = name == 'value' ? r'$value' : 'value';
         final pattern = name == 'value'
             ? 'value: final $local'
             : ':final value';
         _output.writeln('    if ($name case fq.Present($pattern))');
-        _output.writeln('      $key: ${_encode(parameter.type, local)},');
+        _output.writeln('      $key: ${_encode(parameter.type, local, path)},');
       } else {
-        _output.writeln('    $key: ${_encode(parameter.type, name)},');
+        _output.writeln('    $key: ${_encode(parameter.type, name, path)},');
       }
     }
     _output.writeln('  };');
@@ -794,30 +869,47 @@ final class _Emitter {
     }
   }
 
-  String _encode(TypeNode type, String value) {
+  String _inputPath(String field) => '\${\$path()}.$field';
+
+  String _encode(TypeNode type, String value, String path, [int depth = 0]) {
     final base = baseType(type);
-    final scalar = _scalars[base];
-    final encode = scalar == null
-        ? _numberCheck(base)
-        : '${_prefix(scalar.import)}.${scalar.toJsonFunctionName}';
-    if (encode == null &&
+    final access = type.isNonNull ? '.' : '?.';
+    String checked(String call) =>
+        type.isNonNull ? call : '$value == null ? null : $call';
+    if (_encodingTypes.contains(base)) {
+      if (type is ListTypeNode) {
+        _usesListEncoder = true;
+        final item = _encode(
+          type.type,
+          'item',
+          '$path[\$index$depth]',
+          depth + 1,
+        );
+        return checked('_encodeList($value, (item, index$depth) => $item)');
+      }
+      if (_scalars[base] case final scalar?) {
+        _usesScalarEncoder = true;
+        final encode = '${_prefix(scalar.import)}.${scalar.toJsonFunctionName}';
+        return checked(
+          '_encodeScalar($value, $encode, "$base", () => "$path", '
+          'rejectNull: ${type.isNonNull || scalar.rejectNullEncoding})',
+        );
+      }
+      return '$value${access}_toJson(() => "$path")';
+    }
+
+    final check = _numberCheck(base);
+    if (check == null &&
         !_inputs.containsKey(base) &&
         !_enums.containsKey(base)) {
       return value;
     }
-    if (type is NamedTypeNode && encode != null) {
-      final call = '$encode($value)';
-      if (type.isNonNull && scalar != null) {
-        _usesScalarEncoder = true;
-        return '_encodedScalar($call, ${_nameLiteral(base)})';
-      }
-      return type.isNonNull ? call : '$value == null ? null : $call';
+    if (type is NamedTypeNode && check != null) {
+      return checked('$check($value)');
     }
-
-    final access = type.isNonNull ? '.' : '?.';
     return switch (type) {
       ListTypeNode(:final type) =>
-        '$value${access}map((item) => ${_encode(type, 'item')}).toList()',
+        '$value${access}map((item) => ${_encode(type, 'item', path)}).toList()',
       NamedTypeNode() when _inputs.containsKey(base) =>
         '$value${access}toJson()',
       NamedTypeNode() => '$value${access}value',
@@ -966,6 +1058,10 @@ final class _Names {
   final _assigned = <String, String>{};
 
   Iterable<String> get spellings => _assigned.values;
+
+  // Separate GraphQL namespaces can claim the same name more than once.
+  // _assigned holds only the latest spelling, while _used keeps all of them.
+  bool isUsed(String spelling) => _used.contains(spelling);
 
   String operator [](String name) => _assigned[name]!;
 

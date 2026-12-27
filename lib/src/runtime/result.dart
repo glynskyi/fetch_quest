@@ -240,6 +240,38 @@ final class GraphQLTransportException implements Exception {
   }
 }
 
+/// A generated operation could not encode a mapped scalar input.
+///
+/// When using the client, look for this in [GraphQLProtocolException.cause]
+/// at [GraphQLRequestStage.beforeSend]. The message includes the schema name
+/// and field path without formatting the input value or original exception.
+final class ScalarEncodingException extends FormatException {
+  /// Reports a thrown encoder error or an unexpected null result.
+  ScalarEncodingException({
+    required this.scalar,
+    required this.path,
+    this.cause,
+  }) : super(
+         cause == null
+             ? 'Scalar $scalar encoded as null at $path.'
+             : 'Failed to encode scalar $scalar at $path.',
+       );
+
+  /// The custom GraphQL scalar name.
+  final String scalar;
+
+  /// GraphQL variable and field names, including zero-based list indices.
+  /// A standalone input object's path starts with its GraphQL type.
+  final String path;
+
+  /// The original error, or null if the encoder returned an unexpected null.
+  /// The original error may contain private input values.
+  final Object? cause;
+
+  @override
+  String toString() => 'ScalarEncodingException: $message';
+}
+
 /// A request encoding failure, invalid response, or operation decoding failure.
 final class GraphQLProtocolException implements Exception {
   /// Creates a protocol failure with an optional underlying cause.

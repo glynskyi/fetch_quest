@@ -1,3 +1,10 @@
+## 0.0.17
+
+- Find the failing scalar in a batch update. Generated encoders now throw `ScalarEncodingException` with the GraphQL scalar name, a path such as `UpdateShows.$shows[1].capacity` and the original cause if the codec threw. The client exposes this exception through `GraphQLProtocolException.cause` before sending.
+- Set [`rejectNullEncoding: true`](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#prevent-accidental-clears) on a scalar to prevent a failed conversion from clearing a nullable field. Explicit null and omission still work. Regenerate to apply these checks.
+- Use [account-specific calendar keys](https://github.com/glynskyi/fetch_quest/blob/main/example/temporal/adapted.dart) with timestamp-based models and [cancel a subscription at sign-out](https://github.com/glynskyi/fetch_quest/blob/main/example/recovery.dart) while a snapshot is pending.
+- For build_runner, use [fetch_quest_builder 0.0.11](https://pub.dev/packages/fetch_quest_builder/versions/0.0.11).
+
 ## 0.0.16
 
 - Generate sealed Dart choices for [OneOf inputs](https://github.com/glynskyi/fetch_quest/blob/main/README.md#oneof-inputs). Validate schema definitions, defaults, input literals and variable types, including choices nested in lists.

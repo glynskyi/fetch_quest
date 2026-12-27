@@ -10,8 +10,8 @@ Use Flutter 3.50.0 or later with Dart 3.14 or later. Run these commands
 from the package root.
 
 ```sh
-flutter pub add 'fetch_quest:^0.0.16'
-flutter pub add 'dev:fetch_quest_builder:^0.0.10' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'fetch_quest:^0.0.17'
+flutter pub add 'dev:fetch_quest_builder:^0.0.11' 'dev:build_runner:^2.16.2+1'
 ```
 
 Create `lib/graphql/schema.graphql` with `type Query { title: String! }` and
@@ -87,10 +87,16 @@ stay the same. For example, Fetch Quest 0.0.8 added signed 32-bit checks
 for GraphQL `Int` fields. Update the core and builder constraints together
 and run `flutter pub get`.
 
-If `--only-check` reports `I lib/api.fetch_quest.dart`, the file differs
-from the expected output. An `M` means the file is missing. Both cases
-return exit code 1 and leave the file unchanged or absent, even if the
-runner prints `wrote 1 output`.
+A change to introspection metadata alone can also make a library stale.
+For example, switching `BookKey.isOneOf` from `false` to `true` in a JSON
+snapshot replaces an ordinary input class with a sealed choice, even
+when the input fields and operations stay the same.
+
+Use the exit code and file diagnostics in CI. With `--only-check`, the
+runner can print `wrote 1 output` when it computed a replacement in memory.
+`I lib/api.fetch_quest.dart` means the file differs from the expected output.
+An `M` means the file is missing. Both cases return exit code 1 and leave
+the file unchanged or absent. The CLI's `--check` also leaves files untouched.
 
 To find the first differing line before regenerating, run the CLI against
 the same manifest.

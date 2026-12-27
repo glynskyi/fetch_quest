@@ -266,17 +266,46 @@ The first sample wins a tie. If corrections can share a timestamp, request
 a server revision to break ties. If null means deletion, keep a timestamp
 for the deletion so an older value cannot reappear.
 
-Cancel the listener before switching rides or signing out. The
-[loopback test](../test/recovery_web_socket_test.dart) checks that the
-server receives `complete` when the listener stops after four states.
 The [manual refresh example](../example/readings.dart) also shows how to
 handle overlapping reads with `onResubscribe`. A second query supersedes an
 earlier failure, but either query can still supply a newer reading.
 
+### Sign out while a snapshot is pending
+
+Keep the listener returned by `watchRide(client, id).listen(...)`. On
+sign-out, await cancellation before changing credentials. The
+[ride example](../example/recovery.dart) uses a dedicated client with one
+listener per session.
+
+```dart
+Future<void> signOut(
+  GraphQLClient client,
+  StreamSubscription<Readings> listener,
+) async {
+  try {
+    await listener.cancel();
+  } finally {
+    client.close();
+  }
+}
+```
+
+Cancellation discards buffered events, stops retries and signals the
+pending read to abort. A transport may still finish that read. Its result
+won't reach the canceled listener. If your own handler awaits other work,
+check that the session is still current before writing to a cache or view.
+
+Clear the old account's state and [cache entries](scalars.md#comparing-values).
+Start a fresh watch with the next account's credentials for both HTTP and
+WebSocket, even when the ride ID is unchanged. The
+[loopback test](../test/recovery_web_socket_test.dart) verifies that the old
+socket receives `complete` and that neither a buffered event nor a late
+snapshot appears in the new session.
+
 ```sh
 dart run example/recovery.dart
 dart run example/readings.dart
-dart test test/readings_test.dart test/recovery_web_socket_test.dart
+dart test test/readings_test.dart test/recovery_test.dart test/recovery_web_socket_test.dart
 ```
 
 ## Lifecycle and errors

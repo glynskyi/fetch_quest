@@ -11,9 +11,13 @@ const _schema = '''
   scalar Tag
   scalar Metadata
   scalar Unused
-  input Filter { dates: [[Instant]] last: Instant value: Counter tags: [Tag] }
+  # The operation Error already owns this name. Both must compile alongside
+  # the generated call to dart:core Error.throwWithStackTrace.
+  input Error { tag: Tag! }
+  input Filter { error: Error dates: [[Instant]] last: Instant value: Counter tags: [Tag] toJson: [[Tag]] }
   type Query {
     event(at: Instant! before: Instant filter: Filter data: Bytes count: Counter!): Event!
+    search(tag: Tag, filter: Filter): Boolean!
   }
   type Event { time: Instant! dates: [[Instant]] data: Bytes value: Counter! raw: Metadata score: Float tag: Tag! tags: [Tag] }
 ''';
@@ -23,6 +27,7 @@ const _query = r'''
       time dates data value raw score tag tags
     }
   }
+  query Error($class: Tag, $filter: Filter) { search(tag: $class, filter: $filter) }
 ''';
 const _instant = ScalarMapping(
   type: 'DateTime',
@@ -50,6 +55,7 @@ const _scalars = {
     import: 'codecs.dart',
     fromJsonFunctionName: 'readTag',
     toJsonFunctionName: 'writeTag',
+    rejectNullEncoding: true,
   ),
   'Unused': ScalarMapping(
     type: 'Unused',
@@ -177,7 +183,16 @@ Counter readCounter(int wire) => Counter(wire);
 int writeCounter(Counter counter) => counter.value;
 extension type const Tag(String value) {}
 Tag readTag(dynamic wire) => Tag(wire as String);
-dynamic writeTag(Tag tag) => tag.value;
+int writes = 0;
+final failure = ArgumentError('private converter detail');
+dynamic writeTag(Tag tag) {
+  writes++;
+  return switch (tag.value) {
+    'private-null' => null,
+    'private-failure' => throw failure,
+    _ => tag.value,
+  };
+}
 ''';
 
 const _runner = r'''
@@ -226,5 +241,43 @@ void main() {
   assert(bytes!.last == 2 && count.value == 2);
   assert(event.score is double && jsonEncode(event.raw) == '{"key":"value"}');
   assert(minimal.decode({'event': {'time': iso, 'value': 0, 'tag': 'first'}}).event.dates == null);
+
+  writes = 0;
+  assert(const api.Error().variables.isEmpty);
+  const explicit = api.Error(
+    class2: Optional.value(null),
+    filter: Optional.value(api.Filter(toJson2: Optional.value([null, [null]]))),
+  );
+  assert(jsonEncode(explicit.variables) ==
+      '{"class":null,"filter":{"toJson":[null,[null]]}}');
+  assert(writes == 0);
+
+  const nested = api.Filter(
+    toJson2: Optional.value([null, [Tag('ok'), null, Tag('private-failure')]]),
+  );
+  const nullResult = api.Filter(
+    toJson2: Optional.value([[null, Tag('private-null')]]),
+  );
+  for (final (encode, path, cause) in [
+    (() => const api.Error(class2: Optional.value(Tag('private-null'))).variables,
+     r'Error.$class', null),
+    (() => const api.Error(filter: Optional.value(nested)).variables,
+     r'Error.$filter.toJson[1][2]', failure),
+    (() => const api.Error(filter: Optional.value(nullResult)).variables,
+     r'Error.$filter.toJson[0][1]', null),
+    (nested.toJson, 'Filter.toJson[1][2]', failure),
+  ]) {
+    try {
+      encode();
+      throw StateError('Expected encoding to fail at $path');
+    } on ScalarEncodingException catch (error, stack) {
+      assert(error.scalar == 'Tag' && error.path == path);
+      assert(identical(error.cause, cause));
+      assert(!error.toString().contains('private'));
+      assert(error.message.contains(path));
+      if (cause != null) assert(stack.toString().contains('writeTag'));
+    }
+  }
+  assert(writes == 6);
 }
 ''';

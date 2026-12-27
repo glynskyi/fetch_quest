@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:fetch_quest/config.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -56,9 +57,52 @@ void main() {
     expect(file('output.dart').readAsStringSync(), generated);
   });
 
+  test('null rejection is a per-scalar opt-in with a boolean value', () {
+    final entries = parseScalarMappings(
+      '$_config    rejectNullEncoding: true\n'
+      '  Other:\n'
+      '    type: String\n'
+      '    import: codecs.dart\n'
+      '    fromJsonFunctionName: readText\n'
+      '    toJsonFunctionName: writeText\n',
+    );
+    expect(entries['Timestamp']!.rejectNullEncoding, isTrue);
+    expect(entries['Other']!.rejectNullEncoding, isFalse);
+  });
+
+  test(
+    'changing only rejectNullEncoding invalidates nullable input output',
+    () async {
+      file('schema.graphql').writeAsStringSync(
+        'scalar Timestamp type Query { next(after: Timestamp): String }',
+      );
+      file('query.graphql').writeAsStringSync(
+        r'query Find($after: Timestamp) { next(after: $after) }',
+      );
+      final yaml = file('scalars.yaml');
+      yaml.writeAsStringSync(_config);
+      expect((await run()).exitCode, 0);
+      final before = file('output.dart').readAsBytesSync();
+      yaml.writeAsStringSync('$_config    rejectNullEncoding: false\n');
+      expect((await run(check: true)).exitCode, 0);
+      yaml.writeAsStringSync('$_config    rejectNullEncoding: true\n');
+      expect((await run(validate: true)).exitCode, 0);
+      expect((await run(check: true)).exitCode, 1);
+      expect(file('output.dart').readAsBytesSync(), before);
+      expect((await run()).exitCode, 0);
+      expect(file('output.dart').readAsBytesSync(), isNot(before));
+      expect((await run(check: true)).exitCode, 0);
+    },
+  );
+
   test('CLI rejects invalid YAML and mapping properties', () async {
     for (final (source, diagnostic) in [
       ('scalars: [', 'scalars.yaml'),
+      for (final value in ['"true"', 'null', '0', '[]'])
+        (
+          '$_config    rejectNullEncoding: $value\n',
+          'scalars.Timestamp.rejectNullEncoding',
+        ),
       ('scalars: {Timestamp: {type: DateTime}}', 'scalars.Timestamp.import'),
       (_config.replaceFirst('typeImport:', 'wrong:'), 'wrong'),
       (_config.replaceFirst('Timestamp:', 'Query:'), 'Query'),

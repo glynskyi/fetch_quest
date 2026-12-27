@@ -1,0 +1,7 @@
+scalars:
+  SeatCount:
+    type: String
+    import: seats.dart
+    fromJsonFunctionName: readSeats
+    toJsonFunctionName: writeSeats
+    rejectNullEncoding: true

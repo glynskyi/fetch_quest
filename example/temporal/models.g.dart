@@ -22,8 +22,8 @@ final class const NextDeparture({
 
   @override
   Map<String, Object?> get variables => {
-    "day": _encodedScalar(_scalar0.writeDay(day), "Date"),
-    "after": _encodedScalar(_scalar0.writeClock(after), "Time"),
+    "day": _encodeScalar(day, _scalar0.writeDay, "Date", () => "NextDeparture.\$day", rejectNull: true),
+    "after": _encodeScalar(after, _scalar0.writeClock, "Time", () => "NextDeparture.\$after", rejectNull: true),
   };
 
   @override
@@ -71,7 +71,7 @@ final class const WatchDepartures({
 
   @override
   Map<String, Object?> get variables => {
-    "day": _encodedScalar(_scalar0.writeDay(day), "Date"),
+    "day": _encodeScalar(day, _scalar0.writeDay, "Date", () => "WatchDepartures.\$day", rejectNull: true),
   };
 
   @override
@@ -104,9 +104,27 @@ final class const WatchDeparturesDataDepartureChanged({
         time: _decodeScalar(data["time"], _scalar0.readClock),
       );
 }
-
-Object _encodedScalar(Object? value, String type) =>
-    value ?? (throw FormatException('Non-null scalar $type encoded as null.'));
+Object? _encodeScalar<_T>(
+  _T value,
+  Object? Function(_T value) encode,
+  String scalar,
+  String Function() path, {
+  required bool rejectNull,
+}) {
+  final Object? encoded;
+  try {
+    encoded = encode(value);
+  } catch (cause, stack) {
+    Error.throwWithStackTrace(
+      fq.ScalarEncodingException(scalar: scalar, path: path(), cause: cause),
+      stack,
+    );
+  }
+  if (encoded == null && rejectNull) {
+    throw fq.ScalarEncodingException(scalar: scalar, path: path());
+  }
+  return encoded;
+}
 
 _R _decodeScalar<_T extends Object, _R>(
   Object? value,

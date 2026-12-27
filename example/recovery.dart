@@ -20,6 +20,19 @@ Stream<Readings> watchRide(GraphQLClient client, String id) {
   );
 }
 
+/// Await this before replacing the account's credentials or starting a new ride.
+/// This client belongs to one session with a single ride listener.
+Future<void> signOut(
+  GraphQLClient client,
+  StreamSubscription<Readings> listener,
+) async {
+  try {
+    await listener.cancel();
+  } finally {
+    client.close();
+  }
+}
+
 Json _sample(int time, int value) => {'elapsedMs': time, 'value': value};
 
 Json _readings(Json fields) => {
@@ -81,8 +94,7 @@ Future<void> main() async {
   try {
     await done.future;
   } finally {
-    await listener.cancel();
-    client.close();
+    await signOut(client, listener);
     await server.events.close();
   }
 }

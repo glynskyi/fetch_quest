@@ -20,5 +20,6 @@ export 'src/runtime/result.dart'
         GraphQLResponseException,
         GraphQLResult,
         GraphQLTimeoutPhase,
-        GraphQLTransportException;
+        GraphQLTransportException,
+        ScalarEncodingException;
 export 'src/runtime/web_socket.dart' show WebSocketSubscriptionTransport;

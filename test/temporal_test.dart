@@ -156,22 +156,33 @@ void main() {
     test(
       'bad variables fail before a request or subscription starts',
       () async {
-        final invalidVariable = isA<GraphQLProtocolException>()
-            .having(
-              (e) => e.requestStage,
-              'stage',
-              GraphQLRequestStage.beforeSend,
-            )
-            .having((e) => e.cause, 'cause', isA<ArgumentError>());
+        Matcher invalidVariable(String scalar, String path) =>
+            isA<GraphQLProtocolException>()
+                .having(
+                  (e) => e.requestStage,
+                  'stage',
+                  GraphQLRequestStage.beforeSend,
+                )
+                .having(
+                  (e) => e.cause,
+                  'cause',
+                  isA<ScalarEncodingException>()
+                      .having((e) => e.scalar, 'scalar', scalar)
+                      .having((e) => e.path, 'path', path)
+                      .having((e) => e.cause, 'original', isArgumentError),
+                );
         await expectLater(
           client.execute(
             NextDeparture(day: day, after: const Duration(hours: 24)),
           ),
-          throwsA(invalidVariable),
+          throwsA(invalidVariable('Time', r'NextDeparture.$after')),
         );
         await expectLater(
           client.subscribe(WatchDepartures(day: DateTime(2040))),
-          emitsInOrder([emitsError(invalidVariable), emitsDone]),
+          emitsInOrder([
+            emitsError(invalidVariable('Date', r'WatchDepartures.$day')),
+            emitsDone,
+          ]),
         );
         expect(server.requests, isEmpty);
       },

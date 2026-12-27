@@ -212,5 +212,46 @@ String writeDate(DateTime value) => value.toIso8601String();
   if (outputBytes() != bytes) {
     throw StateError('CLI and builder produced different bytes');
   }
+
+  // Use the public lookup example in the same incremental build graph. Once
+  // the ordinary input is built, only the snapshot's isOneOf flag changes.
+  File lookup(String name) => File(p.join(root, 'example', 'lookup', name));
+  final snapshot = file('lib/schema.json');
+  final oneOf = lookup('schema.json').readAsStringSync();
+  final ordinary = oneOf.replaceFirst(
+    RegExp(r'"isOneOf"\s*:\s*true'),
+    '"isOneOf": false',
+  );
+  snapshot.writeAsStringSync(ordinary);
+  lookup('lookup.graphql').copySync(file('lib/lookup.graphql').path);
+  file(manifest).writeAsStringSync('''
+schema: lib/schema.json
+operations: [lib/lookup.graphql]
+''');
+  final input = generate();
+  final inputBytes = outputBytes();
+  if (!input.contains('final class const BookKey(')) {
+    throw StateError('Expected an ordinary BookKey input');
+  }
+  run(check);
+
+  snapshot.writeAsStringSync(oneOf);
+  checkStale(input);
+  final choice = generate(timing: 'Enable isOneOf');
+  if (!choice.contains('sealed class const BookKey(') ||
+      !choice.contains('= BookKeyId;') ||
+      !choice.contains('= BookKeyIsbn;')) {
+    throw StateError('Expected a sealed BookKey with id and isbn choices');
+  }
+  run(check);
+  run([dart, 'analyze', '--fatal-infos', 'lib']);
+
+  snapshot.writeAsStringSync(ordinary);
+  checkStale(choice);
+  generate(timing: 'Disable isOneOf');
+  if (outputBytes() != inputBytes) {
+    throw StateError('Restoring isOneOf did not restore the original bytes');
+  }
+  run(check);
   stdout.writeln('Builder checks passed (build_runner $runner).');
 }
