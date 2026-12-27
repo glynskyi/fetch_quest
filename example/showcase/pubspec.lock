@@ -165,18 +165,18 @@ packages:
     dependency: "direct main"
     description:
       name: fetch_quest
-      sha256: dec3c4dca9a47e183be3bd5036aa9c9db60ce3399eceda3669450ace3739ee7b
+      sha256: "6c14024c7bf9d860d1c533be888accf31d3ac53c71df2d058e87929be53b466c"
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.19"
+    version: "0.0.20"
   fetch_quest_builder:
     dependency: "direct dev"
     description:
       name: fetch_quest_builder
-      sha256: c690e55e8878b63564ddf377683cec82d21980b69843452ad0c359f4957f2afd
+      sha256: "006288dc33ffb318580f21a35b392c41f7bc8de3cbf28af5e47ea250fc90ff58"
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.13"
+    version: "0.0.14"
   file:
     dependency: transitive
     description:
