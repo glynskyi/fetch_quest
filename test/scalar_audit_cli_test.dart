@@ -291,6 +291,12 @@ scalars: scalars.yaml
       expect(await validateJson(args, exit: 1), {
         'version': 1,
         'status': 'invalid',
+        'error': {
+          'code': 'graphqlValidation',
+          'file': 'query.graphql',
+          'line': 1,
+          'column': 16,
+        },
         'metadataWarnings': valid['metadataWarnings'],
         'summary': null,
         'scalarAudit': null,
@@ -322,7 +328,16 @@ scalars: scalars.yaml
           'schema.graphql',
           'query.graphql',
         ], exit: 1),
-        failure,
+        {
+          ...failure,
+          'error': {
+            'code': 'invalidEnumDefault',
+            'file': 'query.graphql',
+            'line': 1,
+            'column': 22,
+            'owner': r'Check.$access',
+          },
+        },
       );
       file('schema.json')
           .writeAsStringSync('{"errors":[{"message":"private response"}]}');
@@ -332,20 +347,168 @@ scalars: scalars.yaml
           'schema.json',
           'query.graphql',
         ], exit: 1),
-        failure,
+        {
+          ...failure,
+          'error': {'code': 'invalidIntrospection', 'file': 'schema.json'},
+        },
       );
       file('scalars.yaml').writeAsStringSync('scalars: [private value');
-      expect(
-        await validateJson([..._manifest, '--audit-scalars'], exit: 1),
-        failure,
-      );
+      expect(await validateJson([..._manifest, '--audit-scalars'], exit: 1), {
+        ...failure,
+        'error': {
+          'code': 'invalidScalarMapping',
+          'file': 'scalars.yaml',
+          'line': 1,
+          'column': 24,
+        },
+      });
       file('scalars.yaml').deleteSync();
       expect(await validateJson(_manifest, exit: 1), {
         ...failure,
         'status': 'inputError',
+        'error': {'code': 'inputError', 'file': 'scalars.yaml'},
       });
     },
   );
+
+  test(
+    'converted SDL uses its own coordinates and the original file',
+    () async {
+      final snapshot = file('schema.json')
+        ..writeAsStringSync(r'''
+{"__schema":{"queryType":{"name":"Catalog"},"directives":[],"types":[
+  {"name":"Catalog","kind":"OBJECT","interfaces":[],"fields":[
+    {"name":"title","type":{"name":"String"},"args":[
+      {"name":"style","type":{"name":"Format"},"defaultValue":"\"PRIVATE\""}
+    ]}
+  ]},
+  {"name":"Format","kind":"ENUM","enumValues":[{"name":"PRIVATE"}]}
+]}}
+''');
+      final args = ['--schema', snapshot.path, 'query.graphql'];
+      final report = await validateJson(args, exit: 1);
+      expect(report['error'], {
+        'code': 'invalidEnumDefault',
+        'file': 'schema.json',
+        'line': 6,
+        'column': 9,
+        'convertedSdl': true,
+        'owner': 'Catalog.title(style:)',
+      });
+      expect(report['metadataWarnings'], isNotEmpty);
+      expect(jsonEncode(report), isNot(contains('PRIVATE')));
+      expect(jsonEncode(report), isNot(contains(workspace.path)));
+      final plain = await cli(workspace, ['validate', ...args]);
+      expect(plain.stderr, contains('schema.json (converted SDL):6:9:'));
+      expect(plain.stderr, contains('Use PRIVATE without quotes.'));
+      snapshot.renameSync(file('token=secret.json').path);
+      file('calendar.fetch_quest.yaml').writeAsStringSync(
+        'schema: token=secret.json\noperations: [query.graphql]',
+      );
+      final hidden = await validateJson(_manifest, exit: 1);
+      expect(hidden['error'], isNot(contains('file')));
+      expect(hidden['metadataWarnings'], isNotEmpty);
+      expect(jsonEncode(hidden), isNot(contains('secret')));
+    },
+  );
+
+  test(
+    'nested defaults identify fields and indices without literals',
+    () async {
+      const schema = '''
+enum Access { PRIVATE }
+input Rule { allowed: [Access!], count: Int! }
+type Query { available(rules: [Rule!]): Boolean }
+''';
+      const args = ['--schema', 'schema.graphql', 'query.graphql'];
+      for (final (source, code, owner) in [
+        (
+          'input Options { rules: [Rule!] = [{\n  allowed: [PRIVATE, "PRIVATE"], count: 1}] }',
+          'invalidEnumDefault',
+          'Options.rules[0].allowed[1]',
+        ),
+        (
+          'directive @filter(rules: [Rule!] = [{\n  allowed: [null], count: 1}]) on FIELD',
+          'invalidEnumDefault',
+          '@filter(rules:)[0].allowed[0]',
+        ),
+        (
+          'input Options { rules: [Rule!] = [{\n  count: "secret"}] }',
+          'invalidDefault',
+          'Options.rules[0].count',
+        ),
+        (
+          'input Options { rules: [Rule!] = [{\n  privateKey: "secret"}] }',
+          'invalidDefault',
+          'Options.rules[0]',
+        ),
+      ]) {
+        file('schema.graphql').writeAsStringSync('$schema$source');
+        final report = await validateJson(args, exit: 1);
+        expect(report['error'], {
+          'code': code,
+          'file': 'schema.graphql',
+          'line': 5,
+          'column': 3,
+          'owner': owner,
+        });
+      }
+      file('schema.graphql').writeAsStringSync(schema);
+      file('query.graphql').writeAsStringSync(r'''
+query Find($rules: [Rule!] = [{
+  allowed: [PRIVATE, UNDECLARED], count: 1
+}]) { available(rules: $rules) }
+''');
+      final report = await validateJson(args, exit: 1);
+      expect(report['error'], {
+        'code': 'invalidEnumDefault',
+        'file': 'query.graphql',
+        'line': 2,
+        'column': 3,
+        'owner': r'Find.$rules[0].allowed[1]',
+      });
+    },
+  );
+
+  test('syntax failures distinguish files from source excerpts', () async {
+    file('query.graphql').writeAsStringSync('query Read {\n  "private"\n}');
+    final syntax = await validateJson(_manifest, exit: 1);
+    expect(syntax['error'], {
+      'code': 'graphqlSyntax',
+      'file': 'query.graphql',
+      'line': 2,
+      'column': 3,
+    });
+    file('calendar.fetch_quest.yaml').writeAsStringSync('private: secret');
+    final config = await validateJson(_manifest, exit: 1);
+    expect(config['error'], {
+      'code': 'invalidConfig',
+      'file': 'calendar.fetch_quest.yaml',
+    });
+  });
+
+  test('file labels omit suspicious paths and retain Unicode names', () async {
+    for (final name in [
+      'private\nname',
+      'private\u2028name',
+      'private\u2029name',
+      'user@secret.io',
+      'schema?token=secret',
+      'secret%2Fvalue',
+      'schema#secret',
+    ]) {
+      final report = await validateJson([
+        '--schema',
+        name,
+        'query.graphql',
+      ], exit: 1);
+      expect(report['error'], {'code': 'inputError'}, reason: name);
+    }
+    const name = 'книги читача.graphql';
+    file(name).writeAsStringSync('query Read { missing }');
+    final report = await validateJson([..._direct, name], exit: 1);
+    expect(report['error'], containsPair('file', name));
+  });
 
   test('generate rejects validation flags', () async {
     for (final flag in [

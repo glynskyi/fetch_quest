@@ -189,7 +189,8 @@ fields. The `status` string determines the exit code.
 
 `summary` contains integer counts of operations, named fragments and
 distinct document files. Both `summary` and `scalarAudit` are null for
-`invalid` and `inputError`. The `metadataWarnings` array holds strings
+`invalid` and `inputError`. These statuses include a [validation error](validation.md)
+with a stable code and optional location. The `metadataWarnings` array holds strings
 about missing introspection metadata, including warnings issued before a
 later error. Their wording can change. They never change the exit code.
 
@@ -210,6 +211,47 @@ Reports include file paths and GraphQL names. JSON mode omits source text,
 literal values, codec details and raw error messages. Run without `--json`
 locally for detailed diagnostics. Help and command-line usage errors remain
 plain text. Usage errors exit with status 64.
+
+### Compare scalar findings in CI
+
+Use the grouped summary for review. A fourth field can move while the count
+and all three examples stay the same. To catch that change during a migration,
+compare **every finding** with a reviewed baseline.
+
+Copy [scalar_baseline.dart](../example/scalar_baseline.dart) to
+`tool/scalar_baseline.dart` in your project. Run this Bash step from the
+package root with your manifest. On the first run, leave off the `diff` line.
+
+```bash
+set -eo pipefail
+config=lib/books/api.fetch_quest.yaml
+dart run fetch_quest validate --config "$config" --json --audit-scalars |
+  dart run tool/scalar_baseline.dart > .dart_tool/scalar-risks.txt
+dart run fetch_quest validate --config "$config" --group-scalars
+diff -u scalar-risks.txt .dart_tool/scalar-risks.txt
+```
+
+Review the rows, copy `.dart_tool/scalar-risks.txt` to `scalar-risks.txt`
+and commit that baseline alongside the script. Keep the baseline and CI logs
+private if GraphQL names are sensitive. The script sorts by the full path
+(including the operation and variable) and scalar name. It stores no request
+values, source text, codec details or file paths. A field move looks like this.
+
+```diff
+-Find.$slots[].sent Timestamp
++Find.$slots[].received Timestamp
+```
+
+With `pipefail`, a failed validation or conversion stops the step before the
+comparison. The script also rejects unsupported versions, skipped or grouped
+audits, and inconsistent counts. Only a successful detailed audit with zero
+findings produces a valid empty baseline.
+
+The diff fails CI on both additions and removals. Enabling
+`rejectNullEncoding` removes every row for that mapping. Review those
+deletions and update the baseline in the same change. Once the baseline is
+empty, use `--fail-on-scalar-risk` and keep the separate `generate --check`
+step to catch stale code.
 
 ## Strict dates and times
 

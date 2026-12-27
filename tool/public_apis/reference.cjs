@@ -20,7 +20,7 @@ function catalog(info) {
   return copy;
 }
 
-const cases = require('./cases.json');
+const cases = require('./cases.json').filter(c => fs.existsSync('cache/' + (c.schema ?? c.id) + '.intro'));
 const sources = new Map();
 for (const c of cases) {
   const base = 'cache/' + c.id;

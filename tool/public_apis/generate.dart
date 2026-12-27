@@ -3,13 +3,11 @@ import 'dart:io';
 
 import 'package:fetch_quest/generator.dart';
 
-import 'shared.dart';
-
-void main() {
-  for (final id in cases.keys) {
+void main(List<String> ids) {
+  for (final id in ids) {
     final path = 'lib/$id';
     var schema = '$path/schema.json';
-    final query = File('$path/read.graphql').readAsStringSync();
+    late final query = File('$path/read.graphql').readAsStringSync();
     final record = <String, dynamic>{};
     var allowDeprecated = false;
     String compile(UnknownEnumPolicy policy) => generateSources(
@@ -43,8 +41,8 @@ void main() {
           rethrow;
         }
       }
-      for (final policy in UnknownEnumPolicy.values) {
-        final code = compile(policy);
+      final outputs = {for (final p in UnknownEnumPolicy.values) p: compile(p)};
+      for (final MapEntry(key: policy, value: code) in outputs.entries) {
         record[policy.name] = utf8.encode(code).length;
         if (policy == UnknownEnumPolicy.reject) {
           File('cache/$id.expected').writeAsStringSync(code);

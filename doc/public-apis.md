@@ -225,9 +225,11 @@ bash tool/public_apis/run.sh
 
 The runner creates a new temporary consumer and prints its path. Review
 `tool/public_apis/cases.json` for the endpoints, exact operations, variables,
-probe paths and service-specific headers. Public services can
-change data, schemas and availability. Run sparingly. The runner stops after
-a failed required stage. Optional metadata failures are reported separately.
+probe paths and service-specific headers. Public services can change data,
+schemas and availability. Run sparingly. The registry permits only named
+queries. The runner never retries a request. After HTTP 429 or a
+`Retry-After` header, it skips further requests to that host for the rest
+of the run.
 
 1. Execute each raw query and download the standard introspection result once
    per API. Check advertised metadata separately.
@@ -242,6 +244,27 @@ a failed required stage. Optional metadata failures are reported separately.
    fresh copy and compare values and hash codes. Replay the same responses with
    enum preservation enabled. No unknown enum was injected.
 
+The runner continues independent cases after an upstream failure. It prints
+stage totals and writes `results.json` in the temporary consumer. The report
+counts each schema source once and shows the source for each alias. Each
+operation has separate raw, schema, compilation, typed and replay results.
+Compilation includes reference validation, generation, builder comparison,
+CLI checks and analysis. The typed stage rejects unknown enum values and
+the replay stage preserves them. A missing prerequisite skips dependent
+checks. Required failures give a nonzero exit status. Metadata is optional.
+
+To keep testing generated clients during an introspection outage, supply
+a previous cache explicitly.
+
+```sh
+bash tool/public_apis/run.sh --only countries,ensembl --fallback /path/to/consumer/cache
+```
+
+This live run can reuse a matching schema and its metadata. It never uses
+old query responses. The report marks the schema as `reused`, retains the
+live status and any HTTP code, and the run still exits nonzero. A fallback
+cannot override a host's rate limit.
+
 To rebuild and decode locally, use the cache from a successful run on the
 same machine with dependencies still in the Flutter and npm caches.
 
@@ -250,7 +273,8 @@ bash tool/public_apis/run.sh --replay /path/to/consumer/cache
 bash tool/public_apis/run.sh --replay /path/to/consumer/cache --only gdc,nde
 ```
 
-Replay skips the live requests. Keep the case manifest with the cache.
+Replay skips the live requests and marks all restored schemas as `reused`.
+Both enum modes decode saved responses. Keep the case manifest with the cache.
 The runner rejects mismatched requests and responses with GraphQL errors.
 For older runs, keep the original `cases.json` beside the cache directory and
 select the case IDs present in that run.

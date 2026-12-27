@@ -58,6 +58,13 @@ jobs:
         if: matrix.sdk == 'stable'
       - run: dart analyze --fatal-infos
       - run: dart test
+      - run: dart test tool/public_apis/test
+      - name: Test the public API runner without contacting GraphQL services
+        if: matrix.sdk == 'stable'
+        run: |
+          deps=$(mktemp -d)
+          npm install --prefix "$deps" --ignore-scripts --no-audit --no-fund graphql@16.15.0
+          NODE_PATH="$deps/node_modules" node --test tool/public_apis/*.test.cjs
       - run: >-
           dart test -p chrome test/subscription_browser_test.dart
           test/subscription_test.dart test/reconcile_test.dart
@@ -78,6 +85,14 @@ jobs:
       - run: dart run fetch_quest validate --schema example/patch/schema.graphql --scalars example/patch/scalars.yaml --fail-on-scalar-risk example/patch/update.graphql
       - run: dart run fetch_quest generate --schema example/patch/schema.json --scalars example/patch/scalars.yaml --output example/patch/capacity.g.dart --check example/patch/capacity.graphql
       - run: dart run fetch_quest validate --schema example/patch/schema.graphql --scalars example/patch/scalars.yaml --group-scalars --json --fail-on-scalar-risk example/patch/capacity.graphql example/patch/update.graphql
+      - name: Check that the guarded patch operations have no scalar risks
+        shell: bash
+        run: |
+          dart run fetch_quest validate --schema example/patch/schema.graphql \
+            --scalars example/patch/scalars.yaml --audit-scalars --json \
+            example/patch/capacity.graphql example/patch/update.graphql |
+            dart run example/scalar_baseline.dart > .dart_tool/scalar-risks.txt
+          diff -u /dev/null .dart_tool/scalar-risks.txt
       - run: dart run example/patch/update.dart
       - run: dart run example/lookup/lookup.dart
       - run: dart run example/temporal/adapted.dart

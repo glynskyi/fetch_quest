@@ -1,9 +1,25 @@
 import 'package:gql/ast.dart';
 import 'package:gql/language.dart';
 
+import '../validation_failure.dart';
 import 'diagnostics.dart';
 import 'model.dart';
 import 'schema.dart';
+
+Never _invalid(
+  String message,
+  NameNode at,
+  String? defaultPath, {
+  ValueNode? value,
+}) => fail(
+  message,
+  span: value?.span,
+  at: at,
+  code: defaultPath == null
+      ? ValidationCode.graphqlValidation
+      : ValidationCode.invalidDefault,
+  owner: defaultPath,
+);
 
 /// Checks arguments and input object fields with GraphQL's input coercion
 /// rules. A location default relaxes only the outermost variable constraint.
@@ -22,14 +38,20 @@ final class Values {
   }) {
     final seen = <String>{};
     for (final (:name, :value) in values) {
-      if (!seen.add(name.value)) {
-        fail('Duplicate argument or input field "${name.value}".', at: name);
-      }
       final def = definitions.byName[name.value];
       if (def == null) {
-        fail(
+        _invalid(
           'Unknown argument or input field "${name.value}" on ${at.value}.',
-          at: name,
+          name,
+          defaultPath,
+        );
+      }
+      final path = defaultPath == null ? null : '$defaultPath.${name.value}';
+      if (!seen.add(name.value)) {
+        _invalid(
+          'Duplicate argument or input field "${name.value}".',
+          name,
+          path,
         );
       }
       check(
@@ -37,15 +59,16 @@ final class Values {
         def.type,
         name,
         hasDefault: def.defaultValue != null,
-        defaultPath: defaultPath == null ? null : '$defaultPath.${name.value}',
+        defaultPath: path,
       );
     }
     if (seen.length == definitions.byName.length) return;
     for (final name in definitions.requiredNames) {
       if (!seen.contains(name)) {
-        fail(
+        _invalid(
           'Missing required argument or input field "$name" on ${at.value}.',
-          at: at,
+          at,
+          defaultPath == null ? null : '$defaultPath.$name',
         );
       }
     }
@@ -89,11 +112,15 @@ final class Values {
             'Invalid default for $defaultPath. Expected ${printNode(expected)}, got null.',
             span: value.span,
             at: at,
+            code: ValidationCode.invalidEnumDefault,
+            owner: defaultPath,
           );
         }
-        fail(
+        _invalid(
           'Expected ${printNode(expected)} for ${at.value}, got null.',
-          at: at,
+          at,
+          defaultPath,
+          value: value,
         );
       }
       return;
@@ -117,21 +144,29 @@ final class Values {
     final name = baseType(expected);
     if (schema.inputs[name] case final fields?) {
       if (value is! ObjectValueNode) {
-        fail('Expected input object $name.', at: at);
+        _invalid('Expected input object $name.', at, defaultPath, value: value);
       }
       if (schema.oneOfInputs.contains(name)) {
         if (value.fields.length != 1) {
-          fail(
+          _invalid(
             'OneOf input "$name" requires exactly one field, '
             'got ${value.fields.length}.',
-            span: value.span,
-            at: at,
+            at,
+            defaultPath,
+            value: value,
           );
         }
         final field = value.fields.single;
         final key = '$name.${field.name.value}';
         if (field.value is NullValueNode) {
-          fail('OneOf field "$key" must be non-null.', at: field.name);
+          _invalid(
+            'OneOf field "$key" must be non-null.',
+            field.name,
+            defaultPath != null && fields.byName.containsKey(field.name.value)
+                ? '$defaultPath.${field.name.value}'
+                : defaultPath,
+            value: field.value,
+          );
         }
         // A variable default cannot make a nullable variable safe here.
         // Only a direct member is constrained, never a nullable list item.
@@ -183,11 +218,15 @@ final class Values {
           'Invalid default for $defaultPath. Expected enum ${printNode(expected)}. $hint',
           span: value.span,
           at: at,
+          code: ValidationCode.invalidEnumDefault,
+          owner: defaultPath,
         );
       }
-      fail(
+      _invalid(
         'Invalid value for ${at.value}, expected ${printNode(expected)}.',
-        at: at,
+        at,
+        defaultPath,
+        value: value,
       );
     }
   }

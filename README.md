@@ -155,7 +155,9 @@ Validation counts executable operations, named fragments and document files sepa
 
 Run `dart run fetch_quest validate --config lib/books.fetch_quest.yaml --audit-scalars` to [find nullable scalar inputs](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#audit-nullable-inputs) where an encoder could silently turn a supplied value into null. For example, `UpdateShows.$shows[].capacity` identifies the field inside each list item. Use `--fail-on-scalar-risk` to make findings fail CI. Both flags work with direct file arguments.
 
-Use `validate --group-scalars` to see a count and up to three paths per scalar. Add [`--json`](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#json-validation-report) for a versioned report. The [seat count example](https://github.com/glynskyi/fetch_quest/tree/main/example/patch) runs the same audit and freshness checks on SDL and introspection JSON.
+Use `validate --group-scalars` to see a count and up to three paths per scalar. To catch a risk moving from one field to another, [compare every path in CI](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#compare-scalar-findings-in-ci) with `--audit-scalars --json`. The [seat count example](https://github.com/glynskyi/fetch_quest/tree/main/example/patch) works with SDL and introspection JSON.
+
+Add [`--json`](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md) to `validate` for a versioned report. On failure, read `error.code` and any available file, line, column and GraphQL owner. For example, `invalidEnumDefault` at `Query.title(style:)` points to the argument whose default needs attention. The error object omits source snippets and literal values.
 
 Use `--check` in CI to verify the generated file without writing it. A missing file gets its own error. For stale output the CLI reports the first differing line without printing the source. It also identifies differences caused solely by CRLF line endings. Run the same command without `--check` to regenerate the file. The CLI skips unchanged output and refuses to replace a file without the Fetch Quest header.
 
@@ -226,7 +228,7 @@ A field variable inside a literal, such as `{id: $id}`, needs a non-null type su
 To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
 
 ```sh
-flutter pub add 'dev:fetch_quest_builder:^0.0.13' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'dev:fetch_quest_builder:^0.0.14' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
@@ -529,7 +531,7 @@ Operations also work as map keys, for example to share one request between two s
 
 ## Supported features
 
-| Area | Available in 0.0.19 | Limits |
+| Area | Available in 0.0.20 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
 | Schema | Local SDL or introspection JSON, type extensions, interfaces, unions, enums, OneOf inputs and scalars | One local schema per library. No automatic downloads. Snapshot metadata depends on the introspection query. |

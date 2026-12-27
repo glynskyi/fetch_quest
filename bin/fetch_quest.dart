@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:args/args.dart';
 import 'package:fetch_quest/config.dart';
 import 'package:fetch_quest/generator.dart';
+import 'package:fetch_quest/src/validation_failure.dart';
 import 'package:glob/glob.dart';
 import 'package:glob/list_local_fs.dart';
 import 'package:path/path.dart' as p;
@@ -156,12 +157,12 @@ Future<void> main(List<String> arguments) async {
   final report = command.name == 'validate'
       ? ValidationReport(command, _warn)
       : null;
-  void fail(String status, String message) {
+  void fail(ValidationFailure error) {
     if (report != null && report.json) {
       // Parser and server messages may contain source text or literal values.
-      report.writeJson(status);
+      report.writeFailure(error);
     } else {
-      stderr.writeln('fetch_quest: $message');
+      stderr.writeln('fetch_quest: ${error.message}');
     }
     exitCode = 1;
   }
@@ -185,12 +186,18 @@ Future<void> main(List<String> arguments) async {
       });
     } else if (command.option('config') case final manifest?) {
       final root = Directory.current.resolveSymbolicLinksSync();
+      final config = p.split(p.normalize(manifest)).join('/');
+      Never invalidPath(String message) => throw ValidationFailure(
+        message,
+        ValidationCode.invalidConfig,
+        file: config,
+      );
       final project = await FetchQuestProject.load(
-        p.split(p.normalize(manifest)).join('/'),
+        config,
         read: (path) async {
           final file = File(path);
           if (!p.isWithin(root, await file.resolveSymbolicLinks())) {
-            throw FormatException('Input is outside the package: $path.');
+            invalidPath('Input is outside the package: $path.');
           }
           return file.readAsString();
         },
@@ -202,7 +209,7 @@ Future<void> main(List<String> arguments) async {
               // A literal POSIX backslash would alias a Windows separator
               // when the project loader normalizes finder paths.
               if (!Platform.isWindows && file.path.contains('\\')) {
-                throw FormatException(
+                invalidPath(
                   'Rename the file containing a literal backslash: ${file.path}.',
                 );
               }
@@ -210,6 +217,7 @@ Future<void> main(List<String> arguments) async {
             }),
       );
       if (report != null) {
+        report.inputPaths = project.inputPaths;
         final summary = project.validate(
           onWarning: report.warning,
           onScalarRisk: report.onScalarRisk,
@@ -238,10 +246,18 @@ Future<void> main(List<String> arguments) async {
     } else {
       _run(command, report);
     }
+  } on ValidationFailure catch (error) {
+    fail(error);
   } on FormatException catch (error) {
-    fail('invalid', error.message);
+    fail(ValidationFailure(error.message, ValidationCode.invalidInput));
   } on FileSystemException catch (error) {
-    fail('inputError', error.toString());
+    fail(
+      ValidationFailure(
+        error.toString(),
+        ValidationCode.inputError,
+        file: error.path,
+      ),
+    );
   } finally {
     yamlWarningCallback = previousWarning;
   }
@@ -267,6 +283,7 @@ void _run(ArgResults command, ValidationReport? report) {
   );
 
   if (report != null) {
+    report.inputPaths = [schemaPath];
     final summary = validateSources(
       schema: schema,
       documents: documents,

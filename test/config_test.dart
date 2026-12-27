@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:fetch_quest/config.dart';
@@ -216,6 +217,16 @@ type Query implements Tracked { status: String @deprecated }
     const check = [...generate, '--check'];
     const output = 'lib/books.fetch_quest.dart';
 
+    Future<void> checkInvalidPath(String manifest) async {
+      final result = await run(['validate', '--config', manifest, '--json']);
+      expect(result.exitCode, 1);
+      expect(result.stderr, isEmpty);
+      final report =
+          jsonDecode(result.stdout as String) as Map<String, dynamic>;
+      expect(report['status'], 'invalid');
+      expect(report['error'], {'code': 'invalidConfig', 'file': manifest});
+    }
+
     setUp(() {
       dir = Directory.systemTemp.createTempSync('fetch_quest_manifest-');
       file('lib/nested/read.graphql').createSync(recursive: true);
@@ -234,6 +245,7 @@ type Query implements Tracked { status: String @deprecated }
         final result = await run(generate);
         expect(result.exitCode, 1);
         expect(result.stderr, contains('literal backslash'));
+        await checkInvalidPath(_manifest);
         expect(file(output).existsSync(), isFalse);
       },
       skip: Platform.isWindows,
@@ -350,6 +362,7 @@ type Query implements Tracked { status: String @deprecated }
       ]);
       expect(result.exitCode, 1);
       expect(result.stderr, contains('outside the package'));
+      await checkInvalidPath('other/books.fetch_quest.yaml');
       expect(
         File(p.join(other.path, 'books.fetch_quest.dart')).existsSync(),
         isFalse,

@@ -9,7 +9,7 @@ Use `fetch_quest_builder` to include Fetch Quest in an existing Dart or Flutter 
 From the app directory containing `pubspec.yaml`, run the following command with Flutter 3.50.0 or later and Dart 3.14 or later. If the app already has a compatible `build_runner`, omit `dev:build_runner` to keep its constraint.
 
 ```sh
-flutter pub add 'fetch_quest:^0.0.19' 'dev:fetch_quest_builder:^0.0.13' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'fetch_quest:^0.0.20' 'dev:fetch_quest_builder:^0.0.14' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the schema as `lib/books/schema.graphql`.
@@ -62,6 +62,8 @@ If you already use `graphql_codegen`, [run both generators in one build](https:/
 Set [`rejectNullEncoding: true`](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#prevent-accidental-clears) on a scalar to fail before sending if its encoder turns a supplied value into null. The builder tracks the mapping file and the schema, including changes to `isOneOf` in introspection JSON. Run `dart run build_runner build --only-check` to detect stale output without overwriting it.
 
 Run `dart run fetch_quest validate --config lib/books/api.fetch_quest.yaml --audit-scalars` to [review nullable scalar inputs](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#audit-nullable-inputs). For a required CI check, use `--fail-on-scalar-risk`. These CLI flags leave the manifest and generated files untouched.
+
+For machine-readable errors, run `dart run fetch_quest validate --config lib/books/api.fetch_quest.yaml --json` before the build. The [validation report](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md) identifies errors by code and includes a source location and GraphQL owner when available. Run without `--json` for the full diagnostic and suggested fixes.
 
 ## Instructions for a coding agent
 

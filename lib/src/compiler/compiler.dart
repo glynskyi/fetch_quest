@@ -12,11 +12,12 @@ Program compile(
   String schemaName,
   Map<String, String> documents, {
   bool includeDocuments = true,
+  bool convertedSdl = false,
   Iterable<String> scalarNames = const [],
   bool allowDeprecatedImplementations = false,
 }) {
   final schema = Schema(
-    parseSource(sdl, schemaName),
+    parseSource(sdl, schemaName, convertedSdl: convertedSdl),
     allowDeprecatedImplementations: allowDeprecatedImplementations,
   );
   for (final name in scalarNames) {
@@ -25,6 +26,7 @@ Program compile(
       fail(
         'Expected a custom scalar declaration for "$name".',
         path: schemaName,
+        convertedSdl: convertedSdl,
       );
     }
   }

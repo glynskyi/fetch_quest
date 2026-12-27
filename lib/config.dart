@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import 'generator.dart';
+import 'src/validation_failure.dart';
 
 /// One schema and the complete set of documents for one Dart library.
 ///
@@ -68,7 +69,11 @@ final class FetchQuestProject {
     required Future<String> Function(String path) read,
     required Stream<String> Function(Glob pattern) find,
   }) async {
-    Never fail(String message) => throw FormatException('$manifest: $message');
+    Never fail(String message) => throw ValidationFailure(
+      '$manifest: $message',
+      ValidationCode.invalidConfig,
+      file: manifest,
+    );
     String path(Object? value, String key, {bool pattern = false}) {
       if (value is! String ||
           value.trim() != value ||
@@ -88,7 +93,11 @@ final class FetchQuestProject {
       fail('Use a manifest named <name>$suffix.');
     }
     final output = p.posix.setExtension(manifest, '.dart');
-    final root = _yaml(await read(manifest), manifest);
+    final root = _yaml(
+      await read(manifest),
+      manifest,
+      ValidationCode.invalidConfig,
+    );
     if (root is! YamlMap) fail('Expected a YAML map.');
     const keys = {
       'schema',
@@ -205,11 +214,16 @@ final class FetchQuestProject {
   );
 }
 
-YamlNode _yaml(String source, String path) {
+YamlNode _yaml(String source, String path, ValidationCode code) {
   try {
     return loadYamlNode(source, sourceUrl: Uri.file(path));
   } on YamlException catch (error) {
-    throw FormatException('$path: $error');
+    throw ValidationFailure(
+      '$path: $error',
+      code,
+      file: path,
+      location: error.span?.start,
+    );
   }
 }
 
@@ -219,16 +233,21 @@ Map<String, ScalarMapping> parseScalarMappings(
   String sourceName = 'scalars.yaml',
 }) {
   final path = sourceName;
-  final root = _yaml(source, path);
+  Never fail(String message) => throw ValidationFailure(
+    '$path: $message',
+    ValidationCode.invalidScalarMapping,
+    file: path,
+  );
+  final root = _yaml(source, path, ValidationCode.invalidScalarMapping);
   if (root is! YamlMap || root['scalars'] is! YamlMap || root.length != 1) {
-    throw FormatException('$path: Expected a top-level "scalars" map.');
+    fail('Expected a top-level "scalars" map.');
   }
   final mappings = <String, ScalarMapping>{};
   for (final entry in (root['scalars'] as YamlMap).entries) {
     final name = entry.key;
     final props = entry.value;
     if (name is! String || props is! YamlMap) {
-      throw FormatException('$path: Expected a scalar name and mapping.');
+      fail('Expected a scalar name and mapping.');
     }
     const keys = {
       'type',
@@ -240,16 +259,14 @@ Map<String, ScalarMapping> parseScalarMappings(
     };
     for (final key in props.keys) {
       if (!keys.contains(key)) {
-        throw FormatException(
-          '$path: Unknown setting "$key" for scalar "$name".',
-        );
+        fail('Unknown setting "$key" for scalar "$name".');
       }
     }
 
     String read(String key) {
       final value = props[key];
       if (value is String && value.isNotEmpty) return value;
-      throw FormatException('$path: Expected a string for scalars.$name.$key.');
+      fail('Expected a string for scalars.$name.$key.');
     }
 
     mappings[name] = ScalarMapping(
@@ -261,8 +278,8 @@ Map<String, ScalarMapping> parseScalarMappings(
       rejectNullEncoding: switch (props['rejectNullEncoding']) {
         null when !props.containsKey('rejectNullEncoding') => false,
         final bool enabled => enabled,
-        _ => throw FormatException(
-          '$path: Expected true or false for scalars.$name.rejectNullEncoding.',
+        _ => fail(
+          'Expected true or false for scalars.$name.rejectNullEncoding.',
         ),
       },
     );

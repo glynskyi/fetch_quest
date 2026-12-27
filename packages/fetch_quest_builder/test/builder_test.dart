@@ -281,6 +281,26 @@ scalars:
     ['lib/schema.graphql:', 'Query.title(style:)', 'Use HTML without quotes.'],
     schema: 'enum Format { HTML } type Query { title(style: Format = "HTML"): String }',
   );
+  fails(
+    'keeps the operation location and nested default path in build errors',
+    [
+      'lib/read.graphql:2:',
+      r'Read.$options[0].styles[1]',
+      'Use HTML without quotes.',
+    ],
+    schema: '''
+enum Format { HTML TEXT }
+input Options { styles: [Format!] }
+type Query { title(options: [Options!]): String }
+''',
+    document: r'''
+query Read(
+  $options: [Options!] = [{styles: [TEXT, "HTML"]}]
+) {
+  title(options: $options)
+}
+''',
+  );
 
   const deprecatedSchema = '''
 interface Titled { title: String }

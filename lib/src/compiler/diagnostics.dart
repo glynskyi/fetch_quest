@@ -2,26 +2,42 @@ import 'package:gql/ast.dart';
 import 'package:gql/language.dart';
 import 'package:source_span/source_span.dart';
 
-DocumentNode parseSource(String source, String path) {
+import '../validation_failure.dart';
+
+DocumentNode parseSource(
+  String source,
+  String path, {
+  bool convertedSdl = false,
+}) {
+  Never syntax(String message, [SourceSpan? span]) => fail(
+    message,
+    code: ValidationCode.graphqlSyntax,
+    span: span,
+    path: path,
+    convertedSdl: convertedSdl,
+  );
   try {
-    return parse(_Source(source, url: Uri.file(path)));
+    return parse(_Source(source, path, convertedSdl));
   } on SourceSpanException catch (error) {
-    fail(error.message, span: error.span, path: path);
+    syntax(error.message, error.span);
   } on RangeError {
     // The gql lexer can construct an out-of-bounds diagnostic span for a
     // truncated Unicode escape at EOF.
-    fail('Invalid or truncated GraphQL source.', path: path);
+    syntax('Invalid or truncated GraphQL source.');
   } on FormatException catch (error) {
-    fail(error.message, path: path);
+    syntax(error.message);
   }
 }
 
 /// Rewrites the string literals that gql 1.0.1 decodes incorrectly. The scanner
 /// still reads the original characters, so errors keep their position.
 final class _Source extends SourceFile {
-  _Source(this._text, {super.url}) : super.fromString(_text);
+  _Source(this._text, this.path, this.convertedSdl)
+    : super.fromString(_text, url: Uri.file(path));
 
   final String _text;
+  final String path;
+  final bool convertedSdl;
 
   @override
   String getText(int start, [int? end]) {
@@ -53,15 +69,34 @@ String _blockString(String literal) {
   return '"""\n${' ' * indent}${literal.substring(3)}';
 }
 
-Never fail(String message, {NameNode? at, SourceSpan? span, String? path}) {
+Never fail(
+  String message, {
+  NameNode? at,
+  SourceSpan? span,
+  String? path,
+  bool convertedSdl = false,
+  ValidationCode code = ValidationCode.graphqlValidation,
+  String? owner,
+}) {
   final location = (span ?? at?.span)?.start;
-  if (location != null) {
-    final file = location.sourceUrl?.toFilePath() ?? path;
-    throw FormatException(
-      '${file ?? 'GraphQL'}:${location.line + 1}:${location.column + 1}: $message',
-    );
+  if (location case FileLocation(file: _Source source)) {
+    path = source.path;
+    convertedSdl = source.convertedSdl;
   }
-  throw FormatException(path == null ? message : '$path: $message');
+  final label = convertedSdl ? '$path (converted SDL)' : path;
+  final prefix = location != null
+      ? '${label ?? 'GraphQL'}:${location.line + 1}:${location.column + 1}: '
+      : label == null
+      ? ''
+      : '$label: ';
+  throw ValidationFailure(
+    '$prefix$message',
+    code,
+    file: path,
+    location: location,
+    convertedSdl: convertedSdl,
+    owner: owner,
+  );
 }
 
 Map<String, T> indexByName<T>(

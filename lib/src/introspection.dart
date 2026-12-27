@@ -7,6 +7,7 @@ import 'package:source_span/source_span.dart';
 
 import 'compiler/diagnostics.dart' show parseSource;
 import 'compiler/document.dart' show printValue;
+import 'validation_failure.dart';
 
 /// Converts a GraphQL introspection response or its `data` object to SDL.
 ///
@@ -26,7 +27,15 @@ import 'compiler/document.dart' show printValue;
   try {
     json = jsonDecode(source);
   } on FormatException catch (error) {
-    throw FormatException('$schemaName: Invalid JSON. ${error.message}');
+    final offset = error.offset;
+    throw ValidationFailure(
+      '$schemaName: Invalid JSON. ${error.message}',
+      ValidationCode.invalidIntrospection,
+      file: schemaName,
+      location: offset == null
+          ? null
+          : SourceFile.fromString(source).location(offset),
+    );
   }
   try {
     final response = _Node(json, 'response');
@@ -39,7 +48,11 @@ import 'compiler/document.dart' show printValue;
     final data = response.has('data') ? response.child('data') : response;
     return _Importer(data.child('__schema')).convert();
   } on FormatException catch (error) {
-    throw FormatException('$schemaName: ${error.message}');
+    throw ValidationFailure(
+      '$schemaName: ${error.message}',
+      ValidationCode.invalidIntrospection,
+      file: schemaName,
+    );
   }
 }
 

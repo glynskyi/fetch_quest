@@ -1,3 +1,5 @@
+import '../validation_failure.dart';
+
 /// Maps one custom GraphQL scalar to a non-nullable Dart [type].
 ///
 /// [import] exports both conversion functions. The decoder takes one JSON
@@ -43,8 +45,9 @@ void validateMappings(Map<String, ScalarMapping> scalars) {
       if (!pattern.hasMatch(value) ||
           _invalidNames.contains(value) ||
           (property == 'type' && _invalidTypes.contains(value))) {
-        throw FormatException(
+        throw ValidationFailure(
           'Invalid $property for scalar "$name": "$value".',
+          ValidationCode.invalidScalarMapping,
         );
       }
     }

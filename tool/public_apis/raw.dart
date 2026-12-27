@@ -8,7 +8,8 @@ Future<void> main() async {
   for (final entry in cases.entries) {
     final id = entry.key;
     final c = entry.value;
-    final client = connect(c);
+    final transport = PublicClient();
+    final client = connect(c, transport);
     var stage = 'raw';
     try {
       final query = c['query'] as String;
@@ -19,6 +20,7 @@ Future<void> main() async {
       );
       if (r.errors.isNotEmpty) throw StateError(r.errors.first.message);
       probe(c, r.dataOrThrow);
+      transport.record(id, stage);
       print('raw $id HTTP ${r.statusCode}');
       if (c['schema'] != null) continue;
       stage = 'introspection';
@@ -27,15 +29,17 @@ Future<void> main() async {
         operationName: 'IntrospectionQuery',
       );
       if (s.errors.isNotEmpty) throw StateError(s.errors.first.message);
-      if (s.dataOrThrow['__schema'] == null) {
+      final schema = s.dataOrThrow['__schema'];
+      if (schema is! Json || schema['types'] is! List) {
         throw StateError('Schema unavailable');
       }
       File('cache/$id.intro').writeAsStringSync(jsonEncode(s.data));
+      transport.record(id, stage);
     } catch (e) {
-      stderr.writeln('FAIL $id $stage $e');
-      exitCode = 1;
+      transport.record(id, stage, error: e);
     } finally {
       client.close();
+      transport.close();
     }
   }
 }

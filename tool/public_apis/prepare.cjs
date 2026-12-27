@@ -56,15 +56,19 @@ function select(cases, template, only) {
     if (selected.has(c.id) && c.schema) selected.add(c.schema);
   }
   const rows = cases.filter(c => selected.has(c.id));
+  return {rows, dart: render(rows, checks), checks};
+}
+
+function render(rows, checks) {
   const body = rows.map(c => checks.get(c.id)).join('\n');
   const imports = rows.map(c =>
     "import 'package:fetch_quest_public_checks/" + c.id + "/api.fetch_quest.dart' as " + c.id + ";");
   if (body.includes('Optional.')) imports.unshift("import 'package:fetch_quest/fetch_quest.dart';");
-  const dart = [
-    ...imports, "import 'check.dart';", '', 'Future<void> main() async {', body,
+  return [
+    ...imports, "import 'check.dart';", '', 'Future<void> main() async {',
+    '  pending.addAll(' + JSON.stringify(rows.map(c => c.id)) + ');', body,
     "  if (pending.isNotEmpty) throw StateError('Missing cases $pending');", '}', '',
   ].join('\n');
-  return {rows, dart};
 }
 
 // Compare the actual request. Edits to names or documentation are harmless.
@@ -79,30 +83,23 @@ function checkCache(rows, previous) {
   }
 }
 
-module.exports = {select, checkCache};
-
-if (require.main === module) {
-  const [, , only, cache] = process.argv;
-  const {rows, dart} = select(require('./cases.json'), fs.readFileSync('typed.dart.in', 'utf8'), only);
-  fs.writeFileSync('cases.json', JSON.stringify(rows, null, 2));
-  fs.writeFileSync('bin/typed.dart', dart);
-  fs.writeFileSync('bin/replay.dart', dart.replaceAll('/api.fetch_quest.dart', '/preserve.dart'));
-  if (cache) {
-    // Read only data for selected cases. Scripts and generated code always
-    // come from the current checkout and the hosted generator.
-    const manifest = path.join(cache, 'cases.json');
-    // Older runs kept the manifest beside the cache directory.
-    const source = fs.existsSync(manifest) ? manifest : path.join(cache, '..', 'cases.json');
-    checkCache(rows, JSON.parse(fs.readFileSync(source, 'utf8')));
-    for (const {id, schema} of rows) {
-      const files = [id + '.typed'];
-      if (!schema) {
-        files.push(id + '.intro');
-        const meta = id + '.metadata.json';
-        if (fs.existsSync(path.join(cache, meta))) files.push(meta);
-      }
-      for (const name of files) fs.copyFileSync(path.join(cache, name), path.join('cache', name));
+function snapshots(cache) {
+  // Older runs kept the manifest beside the cache directory.
+  const manifest = path.join(cache, 'cases.json');
+  const source = fs.existsSync(manifest) ? manifest : path.join(cache, '..', 'cases.json');
+  const previous = JSON.parse(fs.readFileSync(source, 'utf8'));
+  return (c, extension) => {
+    checkCache([c], previous);
+    // Copy only data for this exact request, never scripts or generated code.
+    function copy(ext) {
+      const file = c.id + ext;
+      fs.copyFileSync(path.join(cache, file), path.join('cache', file));
     }
-  }
-  fs.copyFileSync('cases.json', 'cache/cases.json');
+    if (extension === '.intro' && fs.existsSync(path.join(cache, c.id + '.metadata.json'))) {
+      copy('.metadata.json');
+    }
+    copy(extension);
+  };
 }
+
+module.exports = {select, render, checkCache, snapshots};

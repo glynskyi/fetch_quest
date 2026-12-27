@@ -8,13 +8,12 @@ import 'shared.dart';
 
 // Capture the actual response so a moving feed can be checked against
 // the same bytes, independently of the earlier executeRaw request.
-class _Capture extends http.BaseClient {
-  final _client = http.Client();
+class _Capture extends PublicClient {
   late String body;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    final res = await _client.send(request);
+    final res = await super.send(request);
     final bytes = await res.stream.toBytes();
     body = utf8.decode(bytes);
     return http.StreamedResponse(
@@ -23,12 +22,9 @@ class _Capture extends http.BaseClient {
       headers: res.headers,
     );
   }
-
-  @override
-  void close() => _client.close();
 }
 
-final pending = cases.keys.toSet();
+final pending = <String>{};
 
 Future<void> check<T>(
   String id,
@@ -39,7 +35,8 @@ Future<void> check<T>(
   if (!pending.remove(id)) throw StateError('Duplicate case $id');
   final file = File('cache/$id.typed');
   final capture = _Capture();
-  final client = connect(c, transport: capture);
+  final client = connect(c, capture);
+  final stage = Platform.environment['STAGE']!;
   try {
     if (!deepEquals(query.variables, c['variables'])) {
       throw StateError('Variable encoding mismatch');
@@ -67,10 +64,10 @@ Future<void> check<T>(
     if (data != other || data.hashCode != other.hashCode) {
       throw StateError('Equality mismatch');
     }
-    print('ok $id');
+    capture.record(id, stage);
+    print('ok $stage $id');
   } catch (e) {
-    stderr.writeln('FAIL $id ${e.toString().split("\n").first}');
-    exitCode = 1;
+    capture.record(id, stage, error: e);
   } finally {
     client.close();
     capture.close();

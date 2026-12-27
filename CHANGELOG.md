@@ -1,3 +1,10 @@
+## 0.0.20
+
+- Read [validation errors in CI](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md) with `validate --json`. Failed reports include a stable code and, when available, the file, line, column and GraphQL owner. Locations in converted SDL are marked explicitly. The error object excludes source snippets and literal values.
+- [Compare scalar findings by operation and path](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#compare-scalar-findings-in-ci) to catch a field gaining a risk even when the total stays the same.
+- The [public API checks](https://github.com/glynskyi/fetch_quest/blob/main/doc/public-apis.md) continue independent cases after an upstream failure and distinguish fresh results from cached snapshots.
+- For build_runner, use [fetch_quest_builder 0.0.14](https://pub.dev/packages/fetch_quest_builder/versions/0.0.14).
+
 ## 0.0.19
 
 - Find invalid enum defaults by argument, input field or operation variable in SDL and introspection snapshots. A quoted enum member such as `"HTML"` now comes with an unquoted correction. Nested diagnostics include list indices.

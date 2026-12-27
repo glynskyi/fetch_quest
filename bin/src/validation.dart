@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:args/args.dart';
 import 'package:fetch_quest/generator.dart';
+import 'package:fetch_quest/src/validation_failure.dart';
+import 'package:path/path.dart' as p;
 
 /// Collects only the diagnostics needed by the selected output format.
 final class ValidationReport {
@@ -14,6 +16,7 @@ final class ValidationReport {
 
   final void Function(String) _warn;
   final bool json;
+  List<String> inputPaths = const [];
   final bool _group;
   final bool _strict;
   final bool _requested;
@@ -54,7 +57,11 @@ final class ValidationReport {
     final failed = _strict && _risks > 0;
     if (failed) exitCode = 1;
     if (json) {
-      writeJson(failed ? 'scalarRisk' : 'valid', summary, mappingFile);
+      _writeJson(
+        failed ? 'scalarRisk' : 'valid',
+        summary: summary,
+        mappingFile: mappingFile,
+      );
       return;
     }
     String count(int value, String noun) =>
@@ -74,15 +81,42 @@ final class ValidationReport {
     if (_audit) stdout.writeln('Scalar audit: ${count(_risks, 'risk')}.');
   }
 
-  void writeJson(
-    String status, [
+  void writeFailure(ValidationFailure error) {
+    // Introspection warnings carry the schema filename as a prefix.
+    // Use the same safe label on failures without exposing a raw path.
+    for (var i = 0; i < _warnings.length; i++) {
+      for (final path in inputPaths) {
+        if (!_warnings[i].startsWith('$path: ')) continue;
+        final label = _safeFile(path) ?? 'schema';
+        _warnings[i] = _warnings[i].replaceFirst('$path: ', '$label: ');
+        break;
+      }
+    }
+    _writeJson(
+      error.code == ValidationCode.inputError ? 'inputError' : 'invalid',
+      error: error,
+    );
+  }
+
+  void _writeJson(
+    String status, {
     ValidationSummary? summary,
     String? mappingFile,
-  ]) {
+    ValidationFailure? error,
+  }) {
     stdout.writeln(
       jsonEncode({
         'version': 1,
         'status': status,
+        if (error != null)
+          'error': {
+            'code': error.code.name,
+            'file': ?_safeFile(error.file),
+            'line': ?error.line,
+            'column': ?error.column,
+            if (error.convertedSdl) 'convertedSdl': true,
+            'owner': ?error.owner,
+          },
         'summary': summary == null
             ? null
             : {
@@ -115,6 +149,28 @@ final class ValidationReport {
       }),
     );
   }
+}
+
+// Allow ordinary filenames, including international letters and spaces.
+// Exclude control characters, URL parameters and credential-like strings.
+final _fileLabel = RegExp(r'^[\p{L}\p{M}\p{N} ./_+-]+$', unicode: true);
+
+String? _safeFile(String? path) {
+  if (path == null || path.isEmpty) return null;
+  final normalized = p.posix.normalize(path.replaceAll('\\', '/'));
+  final file =
+      p.windows.isAbsolute(normalized) ||
+          p.posix.isAbsolute(normalized) ||
+          normalized.startsWith('../')
+      ? p.posix.basename(normalized)
+      : normalized;
+  if (file == '/' ||
+      file == '.' ||
+      file == '..' ||
+      !_fileLabel.hasMatch(file)) {
+    return null;
+  }
+  return file;
 }
 
 // The audit path always starts with the GraphQL identifiers Operation.$variable.

@@ -1,6 +1,7 @@
 import 'package:gql/ast.dart';
 import 'package:gql/language.dart';
 
+import '../validation_failure.dart';
 import 'diagnostics.dart';
 import 'model.dart';
 import 'schema_extensions.dart';
@@ -359,6 +360,10 @@ final class Schema {
                 'OneOf field "$name.${field.name.value}" must be nullable '
                 'and must not have a default value.',
                 at: field.name,
+                code: field.defaultValue == null
+                    ? ValidationCode.graphqlValidation
+                    : ValidationCode.invalidDefault,
+                owner: '$name.${field.name.value}',
               );
             }
           }
@@ -560,6 +565,8 @@ final class Schema {
             fail(
               'Input default cycle: ${path.join(' -> ')} -> $id.',
               at: field.name,
+              code: ValidationCode.invalidDefault,
+              owner: id,
             );
           }
           _checkDefaultCycles(child, fallback, path, checked);

@@ -1,3 +1,8 @@
+## 0.0.14
+
+- Use Fetch Quest 0.0.20. Run [`validate --json`](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md) on the same manifest to collect error codes and locations before a build.
+- Verify that a malformed enum in a nested variable default identifies the operation file, line, variable and list indices in the build log and produces no new library.
+
 ## 0.0.13
 
 - Use Fetch Quest 0.0.19. A quoted enum default now identifies its owner and suggests the unquoted member in build errors. Invalid schemas produce no new Dart output.
