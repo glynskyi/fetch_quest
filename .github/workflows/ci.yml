@@ -16,7 +16,7 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
-      - run: dart test test/config_test.dart test/scalar_audit_cli_test.dart test/scalar_report_test.dart test/scalar_annotations_test.dart
+      - run: dart test test/config_test.dart test/scalar_audit_cli_test.dart test/scalar_report_test.dart test/scalar_annotations_test.dart test/scalar_helpers_test.dart
 
   check:
     runs-on: ubuntu-latest

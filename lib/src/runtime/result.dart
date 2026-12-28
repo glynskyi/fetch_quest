@@ -1,4 +1,10 @@
+import 'dart:async';
+
+import 'package:http/http.dart' as http;
+import 'package:web_socket_channel/web_socket_channel.dart';
+
 import 'equality.dart';
+import 'transport_cause.dart' if (dart.library.io) 'transport_cause_io.dart';
 
 /// The response to a GraphQL operation.
 ///
@@ -198,6 +204,24 @@ enum GraphQLRequestStage {
   response,
 }
 
+/// A transport diagnostic that does not contain request or credential data.
+enum GraphQLTransportFailureKind {
+  /// A Fetch Quest deadline expired or a provider threw [TimeoutException].
+  timeout,
+
+  /// A native socket operation failed, including DNS and connection failures.
+  socket,
+
+  /// The native TLS layer reported a failure, such as a failed handshake.
+  tls,
+
+  /// The HTTP client reported an error without a more specific cause.
+  client,
+
+  /// No recognized cause was available. Check the HTTP and WebSocket codes.
+  other,
+}
+
 /// A failure to send a request or receive a GraphQL response.
 final class GraphQLTransportException implements Exception {
   /// Creates a transport failure with an optional status and cause.
@@ -227,6 +251,25 @@ final class GraphQLTransportException implements Exception {
 
   /// Last known request stage, or null for failures with no delivery context.
   final GraphQLRequestStage? requestStage;
+
+  /// Classifies the immediate failure without reading its message.
+  ///
+  /// Use [timeoutPhase] to distinguish a request deadline from a timeout
+  /// reported by a provider. Browsers may only expose a generic client error.
+  /// This category alone cannot tell you whether a mutation was applied.
+  GraphQLTransportFailureKind get failureKind {
+    if (timeoutPhase != null) return .timeout;
+    final error = switch (cause) {
+      WebSocketChannelException(:final inner) => inner,
+      final value => value,
+    };
+    if (error is TimeoutException) return .timeout;
+    if (isTlsFailure(error)) return .tls;
+    // The native HTTP client can implement both socket and client errors.
+    if (isSocketFailure(error)) return .socket;
+    if (error is http.ClientException) return .client;
+    return .other;
+  }
 
   /// The underlying error, if available. It may contain request details.
   final Object? cause;

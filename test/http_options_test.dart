@@ -14,13 +14,30 @@ const _edit = EditBook(id: '42', patch: BookPatch());
 const _short = Duration(milliseconds: 25);
 const _long = Duration(seconds: 10);
 
-final _timedOut = isA<GraphQLTransportException>().having(
-  (e) => e.cause,
-  'cause',
-  isA<TimeoutException>(),
-);
+final _timedOut = isA<GraphQLTransportException>()
+    .having((e) => e.cause, 'cause', isA<TimeoutException>())
+    .having((e) => e.failureKind, 'kind', GraphQLTransportFailureKind.timeout);
 
 void main() {
+  test('classifies by cause without guessing from the message', () {
+    GraphQLTransportException failure(Object? cause) =>
+        GraphQLTransportException('timeout', cause: cause);
+    final external = failure(TimeoutException('private token'));
+    expect(external.failureKind, GraphQLTransportFailureKind.timeout);
+    expect(external.timeoutPhase, isNull);
+    expect(external.toString(), isNot(contains('private')));
+    expect(failure(null).failureKind, GraphQLTransportFailureKind.other);
+    expect(
+      failure(StateError('socket')).failureKind,
+      GraphQLTransportFailureKind.other,
+    );
+    expect(
+      failure(http.ClientException('timeout')).failureKind,
+      GraphQLTransportFailureKind.client,
+    );
+    expect(failure(external).failureKind, GraphQLTransportFailureKind.other);
+  });
+
   test(
     'redirects report the status without resending or exposing the target',
     () async {
@@ -186,6 +203,11 @@ void main() {
                 GraphQLRequestStage.beforeSend,
               )
               .having((e) => e.statusCode, 'status', isNull)
+              .having(
+                (e) => e.failureKind,
+                'kind',
+                GraphQLTransportFailureKind.other,
+              )
               .having((e) => e.cause, 'original error', same(failure))
               .having(
                 (e) => e.toString(),
@@ -226,6 +248,11 @@ void main() {
                     (e) => e.statusCode,
                     'status',
                     stage == GraphQLRequestStage.response ? 503 : isNull,
+                  )
+                  .having(
+                    (e) => e.failureKind,
+                    'kind',
+                    GraphQLTransportFailureKind.client,
                   )
                   .having((e) => e.timeoutPhase, 'timeout', isNull)
                   .having((e) => e.cause, 'cause', same(failure)),

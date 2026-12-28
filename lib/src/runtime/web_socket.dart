@@ -273,7 +273,13 @@ final class _SocketAttempt {
       );
       _deadline = Timer(transport.connectTimeout, () {
         _fail(
-          const GraphQLTransportException('WebSocket handshake timed out.'),
+          GraphQLTransportException(
+            'WebSocket handshake timed out.',
+            cause: TimeoutException(
+              'WebSocket handshake',
+              transport.connectTimeout,
+            ),
+          ),
           StackTrace.current,
           transient: true,
         );
@@ -296,8 +302,9 @@ final class _SocketAttempt {
       _phase = _Phase.awaitingAck;
       _deadline = Timer(transport.ackTimeout, () {
         _fail(
-          const GraphQLTransportException(
+          GraphQLTransportException(
             'Timed out waiting for connection_ack.',
+            cause: TimeoutException('connection_ack', transport.ackTimeout),
           ),
           StackTrace.current,
           closeCode: 4504,

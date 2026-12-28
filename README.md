@@ -155,7 +155,7 @@ Validation counts executable operations, named fragments and document files sepa
 
 Run `dart run fetch_quest validate --config lib/books.fetch_quest.yaml --audit-scalars` to [find nullable scalar inputs](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#audit-nullable-inputs) where an encoder could silently turn a supplied value into null. For example, `UpdateShows.$shows[].capacity` identifies the field inside each list item. Use `--fail-on-scalar-risk` to make findings fail CI. Both flags work with direct file arguments.
 
-Use `validate --group-scalars` to see the YAML location, count and up to three paths per scalar. Add `--json` to [annotate each mapping in GitHub Actions](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalar-annotations.md). To catch a risk moving from one field to another, [compare every path in CI](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#compare-scalar-findings-in-ci) with `--audit-scalars --json`. The [seat count example](https://github.com/glynskyi/fetch_quest/tree/main/example/patch) works with SDL and introspection JSON.
+Use `validate --group-scalars` to see the YAML location, count and up to three paths per scalar. Add `--json` to [annotate a shared mapping once across multiple manifests](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalar-annotations.md#combine-manifests-that-share-a-mapping) in GitHub Actions. To catch a risk moving from one field to another, [compare every path in CI](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#compare-scalar-findings-in-ci) with `--audit-scalars --json`. The [seat count example](https://github.com/glynskyi/fetch_quest/tree/main/example/patch) works with SDL and introspection JSON.
 
 Add [`--json`](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md) to `validate` for a versioned report. On failure, read `error.code` and any available file, line, column and GraphQL owner. For example, `invalidEnumDefault` at `Query.title(style:)` points to the argument whose default needs attention. The error object omits source snippets and literal values.
 
@@ -228,7 +228,7 @@ A field variable inside a literal, such as `{id: $id}`, needs a non-null type su
 To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
 
 ```sh
-flutter pub add 'dev:fetch_quest_builder:^0.0.16' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'dev:fetch_quest_builder:^0.0.17' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
@@ -484,7 +484,7 @@ print(result.data?['book']);
 
 - A `GraphQLResult<T>` can hold both `data` and `errors`. Inspect each error's message, path, source locations and extensions. Response-level extensions are available separately.
 - Read [`statusCode`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#read-the-http-status) on a result or exception to see the HTTP status when available. The built-in HTTP client keeps it even for partial results and interrupted response bodies. A status alone cannot confirm that a mutation took effect.
-- A `GraphQLTransportException` reports a failed request or unsuccessful HTTP status. A response labeled `application/graphql-response+json` is parsed for GraphQL errors even on a non-2xx status.
+- A `GraphQLTransportException` reports a failed request or unsuccessful HTTP status. Read [`failureKind`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#classify-a-transport-failure) to distinguish a timeout from a native socket or TLS error without logging the cause. A response labeled `application/graphql-response+json` is parsed for GraphQL errors even on a non-2xx status.
 - A `GraphQLProtocolException` reports a failure during encoding, parsing or typed decoding. If the typed decoder failed, `rawResult` retains the parsed response, including any GraphQL errors. Both `rawResult` and `cause` can contain application data.
 - For either failure, check [`requestStage`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#how-far-did-the-request-get) before deciding what to do with a failed mutation.
 
@@ -533,7 +533,7 @@ Operations also work as map keys, for example to share one request between two s
 
 ## Supported features
 
-| Area | Available in 0.0.22 | Limits |
+| Area | Available in 0.0.23 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
 | Schema | Local SDL or introspection JSON, type extensions, interfaces, unions, enums, OneOf inputs and scalars | One local schema per library. No automatic downloads. Snapshot metadata depends on the introspection query. |

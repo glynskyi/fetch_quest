@@ -29,7 +29,6 @@ Future<bool> read(String id, Json c, [String? introspection]) async {
         operationName: RegExp(r'^query\s+(\w+)').firstMatch(query)![1],
         variables: c['variables'] as Json,
       );
-      if (r.errors.isNotEmpty) throw StateError(r.errors.first.message);
       probe(c, r.dataOrThrow);
       print('raw $id HTTP ${r.statusCode}');
     } else {
@@ -37,7 +36,6 @@ Future<bool> read(String id, Json c, [String? introspection]) async {
         introspection,
         operationName: 'IntrospectionQuery',
       );
-      if (s.errors.isNotEmpty) throw StateError(s.errors.first.message);
       final schema = s.dataOrThrow['__schema'];
       if (schema is! Json || schema['types'] is! List) {
         throw StateError('Schema unavailable');

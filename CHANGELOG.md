@@ -1,3 +1,9 @@
+## 0.0.23
+
+- Read [`GraphQLTransportException.failureKind`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#classify-a-transport-failure) to distinguish timeouts, native socket and TLS failures, generic HTTP client errors and other failures. The public API suite reports these categories without logging raw request errors.
+- [Combine grouped audits](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalar-annotations.md#combine-manifests-that-share-a-mapping) from multiple manifests into one GitHub annotation per shared scalar key. The highest severity wins. Both CI helper scripts pass `prefer_final_locals` when copied into a project.
+- Verify that editing a shared scalar guard makes both dependent clients stale while an independent client stays current. Use [fetch_quest_builder 0.0.17](https://pub.dev/packages/fetch_quest_builder/versions/0.0.17) for build_runner.
+
 ## 0.0.22
 
 - Jump from plain-text scalar audit warnings to the mapping YAML key. Both detailed and grouped warnings include the file, line and column when available.

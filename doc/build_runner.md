@@ -10,8 +10,8 @@ Use Flutter 3.50.0 or later with Dart 3.14 or later. Run these commands
 from the package root.
 
 ```sh
-flutter pub add 'fetch_quest:^0.0.22'
-flutter pub add 'dev:fetch_quest_builder:^0.0.16' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'fetch_quest:^0.0.23'
+flutter pub add 'dev:fetch_quest_builder:^0.0.17' 'dev:build_runner:^2.16.2+1'
 ```
 
 Create `lib/graphql/schema.graphql` with `type Query { title: String! }` and
@@ -107,6 +107,13 @@ referenced by the manifest. Changing only `rejectNullEncoding` from `false`
 to `true` or back changes the generated encoder for a nullable input like
 `BookPatch.updated: Timestamp`. Non-null inputs already reject null results.
 Regenerate after editing the mapping. You can leave the GraphQL files untouched.
+
+If two manifests both use that mapping for nullable inputs, a single
+`build_runner build` updates both clients. A third manifest using a separate
+copy of the mapping keeps its original output. Run the CLI's `--check`
+against each manifest to verify them individually. You can
+[combine the grouped reports](scalar-annotations.md#combine-manifests-that-share-a-mapping)
+to annotate a shared scalar key once in GitHub Actions.
 
 Use the exit code and file diagnostics in CI. With `--only-check`, the
 runner can print `wrote 1 output` when it computed a replacement in memory.

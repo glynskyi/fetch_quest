@@ -46,18 +46,19 @@ Future<void> check<T>(
     final offline = Platform.environment['REPLAY'] == '1';
     final String body;
     final T data;
+    final Json wire;
     if (offline) {
       body = file.readAsStringSync();
-      data = query.decode((jsonDecode(body) as Json)['data'] as Json);
+      wire = jsonDecode(body) as Json;
+      if ((wire['errors'] as List<dynamic>?)?.isNotEmpty ?? false) {
+        throw const CachedGraphQLErrors();
+      }
+      data = query.decode(wire['data'] as Json);
     } else {
       final r = await client.execute(query);
-      if (r.errors.isNotEmpty) throw StateError(r.errors.first.message);
       data = r.dataOrThrow;
       body = capture.body;
-    }
-    final wire = jsonDecode(body) as Json;
-    if ((wire['errors'] as List<dynamic>?)?.isNotEmpty ?? false) {
-      throw StateError('Cached response contains GraphQL errors');
+      wire = jsonDecode(body) as Json;
     }
     if (read(data) != probe(c, wire['data'])) {
       throw StateError('Typed field mismatch');

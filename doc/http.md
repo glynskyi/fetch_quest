@@ -77,6 +77,35 @@ For other failures, `timeoutPhase` is null. A timeout raised by an injected clie
 
 All HTTP calls go through `Client.send`. Timed calls and watched queries use an [AbortableRequest](https://pub.dev/documentation/http/latest/http/AbortableRequest-class.html). Put client-specific behavior in `send` when extending `http.BaseClient`. Close an injected HTTP client yourself when its owner is finished. A custom `GraphQLTransport` can observe `request.abortTrigger` to stop I/O and check `request.isAborted` before sending. A transport that ignores this signal may continue working after cancellation or timeout.
 
+## Classify a transport failure
+
+Use `failureKind` for telemetry when you need to understand a failed request
+without logging endpoint URLs, credentials or response bodies.
+
+```dart
+Map<String, Object> transportFields(GraphQLTransportException error) => {
+  'kind': error.failureKind.name,
+  'stage': ?error.requestStage?.name,
+  'timeoutPhase': ?error.timeoutPhase?.name,
+  'status': ?error.statusCode,
+};
+```
+
+| `GraphQLTransportFailureKind` | What Fetch Quest observed |
+| --- | --- |
+| `timeout` | A request or WebSocket deadline expired, or an external provider raised a `TimeoutException`. |
+| `socket` | A native socket failure, including when the HTTP client also identifies it as a client error. |
+| `tls` | A native TLS failure such as a failed handshake. |
+| `client` | The HTTP client reported a generic `ClientException`. |
+| `other` | No recognized cause was available. Check `statusCode` and `closeCode` for a server rejection. |
+
+A timeout from a credential provider can occur before a POST. Use
+`timeoutPhase` to identify a Fetch Quest request deadline and `requestStage`
+to check delivery. A browser may hide the underlying network error. The
+classifier uses types and leaves error text and nested requests alone.
+The original `cause` can contain sensitive data. The category alone cannot
+tell you whether a retry is safe.
+
 ## How far did the request get?
 
 Both `GraphQLTransportException` and `GraphQLProtocolException` expose `requestStage`. This is useful for mutations where a second POST could create a duplicate.

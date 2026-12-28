@@ -41,7 +41,6 @@ Future<void> main() async {
       }
       final query = 'query Metadata { __schema { ${selections.join(' ')} } }';
       final r = await client.executeRaw(query, operationName: 'Metadata');
-      if (r.errors.isNotEmpty) throw StateError(r.errors.first.message);
       final meta = r.dataOrThrow['__schema'] as Json;
       final types = oneOf || byUrl
           ? (meta['types'] as List<dynamic>).cast<Json>()

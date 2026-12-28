@@ -89,6 +89,39 @@ test('live failure uses only a matching schema fallback and retains the failure'
   assert.deepEqual(report.summary.replay, {ok: 3});
 });
 
+test('transport totals count live attempts once across fallback and aliases', () => {
+  const timeout = {status: 'failed', attempted: true, reason: 'transport',
+    failureKind: 'timeout', requestStage: 'response', timeoutPhase: 'http', http: 200};
+  const socket = {status: 'failed', attempted: true, reason: 'transport',
+    failureKind: 'socket', requestStage: 'inFlight'};
+  write('previous/first.metadata.json', {...socket, reason: 'private cached message'});
+  const report = run(selection, '', 'previous', (program, args, env) => {
+    if (args[1] === 'bin/raw.dart') {
+      write('cache/first.raw.json', ok);
+      write('cache/first.introspection.json', timeout);
+      write('cache/alias.raw.json', socket);
+      write('cache/second.raw.json', ok);
+      write('cache/second.introspection.json', ok);
+      write('cache/second.intro', {});
+      write('cache/second.metadata.json', {...ok, status: 'failed', reason: 'graphql'});
+      return false;
+    }
+    if (env?.STAGE === 'typed') {
+      for (const id of ['first', 'second']) write('cache/' + id + '.typed.json', socket);
+      return false;
+    }
+    return offline(program, args, env);
+  });
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.summary.transportFailures, {timeout: 1, socket: 3});
+  assert.deepEqual(report.results.first.schema,
+    {...timeout, status: 'reused', liveStatus: 'failed', origin: 'fallback'});
+  assert.equal(report.results.alias.schema.attempted, false);
+  assert.deepEqual(report.results.alias.raw, socket);
+  assert.equal(report.results.second.metadata.reason, 'graphql');
+  assert.doesNotMatch(fs.readFileSync('results.json', 'utf8'), /private|https:/);
+});
+
 test('missing snapshot skips dependent cases and keeps independent replay results', () => {
   fs.unlinkSync('previous/first.intro');
   const report = run(selection, 'previous', '', offline);
@@ -133,6 +166,7 @@ test('throttled live cases skip dependent work without repeating either HTTP bat
   assert.equal(report.ok, false);
   assert.deepEqual(calls, ['raw', 'typed']);
   assert.deepEqual(report.summary.raw, {ok: 2, suppressed: 1});
+  assert.equal(report.summary.transportFailures, undefined);
   assert.deepEqual(report.summary.schema, {failed: 1, ok: 1});
   for (const stage of ['compilation', 'typed', 'replay']) {
     assert.deepEqual(report.summary[stage], {skipped: 2, ok: 1});
@@ -170,6 +204,7 @@ test('older replay caches preserve metadata coverage without claiming live attem
   const report = run(selection, 'previous', '', offline);
   assert.equal(report.ok, true);
   assert.deepEqual(report.summary.metadata, {reused: 1, unavailable: 1});
+  assert.equal(report.summary.transportFailures, undefined);
   assert.deepEqual(report.results.first.metadata.counts, {oneOf: 1, specifiedBy: 0});
   assert.deepEqual(report.results.second.metadata.counts, {});
   for (const stage of ['schema', 'metadata', 'typed', 'replay']) {

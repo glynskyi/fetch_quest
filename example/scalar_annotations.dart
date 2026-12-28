@@ -1,12 +1,20 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show max;
 
 // Pipe "validate --group-scalars --json" here with Bash pipefail enabled.
-Future<void> main() async {
+// Or pass grouped JSON files as arguments to combine several manifests.
+Future<void> main(List<String> args) async {
   try {
-    final report = await stdin.transform(utf8.decoder).join();
+    final commands = args.isEmpty
+        ? scalarAnnotations(await stdin.transform(utf8.decoder).join())
+        : _commands(args.map((path) => File(path).readAsStringSync()));
     stdout.encoding = utf8;
-    scalarAnnotations(report).forEach(stdout.writeln);
+    commands.forEach(stdout.writeln);
+  } on IOException {
+    // File errors can include sensitive paths or workflow commands.
+    stderr.writeln('Could not read a grouped scalar audit.');
+    exitCode = 1;
   } on FormatException {
     // Parser diagnostics may contain the input, including workflow commands.
     stderr.writeln('Expected a complete version 1 grouped scalar audit.');
@@ -15,19 +23,71 @@ Future<void> main() async {
 }
 
 /// Validate the entire report before writing the first workflow command.
-List<String> scalarAnnotations(String report) {
+List<String> scalarAnnotations(String report) => _commands([report]);
+
+List<String> _commands(Iterable<String> reports) {
+  final ordered = <_Annotation>[];
+  final located = <(String, String), _Annotation>{};
+  for (final report in reports) {
+    for (final annotation in _parse(report)) {
+      if (annotation.location.precise) {
+        final key = (annotation.location.text, annotation.scalar);
+        final previous = located[key];
+        if (previous != null) {
+          previous.merge(annotation);
+          continue;
+        }
+        located[key] = annotation;
+      }
+      ordered.add(annotation);
+    }
+  }
+  return [for (final annotation in ordered) annotation.command];
+}
+
+typedef _Location = ({String text, bool precise});
+
+final class _Annotation {
+  _Annotation(this.scalar, this.location, this.strict, this.count, this.paths);
+
+  final String scalar;
+  final _Location location;
+  bool strict;
+  int count;
+  final Set<String> paths;
+  bool lowerBound = false;
+
+  void merge(_Annotation other) {
+    strict |= other.strict;
+    // Groups only sample three paths. Unseen positions might overlap.
+    lowerBound |= count > paths.length || other.count > other.paths.length;
+    paths.addAll(other.paths);
+    count = max(paths.length, max(count, other.count));
+  }
+
+  String get command {
+    final severity = strict ? 'error' : 'warning';
+    final positions = count == 1 ? '1 position' : '$count positions';
+    final qualifier = lowerBound ? 'at least' : 'at';
+    return '::$severity${location.text}::$scalar accepts a null encoder result '
+        '$qualifier $positions (e.g. ${paths.take(3).join(', ')}). '
+        'Consider rejectNullEncoding: true.';
+  }
+}
+
+List<_Annotation> _parse(String report) {
   final data = jsonDecode(report);
   if (data
       case {
-        'version': int version,
-        'status': String status,
+        'version': final int version,
+        'status': final String status,
         'summary': {
-          'operationCount': int operations,
-          'fragmentCount': int fragments,
-          'documentCount': int documents,
+          'operationCount': final int operations,
+          'fragmentCount': final int fragments,
+          'documentCount': final int documents,
         },
-        'metadataWarnings': List<Object?> warnings,
-        'scalarAudit': Map<String, Object?> audit,
+        'metadataWarnings': final List<Object?> warnings,
+        'scalarAudit': final Map<String, Object?> audit,
       }
       when version == 1 &&
           (status == 'valid' || status == 'scalarRisk') &&
@@ -42,27 +102,29 @@ List<String> scalarAnnotations(String report) {
   throw const FormatException();
 }
 
-List<String> _annotations(Map<String, Object?> audit, {required bool strict}) {
+List<_Annotation> _annotations(
+  Map<String, Object?> audit, {
+  required bool strict,
+}) {
   if (audit
       case {
-        'mappingFile': String? file,
-        'riskCount': int total,
-        'groups': List<Object?> groups,
+        'mappingFile': final String? file,
+        'riskCount': final int total,
+        'groups': final List<Object?> groups,
       }
       when total >= 0 && (!strict || total > 0)) {
     if (file != null && !_safeLabel(file)) throw const FormatException();
-    final severity = strict ? 'error' : 'warning';
-    final annotations = <String>[];
+    final annotations = <_Annotation>[];
     final scalars = <String>{};
     final paths = <String>{};
     var remaining = total;
     for (final group in groups) {
       if (group
           case {
-            'scalar': String scalar,
-            'count': int count,
+            'scalar': final String scalar,
+            'count': final int count,
             'suggestion': {'rejectNullEncoding': true},
-            'examples': List<Object?> examples,
+            'examples': final List<Object?> examples,
           }
           when _name.hasMatch(scalar) &&
               scalars.add(scalar) &&
@@ -70,13 +132,10 @@ List<String> _annotations(Map<String, Object?> audit, {required bool strict}) {
               count <= remaining &&
               examples.length == (count < 3 ? count : 3)) {
         final location = _location(group, file);
-        final samples = examples.map((example) => _path(example, paths));
-        final positions = count == 1 ? '1 position' : '$count positions';
-        annotations.add(
-          '::$severity$location::$scalar accepts a null encoder result at '
-          '$positions (e.g. ${samples.join(', ')}). '
-          'Consider rejectNullEncoding: true.',
-        );
+        final samples = examples
+            .map((example) => _path(example, paths))
+            .toSet();
+        annotations.add(_Annotation(scalar, location, strict, count, samples));
         remaining -= count;
       } else {
         throw const FormatException();
@@ -102,16 +161,20 @@ bool _safeLabel(String file) =>
               part != '..',
         );
 
-String _location(Map<Object?, Object?> group, String? file) {
+_Location _location(Map<Object?, Object?> group, String? file) {
   if (group.containsKey('file') && group['file'] != file) {
     throw const FormatException();
   }
   final target = file == null ? '' : ' file=$file';
   // Older version 1 reports only identify the mapping file.
-  if (!group.containsKey('line') && !group.containsKey('column')) return target;
-  if (group case {'line': int line, 'column': int column}
+  if (!group.containsKey('line') && !group.containsKey('column')) {
+    return (text: target, precise: false);
+  }
+  if (group case {'line': final int line, 'column': final int column}
       when line > 0 && column > 0) {
-    return file == null ? '' : '$target,line=$line,col=$column';
+    return file == null
+        ? (text: '', precise: false)
+        : (text: '$target,line=$line,col=$column', precise: true);
   }
   throw const FormatException();
 }
@@ -123,9 +186,9 @@ final _input = RegExp(
 
 String _path(Object? example, Set<String> seen) {
   if (example case {
-    'operation': String operation,
-    'variable': String variable,
-    'path': String path,
+    'operation': final String operation,
+    'variable': final String variable,
+    'path': final String path,
   }) {
     final match = _input.firstMatch(path);
     if (match != null &&

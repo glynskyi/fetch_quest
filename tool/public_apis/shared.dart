@@ -13,6 +13,33 @@ final cases = {
     c['id'] as String: c,
 };
 
+// Never stringify a request error or its cause. Both may contain credentials,
+// request details or server data. Keep stderr and results.json on this path.
+Json _failure(Object error) => switch (error) {
+  GraphQLTransportException() => {
+    'reason': 'transport',
+    'failureKind': error.failureKind.name,
+    'requestStage': ?error.requestStage?.name,
+    'timeoutPhase': ?error.timeoutPhase?.name,
+    'http': ?error.statusCode,
+  },
+  GraphQLProtocolException() => {
+    'reason': 'protocol',
+    'requestStage': ?error.requestStage?.name,
+    'http': ?error.statusCode,
+  },
+  GraphQLResponseException() => {
+    'reason': 'graphql',
+    'http': ?error.statusCode,
+  },
+  CachedGraphQLErrors() => {'reason': 'graphql'},
+  _ => {'reason': 'other'},
+};
+
+class CachedGraphQLErrors implements Exception {
+  const CachedGraphQLErrors();
+}
+
 // All phases run sequentially in a fresh workspace. Stop sending to a
 // throttled host for the rest of this run, including aliases and later phases.
 class PublicClient extends http.BaseClient {
@@ -64,10 +91,10 @@ class PublicClient extends http.BaseClient {
         ? 'ok'
         : 'failed',
     'attempted': _attempted,
+    if (_suppressedBy == null && error != null) ..._failure(error),
     'http': ?_status,
     if (_retryAfter) 'retryAfter': true,
     'suppressedBy': ?_suppressedBy,
-    'reason': ?error?.toString().split('\n').first,
   };
 
   void record({Object? error, Json? metadata}) {
@@ -75,7 +102,7 @@ class PublicClient extends http.BaseClient {
     File('cache/$id.$stage.json')
         .writeAsStringSync(jsonEncode({...report, ...?metadata}));
     if (error != null) {
-      stderr.writeln('${report['status']} $id $stage ${report['reason']}');
+      stderr.writeln('${report['status']} $id $stage ${jsonEncode(report)}');
       if (stage != 'metadata') exitCode = 1;
     }
   }
@@ -94,7 +121,7 @@ GraphQLClient connect(Json c, PublicClient transport) {
     client: transport,
     headers: {
       'User-Agent':
-          'FetchQuest/0.0.22 (+https://github.com/glynskyi/fetch_quest)',
+          'FetchQuest/0.0.23 (+https://github.com/glynskyi/fetch_quest)',
       ...?(c['headers'] as Json?)?.cast<String, String>(),
     },
     requestTimeout: const Duration(seconds: 35),

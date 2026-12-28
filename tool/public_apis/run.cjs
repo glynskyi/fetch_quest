@@ -99,10 +99,11 @@ function run({rows, checks}, replay, fallback, exec = execute) {
           r.schema = replay ? {status: 'reused', origin: 'replay', attempted: false} :
             {...r.schema, liveStatus: r.schema.status, status: 'reused', origin: 'fallback'};
           console.log('Reusing schema snapshot', id);
-        } catch (e) {
-          console.error(e.message);
+        } catch {
+          const cacheError = 'Could not restore a matching schema';
+          console.error(id, cacheError);
           r.schema = {...r.schema, ...(!replay && {liveStatus: r.schema.status}),
-            status: 'failed', cacheError: e.message};
+            status: 'failed', cacheError};
         }
       }
       r.metadata = metadata(id, r.schema);
@@ -111,9 +112,10 @@ function run({rows, checks}, replay, fallback, exec = execute) {
       try {
         restore(c, '.typed');
         responses.add(id);
-      } catch (e) {
-        console.error(e.message);
-        r.typed = {status: 'failed', attempted: false, cacheError: e.message};
+      } catch {
+        const cacheError = 'Could not restore a matching response';
+        console.error(id, cacheError);
+        r.typed = {status: 'failed', attempted: false, cacheError};
       }
     }
   }
@@ -187,15 +189,24 @@ function run({rows, checks}, replay, fallback, exec = execute) {
 
   console.log(replay ? 'Offline replay results' : 'Live results');
   const summary = {};
+  const transportFailures = {};
   for (const stage of stages) {
     const counts = {};
     for (const {id, schema} of rows) {
       if (schema && (stage === 'schema' || stage === 'metadata')) continue;
-      const {status} = results[id][stage];
+      const {status, reason, failureKind, attempted} = results[id][stage];
       counts[status] = (counts[status] ?? 0) + 1;
+      // Fallback schemas still carry the failed live attempt.
+      if (attempted && reason === 'transport') {
+        transportFailures[failureKind] = (transportFailures[failureKind] ?? 0) + 1;
+      }
     }
     summary[stage] = counts;
     console.log(stage, counts);
+  }
+  if (Object.keys(transportFailures).length) {
+    summary.transportFailures = transportFailures;
+    console.log('transportFailures', transportFailures);
   }
   const ok = !failures.length && stages.every(stage => {
     if (stage === 'metadata' || (stage === 'raw' && replay)) return true;

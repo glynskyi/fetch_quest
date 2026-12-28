@@ -22,11 +22,11 @@ final _path = RegExp(
 List<String> scalarBaseline(String report) {
   if (jsonDecode(report)
       case {
-        'version': int version,
+        'version': final int version,
         'status': 'valid',
         'scalarAudit': {
-          'riskCount': int count,
-          'findings': List<Object?> findings,
+          'riskCount': final int count,
+          'findings': final List<Object?> findings,
         },
       }
       when version == 1 && count == findings.length) {
@@ -38,10 +38,10 @@ List<String> scalarBaseline(String report) {
 
 String _row(Object? finding) {
   if (finding case {
-    'operation': String operation,
-    'variable': String variable,
-    'path': String path,
-    'scalar': String scalar,
+    'operation': final String operation,
+    'variable': final String variable,
+    'path': final String path,
+    'scalar': final String scalar,
   }) {
     final match = _path.firstMatch(path);
     if (match != null &&

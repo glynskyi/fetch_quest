@@ -31,13 +31,57 @@ exits successfully. Keep `pipefail` so the validator's exit status of 1
 still fails the step. An advisory audit with risks exits successfully.
 A clean audit prints nothing.
 
+## Combine manifests that share a mapping
+
+Pass one grouped JSON file per manifest as a positional argument. For
+example, if both the books and orders manifests use `lib/shared/scalars.yaml`,
+run both validators from the repository root and keep their exit status.
+
+```yaml
+- name: Check shared scalar encoders
+  shell: bash
+  run: |
+    set -eu
+    reports=$(mktemp -d "$RUNNER_TEMP/scalars.XXXXXXXX")
+    status=0
+    for api in books orders; do
+      dart run fetch_quest validate --config "lib/$api/api.fetch_quest.yaml" \
+        --group-scalars --json --fail-on-scalar-risk \
+        > "$reports/$api.json" || status=$?
+    done
+    dart run tool/scalar_annotations.dart "$reports/books.json" "$reports/orders.json"
+    exit "$status"
+```
+
+Saving a nonzero validator status lets the helper annotate strict risks
+before the step fails. With `set -e`, a helper failure also fails the step,
+even when both validators succeeded. With no arguments the helper reads
+one report from stdin.
+
+The helper matches the exact file label, line, column and scalar across
+reports. The first occurrence sets the output order. Any `scalarRisk`
+occurrence makes that annotation an error. Each annotation shows up to
+three distinct paths in argument and report order.
+
+When every group lists all its paths, the merged count is the number of
+distinct paths. A group with more than three positions hides some paths,
+so a merged annotation says “at least” and uses the larger of the highest
+individual count and the number of distinct paths seen. This avoids
+counting overlapping positions twice. Single groups keep their exact count.
+
+## Locations and input errors
+
 Use repository-relative mapping paths for accurate links. Older version 1
 reports without coordinates get a file-level annotation. When the report
-withholds the filename the annotation has no file or coordinates.
+withholds the filename the annotation has no file or coordinates. Both
+cases stay separate across reports. Avoid combining reports from different
+working directories or using absolute mapping paths. Validation can shorten
+an absolute path to its filename, making unrelated files look identical.
 
-The script checks the entire [grouped report](scalars.md#json-validation-report)
-before printing. A failed validation, skipped or detailed audit, unsupported
-version, malformed group or unsafe file label produces a fixed diagnostic
-on stderr and exit status 1. Run validation locally without `--json` for
-details. The script ignores free-form warnings and extra fields. Keep CI
-logs private if file labels or GraphQL names are sensitive.
+The script checks every [grouped report](scalars.md#json-validation-report)
+before printing. An unreadable file, failed validation, skipped or detailed
+audit, unsupported version, malformed group or unsafe file label produces
+a fixed diagnostic on stderr and exit status 1. Run validation locally
+without `--json` for details. The script ignores free-form warnings and
+extra fields. Keep CI logs private if file labels or GraphQL names are
+sensitive.

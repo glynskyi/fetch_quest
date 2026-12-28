@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:fetch_quest/fetch_quest.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
@@ -24,16 +26,20 @@ void main() {
           limits: File('${work.path}/limits'),
           client: MockClient((request) async {
             hits.add(request.url.host);
-            return http.Response('', code, headers: headers);
+            return http.Response(
+              '{"data":{"ok":true}}',
+              code,
+              headers: headers,
+            );
           }),
         );
         addTearDown(client.close);
+        final graphql = GraphQLClient.http(Uri.parse(url), client: client);
+        addTearDown(graphql.close);
         try {
-          final response = await client.post(Uri.parse(url));
-          return client.result(
-            error: response.statusCode == 200 ? null : 'HTTP error',
-          );
-        } on StateError catch (error) {
+          await graphql.executeRaw('query Check { ok }');
+          return client.result();
+        } on GraphQLTransportException catch (error) {
           return client.result(error: error);
         }
       }
@@ -44,7 +50,11 @@ void main() {
         'attempted': true,
         'http': code,
         if (headers.isNotEmpty) 'retryAfter': true,
-        if (code != 200) 'reason': 'HTTP error',
+        if (code != 200) ...{
+          'reason': 'transport',
+          'failureKind': 'other',
+          'requestStage': 'response',
+        },
       });
       await post('other', 'raw', 'https://two.invalid/graphql');
       for (final next in ['raw', 'typed']) {
@@ -52,6 +62,8 @@ void main() {
         expect(blocked['status'], 'suppressed');
         expect(blocked['attempted'], isFalse);
         expect(blocked.containsKey('http'), isFalse);
+        expect(blocked.containsKey('failureKind'), isFalse);
+        expect(blocked.containsKey('reason'), isFalse);
         expect(blocked['suppressedBy'], {
           'id': 'first',
           'stage': stage,
@@ -63,29 +75,126 @@ void main() {
     });
   }
 
-  test(
-    'a connection failure is an attempted request without an HTTP code',
-    () async {
-      final work = Directory.systemTemp.createTempSync('public-limits-');
-      addTearDown(() => work.deleteSync(recursive: true));
-      final client = PublicClient(
-        'first',
-        'raw',
-        limits: File('${work.path}/limits'),
-        client: MockClient(
-          (_) async => throw http.ClientException('unavailable'),
-        ),
-      );
-      addTearDown(client.close);
-      await expectLater(
-        client.post(Uri.parse('https://one.invalid/graphql')),
-        throwsA(isA<http.ClientException>()),
-      );
-      expect(client.result(error: 'unavailable'), {
+  const secret = 'https://one.invalid/graphql?token=private';
+  Future<Json> attempt(
+    Future<http.Response> Function(http.Request) send,
+  ) async {
+    final work = Directory.systemTemp.createTempSync('public-report-');
+    addTearDown(() => work.deleteSync(recursive: true));
+    final transport = PublicClient(
+      'first',
+      'raw',
+      limits: File('${work.path}/limits'),
+      client: MockClient(send),
+    );
+    addTearDown(transport.close);
+    final client = GraphQLClient.http(
+      Uri.parse(secret),
+      client: transport,
+      headers: {'Authorization': 'Bearer private'},
+      requestTimeout: const Duration(milliseconds: 50),
+    );
+    addTearDown(client.close);
+    try {
+      final result = await client.executeRaw('query Private { private }');
+      result.dataOrThrow;
+      return transport.result();
+    } catch (error) {
+      return transport.result(error: error);
+    }
+  }
+
+  test('an HTTP deadline is distinct from a native socket failure', () async {
+    final pending = Completer<http.Response>();
+    expect(await attempt((_) => pending.future), {
+      'status': 'failed',
+      'attempted': true,
+      'reason': 'transport',
+      'failureKind': 'timeout',
+      'requestStage': 'inFlight',
+      'timeoutPhase': 'http',
+    });
+    expect(await attempt((_) async => throw const SocketException(secret)), {
+      'status': 'failed',
+      'attempted': true,
+      'reason': 'transport',
+      'failureKind': 'socket',
+      'requestStage': 'inFlight',
+    });
+  });
+
+  test('client errors omit the URI and message', () async {
+    expect(
+      await attempt((r) async => throw http.ClientException(secret, r.url)),
+      {
         'status': 'failed',
         'attempted': true,
-        'reason': 'unavailable',
+        'reason': 'transport',
+        'failureKind': 'client',
+        'requestStage': 'inFlight',
+      },
+    );
+  });
+
+  test(
+    'GraphQL and protocol failures retain status without response data',
+    () async {
+      expect(
+        await attempt(
+          (_) async => http.Response(
+            '{"data":{"private":42},"errors":[{"message":"$secret"}]}',
+            200,
+          ),
+        ),
+        {
+          'status': 'failed',
+          'attempted': true,
+          'reason': 'graphql',
+          'http': 200,
+        },
+      );
+      expect(await attempt((_) async => http.Response(secret, 200)), {
+        'status': 'failed',
+        'attempted': true,
+        'reason': 'protocol',
+        'http': 200,
+        'requestStage': 'response',
       });
     },
   );
+
+  test('cached and arbitrary failures stay distinct from transport', () {
+    final client = PublicClient(
+      'first',
+      'replay',
+      client: MockClient((_) async => throw StateError(secret)),
+    );
+    addTearDown(client.close);
+    expect(client.result(error: StateError(secret)), {
+      'status': 'failed',
+      'attempted': false,
+      'reason': 'other',
+    });
+    expect(client.result(error: const CachedGraphQLErrors()), {
+      'status': 'failed',
+      'attempted': false,
+      'reason': 'graphql',
+    });
+    expect(
+      client.result(
+        error: const GraphQLTransportException(
+          secret,
+          cause: HandshakeException(secret),
+          statusCode: 503,
+        ),
+      ),
+      {
+        'status': 'failed',
+        'attempted': false,
+        'reason': 'transport',
+        'failureKind': 'tls',
+        'http': 503,
+      },
+    );
+  });
 }

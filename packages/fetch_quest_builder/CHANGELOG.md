@@ -1,3 +1,8 @@
+## 0.0.17
+
+- Use Fetch Quest 0.0.23. [Combine several manifests](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalar-annotations.md#combine-manifests-that-share-a-mapping) in CI to annotate each shared mapping once.
+- Exercise changes to `rejectNullEncoding` with two manifests sharing a mapping and a third using a separate file. Both build_runner and CLI freshness checks preserve existing output.
+
 ## 0.0.16
 
 - Use Fetch Quest 0.0.22. Run `validate --group-scalars` with the builder manifest to locate affected YAML keys in the terminal.

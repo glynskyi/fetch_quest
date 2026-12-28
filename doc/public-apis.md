@@ -260,6 +260,20 @@ stage, HTTP code and whether the original response had a `Retry-After` header.
 The `introspection` stage corresponds to the case's `schema` result. A missing
 prerequisite leaves dependent checks `skipped`.
 
+Since 0.0.23, a failed request records a safe `reason` of `transport`,
+`graphql`, `protocol` or `other`. Transport failures include `failureKind`
+(`timeout`, `socket`, `tls`, `client` or `other`). Look for `requestStage`,
+`timeoutPhase` and `http` when available. For example, an HTTP deadline
+can report `failureKind: timeout` and `timeoutPhase: http` while a socket
+failure reports `failureKind: socket`. Both can occur before a status
+arrives. The request diagnostics omit exception and server messages,
+URLs, headers and payloads.
+
+When present, `summary.transportFailures` counts attempted requests by
+failure kind. It includes a live failure even if a fallback schema was
+available. Schema aliases, suppressed requests and cached results add
+no extra failures.
+
 The optional `metadata.counts` fields `oneOf`, `specifiedBy` and `repeatable`
 count input objects, scalars and directives with those properties. Zero means
 the check found none. An absent field means the count is unknown. A schema

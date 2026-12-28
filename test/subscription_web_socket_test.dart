@@ -328,7 +328,18 @@ void main() {
     final client = server.client(ackTimeout: const Duration(milliseconds: 100));
     final check = expectLater(
       client.subscribeRaw(_document),
-      emitsInOrder([emitsError(isA<GraphQLTransportException>()), emitsDone]),
+      emitsInOrder([
+        emitsError(
+          isA<GraphQLTransportException>()
+              .having(
+                (e) => e.failureKind,
+                'kind',
+                GraphQLTransportFailureKind.timeout,
+              )
+              .having((e) => e.timeoutPhase, 'request phase', isNull),
+        ),
+        emitsDone,
+      ]),
     );
     final peer = await server.peer;
     expect(await peer.read(), {'type': 'connection_init'});
@@ -563,7 +574,15 @@ void main() {
           : expectLater(
               stream,
               emitsInOrder([
-                emitsError(isA<GraphQLTransportException>()),
+                emitsError(
+                  isA<GraphQLTransportException>()
+                      .having(
+                        (e) => e.failureKind,
+                        'kind',
+                        GraphQLTransportFailureKind.timeout,
+                      )
+                      .having((e) => e.timeoutPhase, 'request phase', isNull),
+                ),
                 emitsDone,
               ]),
             );
