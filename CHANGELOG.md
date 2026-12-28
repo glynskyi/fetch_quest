@@ -1,3 +1,11 @@
+## 0.0.21
+
+- Jump from a [scalar audit](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#json-validation-report) to the YAML key to review. Detailed and grouped JSON reports include the file, line and column when available. Absolute mapping paths are shortened to filenames. In Dart, use `FetchQuestProject.scalarMappingLocation(name)`.
+- Find obsolete mappings with [`undeclaredScalar`](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#find-an-obsolete-scalar-mapping). Invalid codec settings point to the setting key without printing the configured value.
+- Try [switching accounts while a token lookup is pending](https://github.com/glynskyi/fetch_quest/blob/main/example/session_switch.dart). A new loopback test verifies that the old lookup cannot open a socket after cancellation.
+- The [public API suite](https://github.com/glynskyi/fetch_quest/blob/main/doc/public-apis.md) tracks optional introspection metadata and identifies the request that caused later checks to be suppressed.
+- For build_runner, use [fetch_quest_builder 0.0.15](https://pub.dev/packages/fetch_quest_builder/versions/0.0.15).
+
 ## 0.0.20
 
 - Read [validation errors in CI](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md) with `validate --json`. Failed reports include a stable code and, when available, the file, line, column and GraphQL owner. Locations in converted SDL are marked explicitly. The error object excludes source snippets and literal values.

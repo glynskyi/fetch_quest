@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:args/args.dart';
 import 'package:fetch_quest/config.dart';
 import 'package:fetch_quest/generator.dart';
+import 'package:fetch_quest/src/compiler/scalars.dart' show ScalarLocations;
 import 'package:fetch_quest/src/validation_failure.dart';
 import 'package:glob/glob.dart';
 import 'package:glob/list_local_fs.dart';
@@ -222,7 +223,11 @@ Future<void> main(List<String> arguments) async {
           onWarning: report.warning,
           onScalarRisk: report.onScalarRisk,
         );
-        report.finish(summary, project.scalarMappingPath);
+        report.finish(
+          summary,
+          project.scalarMappingPath,
+          project.scalarMappingLocation,
+        );
       } else {
         final parent = File(project.outputPath).parent;
         if (!p.isWithin(
@@ -293,7 +298,7 @@ void _run(ArgResults command, ValidationReport? report) {
       scalars: scalars,
       allowDeprecatedImplementations: allowDeprecatedImplementations,
     );
-    report.finish(summary, config);
+    report.finish(summary, config, scalars.scalarMappingLocation);
     return;
   }
 

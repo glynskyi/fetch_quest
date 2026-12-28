@@ -14,7 +14,7 @@ const cases = ['first', 'second', 'alias'].map(id => ({
 const template = cases.map(({id}) => "  await check('" + id + "', " + id + ".Read());").join('\n');
 const selection = select(cases, template);
 const write = (file, data) => fs.writeFileSync(file, JSON.stringify(data));
-const ok = {status: 'ok'};
+const ok = {status: 'ok', attempted: true, http: 200};
 
 test.beforeEach(t => {
   const cwd = process.cwd();
@@ -58,7 +58,8 @@ function offline(program, args, env) {
     for (const {id} of cases) {
       if (!body.includes("check('" + id + "'")) continue;
       if (env.REPLAY === '0') write('cache/' + id + '.typed', {data: {title: 'new'}});
-      write('cache/' + id + '.' + env.STAGE + '.json', ok);
+      write('cache/' + id + '.' + env.STAGE + '.json',
+        env.REPLAY === '0' ? ok : {status: 'ok', attempted: false});
     }
   } else if (action === 'run') {
     assert.ok(['bin/compare.dart', 'bin/metadata.dart', 'build_runner', 'fetch_quest'].includes(file));
@@ -119,7 +120,8 @@ test('throttled live cases skip dependent work without repeating either HTTP bat
       calls.push('raw');
       write('cache/first.raw.json', ok);
       write('cache/first.introspection.json', {status: 'failed', http: 429});
-      write('cache/alias.raw.json', {status: 'rate-limited'});
+      write('cache/alias.raw.json', {status: 'suppressed', attempted: false,
+        suppressedBy: {id: 'first', stage: 'introspection', http: 429, retryAfter: false}});
       write('cache/second.raw.json', ok);
       write('cache/second.introspection.json', ok);
       write('cache/second.intro', {});
@@ -130,9 +132,96 @@ test('throttled live cases skip dependent work without repeating either HTTP bat
   });
   assert.equal(report.ok, false);
   assert.deepEqual(calls, ['raw', 'typed']);
-  assert.deepEqual(report.summary.raw, {ok: 2, 'rate-limited': 1});
+  assert.deepEqual(report.summary.raw, {ok: 2, suppressed: 1});
   assert.deepEqual(report.summary.schema, {failed: 1, ok: 1});
   for (const stage of ['compilation', 'typed', 'replay']) {
     assert.deepEqual(report.summary[stage], {skipped: 2, ok: 1});
   }
+});
+
+test('metadata failures are optional and aliases count only once', () => {
+  const report = run(selection, '', '', (program, args, env) => {
+    if (args[1] !== 'bin/raw.dart') return offline(program, args, env);
+    for (const {id, schema} of cases) {
+      write('cache/' + id + '.raw.json', ok);
+      if (schema) continue;
+      write('cache/' + id + '.introspection.json', ok);
+      write('cache/' + id + '.intro', {});
+    }
+    write('cache/first.metadata.json', {...ok, oneOf: [], repeatable: ['example']});
+    write('cache/second.metadata.json', {status: 'failed', attempted: true, http: 502});
+    return true;
+  });
+  assert.equal(report.ok, true);
+  assert.deepEqual(report.summary.metadata, {ok: 1, failed: 1});
+  assert.deepEqual(report.results.first.metadata,
+    {...ok, origin: 'live', counts: {oneOf: 0, repeatable: 1}});
+  assert.equal(report.results.second.metadata.http, 502);
+  assert.equal(report.results.alias.metadata.source, 'first');
+  assert.equal(report.results.alias.metadata.attempted, false);
+  assert.equal(report.results.first.typed.origin, 'live');
+  assert.equal(report.results.first.replay.origin, 'live');
+  assert.equal(report.results.first.replay.attempted, false);
+});
+
+test('older replay caches preserve metadata coverage without claiming live attempts', () => {
+  write('previous/first.metadata.json', {oneOf: ['Choice'], specifiedBy: []});
+  write('previous/second.metadata.json', {unavailable: true});
+  const report = run(selection, 'previous', '', offline);
+  assert.equal(report.ok, true);
+  assert.deepEqual(report.summary.metadata, {reused: 1, unavailable: 1});
+  assert.deepEqual(report.results.first.metadata.counts, {oneOf: 1, specifiedBy: 0});
+  assert.deepEqual(report.results.second.metadata.counts, {});
+  for (const stage of ['schema', 'metadata', 'typed', 'replay']) {
+    assert.equal(report.results.first[stage].origin, 'replay');
+    assert.equal(report.results.first[stage].attempted, false);
+  }
+});
+
+test('rejects a stale output cache before running any commands', () => {
+  write('cache/first.typed', {data: {title: 'old'}});
+  write('cache/first.typed.json', ok);
+  assert.throws(() => run(selection, '', '', () => assert.fail()), /fresh output cache/);
+});
+
+test('fallback keeps the throttle cause and never replays failed or suppressed reads', () => {
+  const cause = {id: 'first', stage: 'introspection', http: 429, retryAfter: false};
+  const blocked = {status: 'suppressed', attempted: false, suppressedBy: cause};
+  write('previous/first.metadata.json', {...ok, oneOf: ['Choice']});
+  const report = run(selection, '', 'previous', (program, args, env) => {
+    if (args[1] === 'bin/raw.dart') {
+      write('cache/first.raw.json', ok);
+      write('cache/first.introspection.json', {status: 'failed', attempted: true, http: 429});
+      write('cache/alias.raw.json', blocked);
+      write('cache/second.raw.json', ok);
+      write('cache/second.introspection.json', ok);
+      write('cache/second.intro', {});
+      write('cache/second.metadata.json', {status: 'unsupported', attempted: false});
+      return false;
+    }
+    if (env?.STAGE === 'typed') {
+      // Model stray files left by a partial batch, even for an excluded case.
+      for (const {id} of cases) {
+        assert.equal(fs.existsSync('cache/' + id + '.typed'), false);
+        fs.copyFileSync('previous/' + id + '.typed', 'cache/' + id + '.typed');
+      }
+      write('cache/first.typed.json', blocked);
+      write('cache/second.typed.json', {status: 'failed', attempted: true, http: 502});
+      return false;
+    }
+    assert.notEqual(env?.STAGE, 'replay');
+    return offline(program, args, env);
+  });
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.summary.typed, {suppressed: 1, failed: 1, skipped: 1});
+  assert.deepEqual(report.summary.replay, {skipped: 3});
+  assert.deepEqual(report.results.first.typed, blocked);
+  assert.deepEqual(report.results.alias.raw, blocked);
+  assert.deepEqual(report.results.first.schema, {
+    status: 'reused', liveStatus: 'failed', attempted: true, http: 429, origin: 'fallback',
+  });
+  assert.deepEqual(report.results.first.metadata, {
+    status: 'reused', attempted: false, origin: 'fallback', counts: {oneOf: 1},
+  });
+  assert.deepEqual(report.summary.metadata, {reused: 1, unsupported: 1});
 });

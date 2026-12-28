@@ -10,8 +10,8 @@ Use Flutter 3.50.0 or later with Dart 3.14 or later. Run these commands
 from the package root.
 
 ```sh
-flutter pub add 'fetch_quest:^0.0.20'
-flutter pub add 'dev:fetch_quest_builder:^0.0.14' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'fetch_quest:^0.0.21'
+flutter pub add 'dev:fetch_quest_builder:^0.0.15' 'dev:build_runner:^2.16.2+1'
 ```
 
 Create `lib/graphql/schema.graphql` with `type Query { title: String! }` and
@@ -86,6 +86,11 @@ same manifest as the builder. Keep the report separate from build logs
 so a JSON reader can process it directly.
 
 ## Troubleshoot stale output after an upgrade
+
+Check the exit status of `build_runner build --only-check`. The summary
+can count outputs that a build would change. This command leaves the files
+on disk untouched. To inspect one library, run
+`dart run fetch_quest generate --config lib/api.fetch_quest.yaml --check`.
 
 An upgrade can change generated Dart even when the schema and operations
 stay the same. For example, Fetch Quest 0.0.8 added signed 32-bit checks

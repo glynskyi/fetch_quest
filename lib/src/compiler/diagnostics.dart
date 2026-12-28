@@ -73,12 +73,14 @@ Never fail(
   String message, {
   NameNode? at,
   SourceSpan? span,
+  SourceLocation? location,
   String? path,
   bool convertedSdl = false,
   ValidationCode code = ValidationCode.graphqlValidation,
   String? owner,
+  String? scalar,
 }) {
-  final location = (span ?? at?.span)?.start;
+  location ??= (span ?? at?.span)?.start;
   if (location case FileLocation(file: _Source source)) {
     path = source.path;
     convertedSdl = source.convertedSdl;
@@ -96,6 +98,7 @@ Never fail(
     location: location,
     convertedSdl: convertedSdl,
     owner: owner,
+    scalar: scalar,
   );
 }
 

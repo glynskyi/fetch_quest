@@ -456,6 +456,60 @@ void main() {
     },
   );
 
+  test('switch accounts while the first upgrade headers are pending', () async {
+    final server = await _Server.bind();
+    final started = Completer<void>();
+    final headers = Completer<Map<String, String>>();
+    var staleParams = 0;
+    final previous = server.client(
+      upgradeHeaders: () {
+        started.complete();
+        return headers.future;
+      },
+      connectionParams: () => {'lookup': ++staleParams},
+    );
+    const variables = {'id': '42'};
+    final old = previous
+        .subscribeRaw(_document, variables: variables)
+        .listen((_) => fail('The previous account received an event'));
+    await started.future;
+    await old.cancel();
+    previous.close();
+
+    final current = server.client(
+      upgradeHeaders: () async => {'Authorization': 'Bearer current'},
+    );
+    final events = StreamIterator(
+      current.subscribeRaw(_document, variables: variables),
+    );
+    addTearDown(events.cancel);
+    final first = events.moveNext();
+    final peer = await server.peer;
+    expect(peer.authorization, 'Bearer current');
+    final id = await peer.acknowledge();
+    void send(int value) => peer.send({
+      'type': 'next',
+      'id': id,
+      'payload': {
+        'data': {'value': value},
+      },
+    });
+
+    send(1);
+    expect(await first, isTrue);
+    expect(events.current.dataOrThrow['value'], 1);
+    headers.complete({'Authorization': 'Bearer stale'});
+    await headers.future;
+    send(2);
+    expect(await events.moveNext(), isTrue);
+    expect(events.current.dataOrThrow['value'], 2);
+    await events.cancel();
+    expect(await peer.read(), {'type': 'complete', 'id': id});
+    await peer.expectClosed(1000);
+    expect(staleParams, 0);
+    expect(server.attempts, 1);
+  });
+
   for (final cancel in [true, false]) {
     final action = cancel ? 'cancellation' : 'timeout';
     test('handshake $action disconnects a silent TCP peer', () async {

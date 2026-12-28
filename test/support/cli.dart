@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -22,8 +23,10 @@ Future<ProcessResult> Function(Directory, List<String>) setUpCli() {
     expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
   });
   tearDownAll(() => temp.delete(recursive: true));
-  return (dir, args) => Process.run(Platform.resolvedExecutable, [
-    kernel,
-    ...args,
-  ], workingDirectory: dir.path);
+  return (dir, args) => Process.run(
+    Platform.resolvedExecutable,
+    [kernel, ...args],
+    workingDirectory: dir.path,
+    stdoutEncoding: args.contains('--json') ? utf8 : systemEncoding,
+  );
 }

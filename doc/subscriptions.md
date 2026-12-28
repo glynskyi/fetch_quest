@@ -109,6 +109,27 @@ The default retry schedule is empty. Each listener gets its own copy of the sche
 - An upgrade timeout allows a retry. Native socket failures and HTTP 502, 503 or 504 during upgrade also qualify. Browsers can hide the reason for a rejected upgrade, so opaque handshake failures are terminal.
 - Credential failures, acknowledgement timeouts, protocol errors, GraphQL `error` frames and server `complete` messages never trigger a retry.
 
+### Switch accounts while credentials are pending
+
+Give each account its own client and token provider. On sign-out, await
+`listener.cancel()` and close that account's client in a `finally` block.
+Clear its cached data before starting the next account's subscription.
+
+Cancellation does not wait for a pending `upgradeHeaders` lookup. When
+that lookup finishes, Fetch Quest skips `connectionParams` and opens no
+socket for the old account. The lookup itself can still run, so keep any
+token cache it updates scoped to the original session.
+
+The [offline example](../example/session_switch.dart) uses a native loopback
+server and synthetic tokens. It waits until the new account subscribes to
+the same catalog before releasing the old token. Only the new account
+receives the update. Use `https://` and `wss://` for real credentials.
+
+```sh
+dart run example/session_switch.dart
+dart test test/subscription_web_socket_test.dart --plain-name 'switch accounts'
+```
+
 ## Long-running subscriptions
 
 For a native app that listens for infrequent updates, you can check whether the peer still responds and replenish the retry budget after a stable connection. Both options default to `null` and work independently.

@@ -134,6 +134,11 @@ List<ScalarEncodingRisk> review(FetchQuestProject project) {
 }
 ```
 
+For a project loaded from a manifest, pair `project.scalarMappingPath`
+with `project.scalarMappingLocation(risk.scalar)` to locate the YAML key.
+The method returns a record with one-based `line` and `column`, or null
+if the project has no mapping for that name.
+
 ### Group findings by scalar
 
 Use `--group-scalars` to run the audit and see one warning per affected
@@ -167,6 +172,9 @@ shown here with indentation.
     "findings": [
       {
         "scalar": "SeatCount",
+        "file": "example/patch/scalars.yaml",
+        "line": 2,
+        "column": 3,
         "operation": "UpdateShows",
         "variable": "shows",
         "path": "UpdateShows.$shows[].capacity"
@@ -195,17 +203,28 @@ about missing introspection metadata, including warnings issued before a
 later error. Their wording can change. They never change the exit code.
 
 `scalarAudit` is null when skipped. A completed audit always has an integer
-`riskCount` and a `mappingFile` string (the manifest's package-relative
-`scalars` path or the supplied `--scalars` path), or null for no mapping
-file. It also has one of the following arrays, empty for zero risks.
+`riskCount` and a `mappingFile` label, or null when no label is available.
+Package-relative paths use forward slashes. For absolute paths the label
+contains only the filename. A completed audit also has one of the following
+arrays, empty for zero risks.
 
-- `findings` lists all positions in audit order. Each object has four
-  strings as shown above. The variable name omits the `$` prefix.
+- `findings` lists all positions in audit order. Each entry identifies the
+  scalar, operation, variable and input path. The variable name omits the
+  `$` prefix.
 - With `--group-scalars`, `groups` lists scalars in order of first finding.
   Each object has a `scalar` string, an integer `count`, a `suggestion`
   object equal to `{"rejectNullEncoding": true}` and an `examples` array.
   The first three positions for that scalar, or fewer if applicable, each
   have the same `operation`, `variable` and `path` fields as a finding.
+
+Starting in 0.0.21, both findings and groups can include `file`, `line`
+and `column` for the scalar key in the mapping YAML. Line and column
+start at 1. In the example, `path` identifies the affected input in each
+list item. The coordinates point to `SeatCount` on line 2 of
+[`scalars.yaml`](../example/patch/scalars.yaml), where you can enable
+`rejectNullEncoding`. For actionable CI feedback, annotate that location
+once per group and use the examples to identify affected operations.
+Keep coordinates out of a baseline so moving a key leaves the diff empty.
 
 Reports include file paths and GraphQL names. JSON mode omits source text,
 literal values, codec details and raw error messages. Run without `--json`

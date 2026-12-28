@@ -1,9 +1,11 @@
 import 'package:gql/ast.dart';
 import 'package:ktx/collections.dart' show KtxIterableAssociate;
 
+import '../validation_failure.dart';
 import 'diagnostics.dart';
 import 'document.dart';
 import 'model.dart';
+import 'scalars.dart';
 import 'schema.dart';
 import 'values.dart';
 
@@ -13,20 +15,24 @@ Program compile(
   Map<String, String> documents, {
   bool includeDocuments = true,
   bool convertedSdl = false,
-  Iterable<String> scalarNames = const [],
+  Map<String, ScalarMapping> scalars = const {},
   bool allowDeprecatedImplementations = false,
 }) {
   final schema = Schema(
     parseSource(sdl, schemaName, convertedSdl: convertedSdl),
     allowDeprecatedImplementations: allowDeprecatedImplementations,
   );
-  for (final name in scalarNames) {
+  for (final name in scalars.keys) {
     if (schema.types[name] is! ScalarTypeDefinitionNode ||
         const {'Int', 'Float', 'String', 'ID', 'Boolean'}.contains(name)) {
+      final yaml = scalars.yamlMapping(name);
       fail(
         'Expected a custom scalar declaration for "$name".',
-        path: schemaName,
-        convertedSdl: convertedSdl,
+        code: ValidationCode.undeclaredScalar,
+        scalar: name,
+        path: yaml?.file ?? schemaName,
+        convertedSdl: yaml == null && convertedSdl,
+        location: yaml?.key,
       );
     }
   }

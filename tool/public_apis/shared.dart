@@ -16,45 +16,67 @@ final cases = {
 // All phases run sequentially in a fresh workspace. Stop sending to a
 // throttled host for the rest of this run, including aliases and later phases.
 class PublicClient extends http.BaseClient {
-  PublicClient({http.Client? client, File? limits})
+  PublicClient(this.id, this.stage, {http.Client? client, File? limits})
     : _client = client ?? http.Client(),
       _limits = limits ?? File('limited-hosts');
 
   final http.Client _client;
   final File _limits;
-  int? status;
-  bool blocked = false;
+  final String id;
+  final String stage;
+  bool _attempted = false;
+  int? _status;
+  Json? _suppressedBy;
+  bool _retryAfter = false;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final host = request.url.host;
-    status = null;
-    blocked = _limits.existsSync() && _limits.readAsLinesSync().contains(host);
-    if (blocked) {
+    final limits = _limits.existsSync()
+        ? jsonDecode(_limits.readAsStringSync()) as Json
+        : <String, dynamic>{};
+    _suppressedBy = limits[host] as Json?;
+    if (_suppressedBy != null) {
       throw StateError('Host rate limited earlier in this run');
     }
+    _attempted = true;
     final response = await _client.send(request);
-    status = response.statusCode;
-    if (status == 429 ||
-        response.headers.keys.any((h) => h.toLowerCase() == 'retry-after')) {
-      _limits.writeAsStringSync('$host\n', mode: FileMode.append);
+    _status = response.statusCode;
+    _retryAfter = response.headers.keys.any(
+      (h) => h.toLowerCase() == 'retry-after',
+    );
+    if (_status == 429 || _retryAfter) {
+      limits[host] = {
+        'id': id,
+        'stage': stage,
+        'http': _status,
+        'retryAfter': _retryAfter,
+      };
+      _limits.writeAsStringSync(jsonEncode(limits));
     }
     return response;
   }
 
-  void record(String id, String stage, {Object? error}) {
-    final state = blocked
-        ? 'rate-limited'
+  Json result({Object? error}) => {
+    'status': _suppressedBy != null
+        ? 'suppressed'
         : error == null
         ? 'ok'
-        : 'failed';
-    final reason = error?.toString().split('\n').first;
-    File('cache/$id.$stage.json').writeAsStringSync(
-      jsonEncode({'status': state, 'http': ?status, 'reason': ?reason}),
-    );
+        : 'failed',
+    'attempted': _attempted,
+    'http': ?_status,
+    if (_retryAfter) 'retryAfter': true,
+    'suppressedBy': ?_suppressedBy,
+    'reason': ?error?.toString().split('\n').first,
+  };
+
+  void record({Object? error, Json? metadata}) {
+    final report = result(error: error);
+    File('cache/$id.$stage.json')
+        .writeAsStringSync(jsonEncode({...report, ...?metadata}));
     if (error != null) {
-      stderr.writeln('FAIL $id $stage $reason');
-      exitCode = 1;
+      stderr.writeln('${report['status']} $id $stage ${report['reason']}');
+      if (stage != 'metadata') exitCode = 1;
     }
   }
 
@@ -72,7 +94,7 @@ GraphQLClient connect(Json c, PublicClient transport) {
     client: transport,
     headers: {
       'User-Agent':
-          'FetchQuest/0.0.20 (+https://github.com/glynskyi/fetch_quest)',
+          'FetchQuest/0.0.21 (+https://github.com/glynskyi/fetch_quest)',
       ...?(c['headers'] as Json?)?.cast<String, String>(),
     },
     requestTimeout: const Duration(seconds: 35),

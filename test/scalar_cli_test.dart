@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:fetch_quest/config.dart';
+import 'package:fetch_quest/generator.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -112,6 +113,57 @@ void main() {
       expect(result.exitCode, 1, reason: '${result.stderr}');
       expect(result.stderr, contains(diagnostic));
       expect(result.stderr, isNot(contains('Unhandled exception')));
+    }
+  });
+
+  test('human diagnostics locate settings without echoing codecs', () async {
+    file('scalars.yaml')
+        .writeAsStringSync(_config.replaceFirst('writeDate', 'private(value)'));
+    for (final validate in [true, false]) {
+      final result = await run(validate: validate);
+      expect(result.exitCode, 1);
+      expect(result.stdout, isEmpty);
+      expect(
+        (result.stderr as String).trim(),
+        'fetch_quest: scalars.yaml:7:5: Invalid toJsonFunctionName for scalar "Timestamp".',
+      );
+    }
+    expect(file('output.dart').existsSync(), isFalse);
+  });
+
+  test('a copied mapping keeps its key location until renamed', () {
+    final mapping = parseScalarMappings(_config, sourceName: 'lib/dates.yaml');
+    void check(Map<String, ScalarMapping> scalars, String diagnostic) {
+      expect(
+        () => validate(
+          schema: 'type Query { now: String }',
+          document: 'query Read { now }',
+          scalars: scalars,
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            diagnostic,
+          ),
+        ),
+      );
+    }
+
+    check(
+      {...mapping},
+      'lib/dates.yaml:2:3: Expected a custom scalar declaration for "Timestamp".',
+    );
+    const instant = ScalarMapping(
+      type: 'DateTime',
+      import: 'codecs.dart',
+      fromJsonFunctionName: 'readDate',
+      toJsonFunctionName: 'writeDate',
+    );
+    for (final value in [mapping['Timestamp']!, instant]) {
+      check({
+        'Instant': value,
+      }, 'schema.graphql: Expected a custom scalar declaration for "Instant".');
     }
   });
 }

@@ -246,12 +246,25 @@ of the run.
 
 The runner continues independent cases after an upstream failure. It prints
 stage totals and writes `results.json` in the temporary consumer. The report
-counts each schema source once and shows the source for each alias. Each
-operation has separate raw, schema, compilation, typed and replay results.
+counts each schema and its optional metadata once. An alias identifies the
+original case in `source`. Each operation has separate raw, schema, metadata,
+compilation, typed and replay results.
 Compilation includes reference validation, generation, builder comparison,
 CLI checks and analysis. The typed stage rejects unknown enum values and
-the replay stage preserves them. A missing prerequisite skips dependent
-checks. Required failures give a nonzero exit status. Metadata is optional.
+the replay stage preserves them. Required failures give a nonzero exit status.
+
+Use `attempted` to see which requests reached the HTTP client. A connection
+failure has `attempted: true` even if no HTTP status arrived. A `suppressed`
+request has `attempted: false`. Its `suppressedBy` object records the case ID,
+stage, HTTP code and whether the original response had a `Retry-After` header.
+The `introspection` stage corresponds to the case's `schema` result. A missing
+prerequisite leaves dependent checks `skipped`.
+
+The optional `metadata.counts` fields `oneOf`, `specifiedBy` and `repeatable`
+count input objects, scalars and directives with those properties. Zero means
+the check found none. An absent field means the count is unknown. A schema
+that advertises none of the fields gets `unsupported` without a request.
+Older snapshots may have no metadata record, reported as `unavailable`.
 
 To keep testing generated clients during an introspection outage, supply
 a previous cache explicitly.
@@ -260,10 +273,13 @@ a previous cache explicitly.
 bash tool/public_apis/run.sh --only countries,ensembl --fallback /path/to/consumer/cache
 ```
 
-This live run can reuse a matching schema and its metadata. It never uses
-old query responses. The report marks the schema as `reused`, retains the
-live status and any HTTP code, and the run still exits nonzero. A fallback
-cannot override a host's rate limit.
+This live run can reuse a matching schema and its metadata. The report marks
+the schema as `reused` with `origin: fallback`, retains `liveStatus` and any
+HTTP code, and the run still exits nonzero. A fallback cannot override a
+host's rate limit. Live runs start with an empty output cache. Only a
+successful typed request from this run supplies bytes to the replay stage.
+Both response checks then show `origin: live`, and only the typed request
+has `attempted: true`.
 
 To rebuild and decode locally, use the cache from a successful run on the
 same machine with dependencies still in the Flutter and npm caches.
@@ -274,7 +290,8 @@ bash tool/public_apis/run.sh --replay /path/to/consumer/cache --only gdc,nde
 ```
 
 Replay skips the live requests and marks all restored schemas as `reused`.
-Both enum modes decode saved responses. Keep the case manifest with the cache.
+Both enum modes decode saved responses with `origin: replay` and
+`attempted: false`. Keep the case manifest with the cache.
 The runner rejects mismatched requests and responses with GraphQL errors.
 For older runs, keep the original `cases.json` beside the cache directory and
 select the case IDs present in that run.

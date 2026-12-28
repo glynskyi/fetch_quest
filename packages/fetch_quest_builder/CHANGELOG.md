@@ -1,3 +1,8 @@
+## 0.0.15
+
+- Use Fetch Quest 0.0.21. Build errors now point to the YAML key for an undeclared custom scalar or an invalid codec setting.
+- Run [`validate --group-scalars --json`](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#json-validation-report) with your manifest to locate the mapping behind each group of nullable inputs.
+
 ## 0.0.14
 
 - Use Fetch Quest 0.0.20. Run [`validate --json`](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md) on the same manifest to collect error codes and locations before a build.

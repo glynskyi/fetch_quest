@@ -17,6 +17,12 @@ scalars:
 const _direct = ['--schema', 'schema.graphql', '--scalars', 'scalars.yaml'];
 const _manifest = ['--config', 'calendar.fetch_quest.yaml'];
 const _path = r'Available.$windows[].start';
+const _timestamp = {
+  'scalar': 'Timestamp',
+  'file': 'scalars.yaml',
+  'line': 2,
+  'column': 3,
+};
 
 void main() {
   final cli = setUpCli();
@@ -150,7 +156,7 @@ scalars: scalars.yaml
         'riskCount': 1,
         'findings': [
           {
-            'scalar': 'Timestamp',
+            ..._timestamp,
             'operation': 'Available',
             'variable': 'windows',
             'path': _path,
@@ -232,18 +238,19 @@ scalars: scalars.yaml
         'path': r'Available.$times[]',
       };
       final now = {...start, 'variable': 'now', 'path': r'Available.$now'};
+      final zoneKey = {..._timestamp, 'scalar': 'Zone', 'line': 7};
       expect(report['scalarAudit'], {
         'mappingFile': 'scalars.yaml',
         'riskCount': 5,
         'groups': [
           {
-            'scalar': 'Timestamp',
+            ..._timestamp,
             'count': 4,
             'examples': [start, end, times],
             'suggestion': {'rejectNullEncoding': true},
           },
           {
-            'scalar': 'Zone',
+            ...zoneKey,
             'count': 1,
             'examples': [zone],
             'suggestion': {'rejectNullEncoding': true},
@@ -255,15 +262,115 @@ scalars: scalars.yaml
         'mappingFile': 'scalars.yaml',
         'riskCount': 5,
         'findings': [
-          {...start, 'scalar': 'Timestamp'},
-          {...end, 'scalar': 'Timestamp'},
-          {...zone, 'scalar': 'Zone'},
-          {...times, 'scalar': 'Timestamp'},
-          {...now, 'scalar': 'Timestamp'},
+          {...start, ..._timestamp},
+          {...end, ..._timestamp},
+          {...zone, ...zoneKey},
+          {...times, ..._timestamp},
+          {...now, ..._timestamp},
         ],
       });
     },
   );
+
+  test('mapping diagnostics locate keys without exposing values', () async {
+    for (final (source, line, column, scalar) in [
+      ('{scalars: [private-value]}', 1, 2, null),
+      ('scalars: {}\nprivate: value', 2, 1, null),
+      ('scalars: {Timestamp: {type: DateTime}}', 1, 11, 'Timestamp'),
+      ('scalars: {"Timestamp": {"type": []}}', 1, 25, 'Timestamp'),
+      ('scalars:\n  Timestamp: private-value', 2, 3, 'Timestamp'),
+      ('scalars:\n  [private-value]: {}', 2, 3, null),
+      ('scalars:\n  "private-value": {}', 2, 3, null),
+      ('scalars:\n  Timestamp:\n    [private-value]: 0', 3, 5, 'Timestamp'),
+      ('$_scalars    unknown: private-value', 7, 5, 'Timestamp'),
+      ('$_scalars    rejectNullEncoding: 1', 7, 5, 'Timestamp'),
+      (_scalars.replaceFirst('DateTime', 'Private?'), 3, 5, 'Timestamp'),
+      (_scalars.replaceFirst('.dart', '.secret'), 4, 5, 'Timestamp'),
+      (_scalars.replaceFirst('readPrivateDate', '_private'), 5, 5, 'Timestamp'),
+      ('$_scalars    typeImport: private-value', 7, 5, 'Timestamp'),
+    ]) {
+      file('scalars.yaml').writeAsStringSync(source);
+      for (final inputs in [
+        _manifest,
+        [..._direct, 'query.graphql'],
+      ]) {
+        final report = await validateJson([
+          ...inputs,
+          '--group-scalars',
+        ], exit: 1);
+        expect(report['error'], {
+          'code': 'invalidScalarMapping',
+          'file': 'scalars.yaml',
+          'line': line,
+          'column': column,
+          'scalar': ?scalar,
+        }, reason: source);
+        expect(report['scalarAudit'], isNull);
+        expect(jsonEncode(report).toLowerCase(), isNot(contains('private')));
+      }
+    }
+  });
+
+  test('undeclared mappings point to YAML even with converted SDL', () async {
+    File('example/lookup/schema.json').copySync(file('schema.json').path);
+    for (final name in ['Missing', 'String', 'Query']) {
+      file('scalars.yaml').writeAsStringSync(
+        '$_scalars  "$name":\n    type: DateTime\n    import: private.dart\n'
+        '    fromJsonFunctionName: read\n    toJsonFunctionName: write\n',
+      );
+      final report = await validateJson(_manifest, exit: 1);
+      expect(report['error'], {
+        ..._timestamp,
+        'code': 'undeclaredScalar',
+        'scalar': name,
+        'line': 7,
+      });
+    }
+    final snapshot = await validateJson([
+      '--schema',
+      'schema.json',
+      '--scalars',
+      file('scalars.yaml').path,
+      'query.graphql',
+    ], exit: 1);
+    expect(snapshot['error'], {..._timestamp, 'code': 'undeclaredScalar'});
+    expect(jsonEncode(snapshot), isNot(contains(workspace.path)));
+  });
+
+  test('direct audits use safe labels and quoted scalar key locations', () async {
+    for (final name in ['scalars.yaml', 'token=secret.yaml']) {
+      final mapping = file(name)
+        ..writeAsStringSync(
+          '# Timestamp:\n${_scalars.replaceFirst('Timestamp:', '"Timestamp":')}',
+        );
+      final result = await validateJson([
+        '--schema',
+        'schema.graphql',
+        '--scalars',
+        mapping.path,
+        '--group-scalars',
+        'query.graphql',
+      ]);
+      final label = name == 'scalars.yaml' ? name : null;
+      expect(result['scalarAudit'], {
+        'mappingFile': label,
+        'riskCount': 1,
+        'groups': [
+          {
+            'file': ?label,
+            'line': 3,
+            'column': 3,
+            'scalar': 'Timestamp',
+            'count': 1,
+            'examples': [
+              {'operation': 'Available', 'variable': 'windows', 'path': _path},
+            ],
+            'suggestion': {'rejectNullEncoding': true},
+          },
+        ],
+      });
+    }
+  });
 
   test(
     'JSON separates metadata warnings from later validation failures',

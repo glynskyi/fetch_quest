@@ -9,6 +9,7 @@ enum ValidationCode {
   invalidIntrospection,
   invalidConfig,
   invalidScalarMapping,
+  undeclaredScalar,
   invalidInput,
   inputError,
 }
@@ -23,6 +24,7 @@ final class ValidationFailure extends FormatException {
     SourceLocation? location,
     this.convertedSdl = false,
     this.owner,
+    this.scalar,
   }) : line = location == null ? null : location.line + 1,
        column = location == null ? null : location.column + 1;
 
@@ -32,4 +34,5 @@ final class ValidationFailure extends FormatException {
   final int? column;
   final bool convertedSdl;
   final String? owner;
+  final String? scalar;
 }

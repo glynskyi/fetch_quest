@@ -90,7 +90,7 @@ String generateSources({
     schemaName,
     documents,
     convertedSdl: source.convertedSdl,
-    scalarNames: scalars.keys,
+    scalars: scalars,
     allowDeprecatedImplementations: allowDeprecatedImplementations,
   );
   return emitDart(program, scalars: scalars, unknownEnums: unknownEnums);
@@ -124,7 +124,7 @@ ValidationSummary validateSources({
     schemaName,
     documents,
     convertedSdl: source.convertedSdl,
-    scalarNames: scalars.keys,
+    scalars: scalars,
     includeDocuments: false,
     allowDeprecatedImplementations: allowDeprecatedImplementations,
   );

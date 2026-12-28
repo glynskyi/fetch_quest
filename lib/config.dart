@@ -3,9 +3,12 @@ library;
 
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
+import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
 import 'generator.dart';
+import 'src/compiler/diagnostics.dart' as diagnostics;
+import 'src/compiler/scalars.dart';
 import 'src/validation_failure.dart';
 
 /// One schema and the complete set of documents for one Dart library.
@@ -33,6 +36,11 @@ final class FetchQuestProject {
 
   /// The package-relative scalar mapping file, or null if none was specified.
   final String? scalarMappingPath;
+
+  /// One-based line and column of [name]'s key in [scalarMappingPath].
+  /// Returns null if the project does not map that scalar.
+  ({int line, int column})? scalarMappingLocation(String name) =>
+      _scalars.scalarMappingLocation(name);
 
   final String _schemaName;
   final String _schema;
@@ -218,6 +226,14 @@ YamlNode _yaml(String source, String path, ValidationCode code) {
   try {
     return loadYamlNode(source, sourceUrl: Uri.file(path));
   } on YamlException catch (error) {
+    if (code == ValidationCode.invalidScalarMapping) {
+      diagnostics.fail(
+        'Invalid scalar mapping YAML.',
+        code: code,
+        path: path,
+        location: error.span?.start,
+      );
+    }
     throw ValidationFailure(
       '$path: $error',
       code,
@@ -227,26 +243,56 @@ YamlNode _yaml(String source, String path, ValidationCode code) {
   }
 }
 
+// FileLocation retains the entire YAML document, including all codec values.
+SourceLocation _keyLocation(YamlNode node) {
+  final start = node.span.start;
+  return SourceLocation(start.offset, line: start.line, column: start.column);
+}
+
 /// Parses the scalar-mapping YAML shared by both generation workflows.
 Map<String, ScalarMapping> parseScalarMappings(
   String source, {
   String sourceName = 'scalars.yaml',
 }) {
-  final path = sourceName;
-  Never fail(String message) => throw ValidationFailure(
-    '$path: $message',
-    ValidationCode.invalidScalarMapping,
-    file: path,
-  );
-  final root = _yaml(source, path, ValidationCode.invalidScalarMapping);
+  const code = ValidationCode.invalidScalarMapping;
+  final root = _yaml(source, sourceName, code);
   if (root is! YamlMap || root['scalars'] is! YamlMap || root.length != 1) {
-    fail('Expected a top-level "scalars" map.');
+    final keys = root is YamlMap
+        ? root.nodes.keys.cast<YamlNode>()
+        : const <YamlNode>[];
+    final key =
+        keys.where((node) => node.value != 'scalars').firstOrNull ??
+        keys.firstOrNull;
+    diagnostics.fail(
+      'Expected a top-level "scalars" map.',
+      code: code,
+      path: sourceName,
+      location: (key ?? root).span.start,
+    );
   }
   final mappings = <String, ScalarMapping>{};
-  for (final entry in (root['scalars'] as YamlMap).entries) {
-    final name = entry.key;
+  for (final entry in (root['scalars'] as YamlMap).nodes.entries) {
+    final node = entry.key as YamlNode;
+    final name = node.value;
+    final start = _keyLocation(node);
+    if (name is! String || !scalarName.hasMatch(name)) {
+      diagnostics.fail(
+        'Expected a scalar name and mapping.',
+        code: code,
+        path: sourceName,
+        location: start,
+      );
+    }
+    final settings = <String, SourceLocation>{};
+    Never fail(String message, [SourceLocation? at]) => diagnostics.fail(
+      message,
+      code: code,
+      path: sourceName,
+      location: at ?? start,
+      scalar: name,
+    );
     final props = entry.value;
-    if (name is! String || props is! YamlMap) {
+    if (props is! YamlMap) {
       fail('Expected a scalar name and mapping.');
     }
     const keys = {
@@ -257,19 +303,29 @@ Map<String, ScalarMapping> parseScalarMappings(
       'toJsonFunctionName',
       'rejectNullEncoding',
     };
-    for (final key in props.keys) {
-      if (!keys.contains(key)) {
-        fail('Unknown setting "$key" for scalar "$name".');
+    for (final keyNode in props.nodes.keys.cast<YamlNode>()) {
+      final key = keyNode.value;
+      final location = _keyLocation(keyNode);
+      if (key is! String || !scalarName.hasMatch(key)) {
+        fail('Unknown setting for scalar "$name".', location);
       }
+      if (!keys.contains(key)) {
+        fail('Unknown setting "$key" for scalar "$name".', location);
+      }
+      settings[key] = location;
     }
 
     String read(String key) {
       final value = props[key];
       if (value is String && value.isNotEmpty) return value;
-      fail('Expected a string for scalars.$name.$key.');
+      fail('Expected a string for scalars.$name.$key.', settings[key]);
     }
 
-    mappings[name] = ScalarMapping(
+    mappings[name] = YamlScalarMapping(
+      name: name,
+      file: sourceName,
+      key: start,
+      settings: settings,
       type: read('type'),
       import: read('import'),
       typeImport: props.containsKey('typeImport') ? read('typeImport') : null,
@@ -280,6 +336,7 @@ Map<String, ScalarMapping> parseScalarMappings(
         final bool enabled => enabled,
         _ => fail(
           'Expected true or false for scalars.$name.rejectNullEncoding.',
+          settings['rejectNullEncoding'],
         ),
       },
     );

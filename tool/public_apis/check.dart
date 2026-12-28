@@ -9,6 +9,8 @@ import 'shared.dart';
 // Capture the actual response so a moving feed can be checked against
 // the same bytes, independently of the earlier executeRaw request.
 class _Capture extends PublicClient {
+  _Capture(super.id, super.stage);
+
   late String body;
 
   @override
@@ -34,40 +36,41 @@ Future<void> check<T>(
   final c = cases[id]!;
   if (!pending.remove(id)) throw StateError('Duplicate case $id');
   final file = File('cache/$id.typed');
-  final capture = _Capture();
-  final client = connect(c, capture);
   final stage = Platform.environment['STAGE']!;
+  final capture = _Capture(id, stage);
+  final client = connect(c, capture);
   try {
     if (!deepEquals(query.variables, c['variables'])) {
       throw StateError('Variable encoding mismatch');
     }
-    T decode() => query.decode(
-      (jsonDecode(file.readAsStringSync()) as Json)['data'] as Json,
-    );
+    final offline = Platform.environment['REPLAY'] == '1';
+    final String body;
     final T data;
-    if (Platform.environment['REPLAY'] == '1') {
-      data = decode();
+    if (offline) {
+      body = file.readAsStringSync();
+      data = query.decode((jsonDecode(body) as Json)['data'] as Json);
     } else {
       final r = await client.execute(query);
       if (r.errors.isNotEmpty) throw StateError(r.errors.first.message);
       data = r.dataOrThrow;
-      file.writeAsStringSync(capture.body);
+      body = capture.body;
     }
-    final wire = jsonDecode(file.readAsStringSync()) as Json;
+    final wire = jsonDecode(body) as Json;
     if ((wire['errors'] as List<dynamic>?)?.isNotEmpty ?? false) {
       throw StateError('Cached response contains GraphQL errors');
     }
     if (read(data) != probe(c, wire['data'])) {
       throw StateError('Typed field mismatch');
     }
-    final other = decode();
+    final other = query.decode((jsonDecode(body) as Json)['data'] as Json);
     if (data != other || data.hashCode != other.hashCode) {
       throw StateError('Equality mismatch');
     }
-    capture.record(id, stage);
+    if (!offline) file.writeAsStringSync(body);
+    capture.record();
     print('ok $stage $id');
   } catch (e) {
-    capture.record(id, stage, error: e);
+    capture.record(error: e);
   } finally {
     client.close();
     capture.close();

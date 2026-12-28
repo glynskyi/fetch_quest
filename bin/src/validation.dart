@@ -6,6 +6,8 @@ import 'package:fetch_quest/generator.dart';
 import 'package:fetch_quest/src/validation_failure.dart';
 import 'package:path/path.dart' as p;
 
+typedef ScalarLocation = ({int line, int column})? Function(String name);
+
 /// Collects only the diagnostics needed by the selected output format.
 final class ValidationReport {
   ValidationReport(ArgResults command, this._warn)
@@ -53,14 +55,19 @@ final class ValidationReport {
     }
   }
 
-  void finish(ValidationSummary summary, String? mappingFile) {
+  void finish(
+    ValidationSummary summary,
+    String? mappingFile,
+    ScalarLocation locate,
+  ) {
     final failed = _strict && _risks > 0;
     if (failed) exitCode = 1;
     if (json) {
       _writeJson(
         failed ? 'scalarRisk' : 'valid',
         summary: summary,
-        mappingFile: mappingFile,
+        mappingFile: _safeFile(mappingFile),
+        locate: locate,
       );
       return;
     }
@@ -102,8 +109,21 @@ final class ValidationReport {
     String status, {
     ValidationSummary? summary,
     String? mappingFile,
+    ScalarLocation? locate,
     ValidationFailure? error,
   }) {
+    Map<String, Object> mapping(String scalar) {
+      final location = locate?.call(scalar);
+      return {
+        'scalar': scalar,
+        'file': ?mappingFile,
+        'line': ?location?.line,
+        'column': ?location?.column,
+      };
+    }
+
+    // JSON consumers must get UTF-8 even on a legacy Windows code page.
+    stdout.encoding = utf8;
     stdout.writeln(
       jsonEncode({
         'version': 1,
@@ -116,6 +136,7 @@ final class ValidationReport {
             'column': ?error.column,
             if (error.convertedSdl) 'convertedSdl': true,
             'owner': ?error.owner,
+            'scalar': ?error.scalar,
           },
         'summary': summary == null
             ? null
@@ -134,7 +155,7 @@ final class ValidationReport {
                   'groups': [
                     for (final entry in _groups.entries)
                       {
-                        'scalar': entry.key,
+                        ...mapping(entry.key),
                         'count': entry.value.count,
                         'examples': entry.value.paths.map(_position).toList(),
                         'suggestion': {'rejectNullEncoding': true},
@@ -143,7 +164,7 @@ final class ValidationReport {
                 else
                   'findings': [
                     for (final risk in _findings)
-                      {'scalar': risk.scalar, ..._position(risk.path)},
+                      {...mapping(risk.scalar), ..._position(risk.path)},
                   ],
               },
       }),

@@ -1,4 +1,7 @@
+import 'package:source_span/source_span.dart';
+
 import '../validation_failure.dart';
+import 'diagnostics.dart';
 
 /// Maps one custom GraphQL scalar to a non-nullable Dart [type].
 ///
@@ -26,6 +29,38 @@ final class const ScalarMapping({
       typeImport ?? (_coreTypes.contains(type) ? 'dart:core' : import);
 }
 
+// Keep the coordinates on the parsed mapping, not on the public risk record.
+// Programmatic mappings have no YAML location.
+final class YamlScalarMapping({
+  required final String name,
+  required final String file,
+  required final SourceLocation key,
+  required final Map<String, SourceLocation> settings,
+  required super.type,
+  required super.import,
+  super.typeImport,
+  required super.fromJsonFunctionName,
+  required super.toJsonFunctionName,
+  required super.rejectNullEncoding,
+}) extends ScalarMapping;
+
+extension ScalarLocations on Map<String, ScalarMapping> {
+  // Callers can copy or re-key the map returned by parseScalarMappings.
+  YamlScalarMapping? yamlMapping(String name) {
+    final mapping = this[name];
+    return mapping is YamlScalarMapping && mapping.name == name
+        ? mapping
+        : null;
+  }
+
+  ({int line, int column})? scalarMappingLocation(String name) {
+    final key = yamlMapping(name)?.key;
+    return key == null ? null : (line: key.line + 1, column: key.column + 1);
+  }
+}
+
+final scalarName = RegExp(r'^[_A-Za-z][_0-9A-Za-z]*$');
+
 const _coreTypes = {
   'BigInt',
   'DateTime',
@@ -41,13 +76,23 @@ const _coreTypes = {
 
 void validateMappings(Map<String, ScalarMapping> scalars) {
   for (final MapEntry(key: name, value: mapping) in scalars.entries) {
+    if (!scalarName.hasMatch(name)) {
+      fail(
+        'Expected a scalar name.',
+        code: ValidationCode.invalidScalarMapping,
+      );
+    }
     void check(String property, String value, RegExp pattern) {
       if (!pattern.hasMatch(value) ||
           _invalidNames.contains(value) ||
           (property == 'type' && _invalidTypes.contains(value))) {
-        throw ValidationFailure(
-          'Invalid $property for scalar "$name": "$value".',
-          ValidationCode.invalidScalarMapping,
+        final yaml = scalars.yamlMapping(name);
+        fail(
+          'Invalid $property for scalar "$name".',
+          code: ValidationCode.invalidScalarMapping,
+          scalar: name,
+          path: yaml?.file,
+          location: yaml?.settings[property],
         );
       }
     }

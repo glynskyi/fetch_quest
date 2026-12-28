@@ -3,13 +3,32 @@ const {spawnSync} = require('node:child_process');
 const {getIntrospectionQuery} = require('graphql');
 const {select, render, snapshots} = require('./prepare.cjs');
 
-const stages = ['raw', 'schema', 'compilation', 'typed', 'replay'];
-const skipped = {status: 'skipped'};
+const stages = ['raw', 'schema', 'metadata', 'compilation', 'typed', 'replay'];
+const skipped = {status: 'skipped', attempted: false};
 const failed = {status: 'failed'};
 
 function read(id, stage) {
   const file = 'cache/' + id + '.' + stage + '.json';
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : undefined;
+}
+
+function metadata(id, schema) {
+  if (!['ok', 'reused'].includes(schema.status)) return skipped;
+  const saved = read(id, 'metadata');
+  const counts = {};
+  for (const field of ['oneOf', 'specifiedBy', 'repeatable']) {
+    if (Array.isArray(saved?.[field])) counts[field] = saved[field].length;
+  }
+  // Older caches contain only the lists, an unavailable flag, or no file.
+  // Never attribute the cached request's HTTP outcome to the current run.
+  if (schema.status === 'reused') {
+    const status = Object.keys(counts).length ? 'reused' :
+      saved?.status === 'unsupported' ? 'unsupported' : 'unavailable';
+    return {status, attempted: false, origin: schema.origin, counts};
+  }
+  if (!saved) return {status: 'unavailable', attempted: false};
+  const {oneOf, specifiedBy, repeatable, ...details} = saved;
+  return {...details, origin: 'live', counts};
 }
 
 function execute(command, args, env) {
@@ -21,6 +40,9 @@ function execute(command, args, env) {
 // Run each batch once. Only local analysis can be repeated to isolate a
 // changed constructor or getter. Never restart a batch of HTTP requests.
 function run({rows, checks}, replay, fallback, exec = execute) {
+  if (fs.readdirSync('cache').length || fs.existsSync('limited-hosts')) {
+    throw new Error('Public checks require a fresh output cache and host list');
+  }
   const results = Object.fromEntries(rows.map(c =>
     [c.id, Object.fromEntries(stages.map(stage => [stage, skipped]))]));
   const failures = [];
@@ -33,6 +55,7 @@ function run({rows, checks}, replay, fallback, exec = execute) {
     return command('dart', ['run', ...args]);
   }
   const restore = (replay || fallback) && snapshots(replay || fallback);
+  const responses = new Set();
   fs.writeFileSync('cases.json', JSON.stringify(rows, null, 2));
   fs.copyFileSync('cases.json', 'cache/cases.json');
   if (!replay) {
@@ -46,27 +69,34 @@ function run({rows, checks}, replay, fallback, exec = execute) {
     const r = results[id];
     if (!replay) r.raw = read(id, 'raw') ?? failed;
     if (schema) {
-      r.schema = {...results[schema].schema, source: schema};
+      for (const stage of ['schema', 'metadata']) {
+        r[stage] = {...results[schema][stage], source: schema, attempted: false};
+      }
     } else {
       r.schema = read(id, 'introspection') ?? (r.raw.status === 'ok' ? failed : skipped);
-      if (restore && r.schema.status !== 'ok') {
+      if (r.schema.status === 'ok') {
+        r.schema = {...r.schema, origin: 'live'};
+      } else if (restore) {
         try {
           restore(c, '.intro');
-          r.schema = replay ? {status: 'reused'} :
-            {...r.schema, liveStatus: r.schema.status, status: 'reused'};
+          r.schema = replay ? {status: 'reused', origin: 'replay', attempted: false} :
+            {...r.schema, liveStatus: r.schema.status, status: 'reused', origin: 'fallback'};
           console.log('Reusing schema snapshot', id);
         } catch (e) {
           console.error(e.message);
-          r.schema = {...r.schema, status: 'failed', cacheError: e.message};
+          r.schema = {...r.schema, ...(!replay && {liveStatus: r.schema.status}),
+            status: 'failed', cacheError: e.message};
         }
       }
+      r.metadata = metadata(id, r.schema);
     }
     if (replay) {
       try {
         restore(c, '.typed');
+        responses.add(id);
       } catch (e) {
         console.error(e.message);
-        r.typed = {status: 'failed', cacheError: e.message};
+        r.typed = {status: 'failed', attempted: false, cacheError: e.message};
       }
     }
   }
@@ -117,11 +147,25 @@ function run({rows, checks}, replay, fallback, exec = execute) {
   for (const stage of ['typed', 'replay']) {
     const offline = replay || stage === 'replay';
     const batch = compiled.filter(({id}) => offline
-      ? fs.existsSync('cache/' + id + '.typed') : results[id].raw.status === 'ok');
+      ? responses.has(id) : results[id].raw.status === 'ok');
     if (!batch.length) continue;
     writeChecks(batch);
     command('dart', ['run', 'bin/' + stage + '.dart'], {STAGE: stage, REPLAY: offline ? '1' : '0'});
-    for (const {id} of batch) results[id][stage] = read(id, stage) ?? failed;
+    for (const {id} of batch) {
+      const result = read(id, stage) ?? {...failed};
+      results[id][stage] = result;
+      if (offline) {
+        result.origin = replay ? 'replay' : 'live';
+      } else if (result.status === 'ok') {
+        // A leftover file alone is never evidence of a fresh typed response.
+        if (result.attempted && fs.existsSync('cache/' + id + '.typed')) {
+          result.origin = 'live';
+          responses.add(id);
+        } else {
+          results[id][stage] = {status: 'failed', reason: 'Missing fresh typed response'};
+        }
+      }
+    }
   }
 
   console.log(replay ? 'Offline replay results' : 'Live results');
@@ -129,7 +173,7 @@ function run({rows, checks}, replay, fallback, exec = execute) {
   for (const stage of stages) {
     const counts = {};
     for (const {id, schema} of rows) {
-      if (stage === 'schema' && schema) continue;
+      if (schema && (stage === 'schema' || stage === 'metadata')) continue;
       const {status} = results[id][stage];
       counts[status] = (counts[status] ?? 0) + 1;
     }
@@ -137,7 +181,7 @@ function run({rows, checks}, replay, fallback, exec = execute) {
     console.log(stage, counts);
   }
   const ok = !failures.length && stages.every(stage => {
-    if (stage === 'raw' && replay) return true;
+    if (stage === 'metadata' || (stage === 'raw' && replay)) return true;
     return rows.every(({id}) =>
       results[id][stage].status === (stage === 'schema' && replay ? 'reused' : 'ok'));
   });

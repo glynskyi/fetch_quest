@@ -8,10 +8,21 @@ Future<void> main() async {
   for (final entry in cases.entries) {
     final id = entry.key;
     final c = entry.value;
-    final transport = PublicClient();
-    final client = connect(c, transport);
-    var stage = 'raw';
-    try {
+    final ok = await read(id, c);
+    if (ok && c['schema'] == null) {
+      await read(id, c, introspection);
+    }
+  }
+}
+
+Future<bool> read(String id, Json c, [String? introspection]) async {
+  final transport = PublicClient(
+    id,
+    introspection == null ? 'raw' : 'introspection',
+  );
+  final client = connect(c, transport);
+  try {
+    if (introspection == null) {
       final query = c['query'] as String;
       final r = await client.executeRaw(
         query,
@@ -20,10 +31,8 @@ Future<void> main() async {
       );
       if (r.errors.isNotEmpty) throw StateError(r.errors.first.message);
       probe(c, r.dataOrThrow);
-      transport.record(id, stage);
       print('raw $id HTTP ${r.statusCode}');
-      if (c['schema'] != null) continue;
-      stage = 'introspection';
+    } else {
       final s = await client.executeRaw(
         introspection,
         operationName: 'IntrospectionQuery',
@@ -34,12 +43,14 @@ Future<void> main() async {
         throw StateError('Schema unavailable');
       }
       File('cache/$id.intro').writeAsStringSync(jsonEncode(s.data));
-      transport.record(id, stage);
-    } catch (e) {
-      transport.record(id, stage, error: e);
-    } finally {
-      client.close();
-      transport.close();
     }
+    transport.record();
+    return true;
+  } catch (e) {
+    transport.record(error: e);
+    return false;
+  } finally {
+    client.close();
+    transport.close();
   }
 }

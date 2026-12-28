@@ -261,6 +261,7 @@ scalars:
     String? schema = 'type Query { title: String }',
     String? document = 'query Read { title }',
     String? scalars,
+    String? redacted,
   }) {
     test(name, () async {
       final result = await testBuilder(builder, {
@@ -272,6 +273,9 @@ scalars:
       expect(result.succeeded, isFalse);
       for (final text in diagnostics) {
         expect(result.errors.join('\n'), contains(text));
+      }
+      if (redacted != null) {
+        expect(result.errors.join('\n'), isNot(contains(redacted)));
       }
     });
   }
@@ -355,5 +359,28 @@ type Query implements Titled { title: String @deprecated }
     ['lib/scalars.yaml', 'Unknown setting "codec"'],
     manifest: '${_manifest}scalars: lib/scalars.yaml',
     scalars: 'scalars: {Bytes: {codec: bytes}}',
+  );
+  const timestampMapping = '''
+scalars:
+  Timestamp:
+    type: DateTime
+    import: time.dart
+    fromJsonFunctionName: readTime
+    toJsonFunctionName: writeTime
+''';
+  const mapped = '${_manifest}scalars: lib/scalars.yaml';
+  fails(
+    'points to the YAML key when a mapped scalar is absent from the schema',
+    ['lib/scalars.yaml:2:3:', 'custom scalar declaration for "Timestamp"'],
+    manifest: mapped,
+    scalars: timestampMapping,
+  );
+  fails(
+    'identifies the invalid codec setting without logging its value',
+    ['lib/scalars.yaml:5:5:', 'Invalid fromJsonFunctionName', 'Timestamp'],
+    manifest: mapped,
+    schema: 'scalar Timestamp type Query { title: String }',
+    scalars: timestampMapping.replaceFirst('readTime', 'private.codec'),
+    redacted: 'private.codec',
   );
 }

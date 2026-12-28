@@ -10,7 +10,7 @@ Future<void> main() async {
     final path = 'cache/$id';
     final source = File('$path.intro');
     if (!source.existsSync()) continue;
-    final transport = PublicClient();
+    final transport = PublicClient(id, 'metadata');
     final client = connect(entry.value, transport);
     try {
       final schema =
@@ -35,14 +35,20 @@ Future<void> main() async {
           'types { name ${oneOf ? "isOneOf" : ""} ${byUrl ? "specifiedByURL" : ""} }',
         if (repeat) 'directives { name isRepeatable }',
       ];
-      if (selections.isEmpty) continue;
+      if (selections.isEmpty) {
+        transport.record(metadata: {'status': 'unsupported'});
+        continue;
+      }
       final query = 'query Metadata { __schema { ${selections.join(' ')} } }';
       final r = await client.executeRaw(query, operationName: 'Metadata');
       if (r.errors.isNotEmpty) throw StateError(r.errors.first.message);
       final meta = r.dataOrThrow['__schema'] as Json;
-      final types = (meta['types'] as List<dynamic>? ?? []).cast<Json>();
-      final directives = (meta['directives'] as List<dynamic>? ?? [])
-          .cast<Json>();
+      final types = oneOf || byUrl
+          ? (meta['types'] as List<dynamic>).cast<Json>()
+          : const <Json>[];
+      final directives = repeat
+          ? (meta['directives'] as List<dynamic>).cast<Json>()
+          : const <Json>[];
       final report = {
         if (oneOf)
           'oneOf': [
@@ -60,12 +66,10 @@ Future<void> main() async {
               if (d['isRepeatable'] == true) d['name'],
           ],
       };
-      File('$path.metadata.json').writeAsStringSync(jsonEncode(report));
+      transport.record(metadata: report);
       print('$id $report');
     } catch (e) {
-      stderr.writeln('Metadata unavailable for $id: $e');
-      File('$path.metadata.json')
-          .writeAsStringSync(jsonEncode({'unavailable': true}));
+      transport.record(error: e);
     } finally {
       client.close();
       transport.close();
