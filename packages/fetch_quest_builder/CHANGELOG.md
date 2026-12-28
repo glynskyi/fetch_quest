@@ -1,3 +1,8 @@
+## 0.0.16
+
+- Use Fetch Quest 0.0.22. Run `validate --group-scalars` with the builder manifest to locate affected YAML keys in the terminal.
+- Use the [GitHub Actions example](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalar-annotations.md) to annotate the same mappings in CI.
+
 ## 0.0.15
 
 - Use Fetch Quest 0.0.21. Build errors now point to the YAML key for an undeclared custom scalar or an invalid codec setting.

@@ -1,3 +1,11 @@
+## 0.0.22
+
+- Jump from plain-text scalar audit warnings to the mapping YAML key. Both detailed and grouped warnings include the file, line and column when available.
+- [Annotate scalar risks in GitHub Actions](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalar-annotations.md) with one warning or error per mapping. The [path baseline](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#compare-scalar-findings-in-ci) stays stable when a key moves.
+- Write large JSON validation reports in UTF-8 chunks. Detailed audits still retain the findings until validation succeeds, but no longer build a second list of JSON objects or one large string. The version 1 format is unchanged.
+- Verify that a cancelled subscription cannot retry or interrupt the [replacement session](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md) if its credential lookup fails late.
+- For build_runner, use [fetch_quest_builder 0.0.16](https://pub.dev/packages/fetch_quest_builder/versions/0.0.16).
+
 ## 0.0.21
 
 - Jump from a [scalar audit](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#json-validation-report) to the YAML key to review. Detailed and grouped JSON reports include the file, line and column when available. Absolute mapping paths are shortened to filenames. In Dart, use `FetchQuestProject.scalarMappingLocation(name)`.

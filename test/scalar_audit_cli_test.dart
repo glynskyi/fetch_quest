@@ -65,7 +65,7 @@ scalars: scalars.yaml
     expect(audit.stdout, contains('Validated 1 operation'));
     expect(audit.stdout, contains('Scalar audit: 1 '));
     expect(audit.stdout, isNot(contains(_path)));
-    expect(audit.stderr, contains(_path));
+    expect(audit.stderr, contains('scalars.yaml:2:3: $_path'));
     expect(audit.stderr, contains('Timestamp'));
     expect(audit.stderr, contains('rejectNullEncoding: true'));
     for (final marker in [
@@ -88,7 +88,7 @@ scalars: scalars.yaml
       expect(result.exitCode, 1, reason: '${result.stderr}');
       expect(result.stdout, contains('Validated 1 operation'));
       expect(result.stdout, contains('Scalar audit: 1 '));
-      expect(result.stderr, contains(_path));
+      expect(result.stderr, contains('scalars.yaml:2:3: $_path'));
     }
 
     file('scalars.yaml')
@@ -98,6 +98,47 @@ scalars: scalars.yaml
     expect(fixed.stdout, contains('Scalar audit: 0 '));
     expect(fixed.stderr, isEmpty);
     expect(file('calendar.fetch_quest.dart').existsSync(), isFalse);
+  });
+
+  test('text audits use the same safe mapping labels as JSON', () async {
+    Directory(p.join(workspace.path, 'lib')).createSync();
+    for (final (name, label) in [
+      ('scalars.yaml', 'scalars.yaml'),
+      ('token=secret.yaml', 'scalar mapping'),
+    ]) {
+      final mapping = file(name)..writeAsStringSync('# note\n$_scalars');
+      for (final mode in ['--audit-scalars', '--group-scalars']) {
+        final result = await cli(workspace, [
+          'validate',
+          '--schema',
+          'schema.graphql',
+          '--scalars',
+          mapping.path,
+          mode,
+          'query.graphql',
+        ]);
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        expect(result.stderr, contains('warning: $label:3:3: '));
+        for (final marker in [workspace.path, 'secret', 'private_codecs']) {
+          expect(result.stderr, isNot(contains(marker)));
+        }
+      }
+    }
+
+    file('lib/mappings.yaml').writeAsStringSync(_scalars);
+    file('calendar.fetch_quest.yaml').writeAsStringSync('''
+schema: schema.graphql
+operations: [query.graphql]
+scalars: lib/mappings.yaml
+''');
+    final result = await cli(workspace, [
+      'validate',
+      ..._manifest,
+      '--group-scalars',
+      '--fail-on-scalar-risk',
+    ]);
+    expect(result.exitCode, 1);
+    expect(result.stderr, contains('lib/mappings.yaml:2:3: Timestamp'));
   });
 
   test('validation errors prevent partial audit reports', () async {
@@ -212,6 +253,8 @@ scalars: scalars.yaml
       expect(text.stdout, contains('Scalar audit: 5 risks.'));
       final lines = const LineSplitter().convert(text.stderr as String);
       expect(lines, hasLength(2));
+      expect(lines.first, contains('scalars.yaml:2:3: Timestamp'));
+      expect(lines.last, contains('scalars.yaml:7:3: Zone'));
       expect(lines.first, contains('4 positions'));
       expect(lines.first, contains(_path));
       expect(lines.first, isNot(contains(r'$now')));

@@ -115,10 +115,11 @@ Give each account its own client and token provider. On sign-out, await
 `listener.cancel()` and close that account's client in a `finally` block.
 Clear its cached data before starting the next account's subscription.
 
-Cancellation does not wait for a pending `upgradeHeaders` lookup. When
-that lookup finishes, Fetch Quest skips `connectionParams` and opens no
-socket for the old account. The lookup itself can still run, so keep any
-token cache it updates scoped to the original session.
+Cancellation does not wait for a pending `upgradeHeaders` lookup. Fetch
+Quest ignores both late headers and late errors. It skips `connectionParams`
+and never opens a socket or schedules a retry for the cancelled listener.
+The lookup itself can still run, so keep any token cache it updates scoped
+to the original session.
 
 The [offline example](../example/session_switch.dart) uses a native loopback
 server and synthetic tokens. It waits until the new account subscribes to

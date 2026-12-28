@@ -38,8 +38,27 @@ final class ValidationReport {
     }
   }
 
-  void Function(ScalarEncodingRisk)? get onScalarRisk =>
-      _audit ? _record : null;
+  String? _mappingFile;
+  late final ScalarLocation _locate;
+
+  // Detailed text warnings are emitted as each risk is discovered.
+  void Function(ScalarEncodingRisk)? audit(
+    String? mappingFile,
+    ScalarLocation locate,
+  ) {
+    if (!_audit) return null;
+    _mappingFile = _safeFile(mappingFile);
+    _locate = locate;
+    return _record;
+  }
+
+  String _prefixFor(String scalar) {
+    final location = _locate(scalar);
+    final file = _mappingFile ?? 'scalar mapping';
+    return location == null
+        ? '$file: '
+        : '$file:${location.line}:${location.column}: ';
+  }
 
   void _record(ScalarEncodingRisk risk) {
     _risks++;
@@ -49,35 +68,26 @@ final class ValidationReport {
       _findings.add(risk);
     } else {
       _warn(
-        '${risk.path} accepts a null result from the ${risk.scalar} encoder. '
+        '${_prefixFor(risk.scalar)}${risk.path} accepts a null result from the ${risk.scalar} encoder. '
         'Consider rejectNullEncoding: true for ${risk.scalar}.',
       );
     }
   }
 
-  void finish(
-    ValidationSummary summary,
-    String? mappingFile,
-    ScalarLocation locate,
-  ) {
+  void finish(ValidationSummary summary) {
     final failed = _strict && _risks > 0;
     if (failed) exitCode = 1;
     if (json) {
-      _writeJson(
-        failed ? 'scalarRisk' : 'valid',
-        summary: summary,
-        mappingFile: _safeFile(mappingFile),
-        locate: locate,
-      );
+      _writeJson(failed ? 'scalarRisk' : 'valid', summary: summary);
       return;
     }
     String count(int value, String noun) =>
         '$value $noun${value == 1 ? '' : 's'}';
     for (final MapEntry(key: scalar, value: group) in _groups.entries) {
       _warn(
-        '$scalar accepts a null encoder result at '
+        '${_prefixFor(scalar)}$scalar accepts a null encoder result at '
         '${count(group.count, 'position')} (e.g. ${group.paths.join(', ')}). '
-        'Consider rejectNullEncoding: true for $scalar in $mappingFile.',
+        'Consider rejectNullEncoding: true for $scalar.',
       );
     }
     stdout.writeln(
@@ -108,68 +118,77 @@ final class ValidationReport {
   void _writeJson(
     String status, {
     ValidationSummary? summary,
-    String? mappingFile,
-    ScalarLocation? locate,
     ValidationFailure? error,
   }) {
     Map<String, Object> mapping(String scalar) {
-      final location = locate?.call(scalar);
+      final location = _locate(scalar);
       return {
         'scalar': scalar,
-        'file': ?mappingFile,
+        'file': ?_mappingFile,
         'line': ?location?.line,
         'column': ?location?.column,
       };
     }
 
-    // JSON consumers must get UTF-8 even on a legacy Windows code page.
-    stdout.encoding = utf8;
-    stdout.writeln(
-      jsonEncode({
-        'version': 1,
-        'status': status,
-        if (error != null)
-          'error': {
-            'code': error.code.name,
-            'file': ?_safeFile(error.file),
-            'line': ?error.line,
-            'column': ?error.column,
-            if (error.convertedSdl) 'convertedSdl': true,
-            'owner': ?error.owner,
-            'scalar': ?error.scalar,
-          },
-        'summary': summary == null
-            ? null
-            : {
-                'operationCount': summary.operationCount,
-                'fragmentCount': summary.fragmentCount,
-                'documentCount': summary.documentCount,
-              },
-        'metadataWarnings': _warnings,
-        'scalarAudit': !_audit || summary == null
-            ? null
-            : {
-                'mappingFile': mappingFile,
-                'riskCount': _risks,
-                if (_group)
-                  'groups': [
-                    for (final entry in _groups.entries)
-                      {
-                        ...mapping(entry.key),
-                        'count': entry.value.count,
-                        'examples': entry.value.paths.map(_position).toList(),
-                        'suggestion': {'rejectNullEncoding': true},
-                      },
-                  ]
-                else
-                  'findings': [
-                    for (final risk in _findings)
-                      {...mapping(risk.scalar), ..._position(risk.path)},
-                  ],
-              },
-      }),
-    );
+    // Keep the compact records until validation succeeds. Convert each one
+    // on demand, without building a second list or a report-sized String.
+    Object encodeRisk(Object? value) {
+      final risk = value as ScalarEncodingRisk;
+      return {...mapping(risk.scalar), ..._position(risk.path)};
+    }
+
+    final encoder = JsonUtf8Encoder(null, encodeRisk, 64 * 1024);
+    encoder.startChunkedConversion(_JsonLine()).add({
+      'version': 1,
+      'status': status,
+      if (error != null)
+        'error': {
+          'code': error.code.name,
+          'file': ?_safeFile(error.file),
+          'line': ?error.line,
+          'column': ?error.column,
+          if (error.convertedSdl) 'convertedSdl': true,
+          'owner': ?error.owner,
+          'scalar': ?error.scalar,
+        },
+      'summary': summary == null
+          ? null
+          : {
+              'operationCount': summary.operationCount,
+              'fragmentCount': summary.fragmentCount,
+              'documentCount': summary.documentCount,
+            },
+      'metadataWarnings': _warnings,
+      'scalarAudit': !_audit || summary == null
+          ? null
+          : {
+              'mappingFile': _mappingFile,
+              'riskCount': _risks,
+              if (_group)
+                'groups': [
+                  for (final entry in _groups.entries)
+                    {
+                      ...mapping(entry.key),
+                      'count': entry.value.count,
+                      'examples': entry.value.paths.map(_position).toList(),
+                      'suggestion': {'rejectNullEncoding': true},
+                    },
+                ]
+              else
+                'findings': _findings,
+            },
+    });
   }
+}
+
+// JsonUtf8Encoder closes its sink after one object. Terminate the line
+// without closing stdout or relying on the platform's text encoding.
+final class _JsonLine implements Sink<List<int>> {
+  @override
+  void add(List<int> bytes) => stdout.add(bytes);
+
+  @override
+  void close() => stdout.add(const [0x0a]);
 }
 
 // Allow ordinary filenames, including international letters and spaces.

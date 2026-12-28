@@ -456,28 +456,51 @@ void main() {
     },
   );
 
-  test('switch accounts while the first upgrade headers are pending', () async {
+  Future<void> switchAccounts({required bool failLookup}) async {
     final server = await _Server.bind();
     final started = Completer<void>();
-    final headers = Completer<Map<String, String>>();
+    final release = Completer<void>();
+    var staleLookups = 0;
     var staleParams = 0;
+    const retryDelay = Duration(seconds: 3);
     final previous = server.client(
-      upgradeHeaders: () {
-        started.complete();
-        return headers.future;
+      upgradeHeaders: () async {
+        if (++staleLookups == 1) started.complete();
+        await release.future;
+        if (failLookup) throw const SocketException('Old session expired');
+        return {'Authorization': 'Bearer stale'};
       },
       connectionParams: () => {'lookup': ++staleParams},
+      reconnectDelays: [retryDelay],
     );
     const variables = {'id': '42'};
-    final old = previous
-        .subscribeRaw(_document, variables: variables)
-        .listen((_) => fail('The previous account received an event'));
+    // Detect a scheduled retry without waiting for the delay to elapse.
+    var retries = 0;
+    final old = runZoned(
+      () => previous
+          .subscribeRaw(_document, variables: variables)
+          .listen(
+            (_) => fail('The previous account received an event'),
+            onError: (Object _) =>
+                fail('The previous account received an error'),
+          ),
+      zoneSpecification: ZoneSpecification(
+        createTimer: (self, parent, zone, duration, callback) {
+          if (duration == retryDelay) retries++;
+          return parent.createTimer(zone, duration, callback);
+        },
+      ),
+    );
     await started.future;
     await old.cancel();
     previous.close();
 
+    var currentLookups = 0;
     final current = server.client(
-      upgradeHeaders: () async => {'Authorization': 'Bearer current'},
+      upgradeHeaders: () async {
+        currentLookups++;
+        return {'Authorization': 'Bearer current'};
+      },
     );
     final events = StreamIterator(
       current.subscribeRaw(_document, variables: variables),
@@ -498,17 +521,28 @@ void main() {
     send(1);
     expect(await first, isTrue);
     expect(events.current.dataOrThrow['value'], 1);
-    headers.complete({'Authorization': 'Bearer stale'});
-    await headers.future;
+    release.complete();
     send(2);
     expect(await events.moveNext(), isTrue);
     expect(events.current.dataOrThrow['value'], 2);
     await events.cancel();
     expect(await peer.read(), {'type': 'complete', 'id': id});
     await peer.expectClosed(1000);
+    expect(retries, 0);
+    expect(staleLookups, 1);
     expect(staleParams, 0);
+    expect(currentLookups, 1);
     expect(server.attempts, 1);
-  });
+  }
+
+  test(
+    'switch accounts while the first upgrade headers are pending',
+    () => switchAccounts(failLookup: false),
+  );
+  test(
+    'switch accounts before the cancelled header lookup throws',
+    () => switchAccounts(failLookup: true),
+  );
 
   for (final cancel in [true, false]) {
     final action = cancel ? 'cancellation' : 'timeout';

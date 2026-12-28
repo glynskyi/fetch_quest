@@ -221,13 +221,12 @@ Future<void> main(List<String> arguments) async {
         report.inputPaths = project.inputPaths;
         final summary = project.validate(
           onWarning: report.warning,
-          onScalarRisk: report.onScalarRisk,
+          onScalarRisk: report.audit(
+            project.scalarMappingPath,
+            project.scalarMappingLocation,
+          ),
         );
-        report.finish(
-          summary,
-          project.scalarMappingPath,
-          project.scalarMappingLocation,
-        );
+        report.finish(summary);
       } else {
         final parent = File(project.outputPath).parent;
         if (!p.isWithin(
@@ -294,11 +293,11 @@ void _run(ArgResults command, ValidationReport? report) {
       documents: documents,
       schemaName: schemaPath,
       onWarning: report.warning,
-      onScalarRisk: report.onScalarRisk,
+      onScalarRisk: report.audit(config, scalars.scalarMappingLocation),
       scalars: scalars,
       allowDeprecatedImplementations: allowDeprecatedImplementations,
     );
-    report.finish(summary, config, scalars.scalarMappingLocation);
+    report.finish(summary);
     return;
   }
 

@@ -16,7 +16,7 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
-      - run: dart test test/config_test.dart test/scalar_audit_cli_test.dart
+      - run: dart test test/config_test.dart test/scalar_audit_cli_test.dart test/scalar_report_test.dart test/scalar_annotations_test.dart
 
   check:
     runs-on: ubuntu-latest
@@ -84,7 +84,14 @@ jobs:
       - run: dart run fetch_quest generate --schema example/patch/schema.graphql --scalars example/patch/scalars.yaml --output example/patch/update.g.dart --check example/patch/update.graphql
       - run: dart run fetch_quest validate --schema example/patch/schema.graphql --scalars example/patch/scalars.yaml --fail-on-scalar-risk example/patch/update.graphql
       - run: dart run fetch_quest generate --schema example/patch/schema.json --scalars example/patch/scalars.yaml --output example/patch/capacity.g.dart --check example/patch/capacity.graphql
-      - run: dart run fetch_quest validate --schema example/patch/schema.graphql --scalars example/patch/scalars.yaml --group-scalars --json --fail-on-scalar-risk example/patch/capacity.graphql example/patch/update.graphql
+      - name: Annotate nullable scalar risks at the mapping key
+        shell: bash
+        run: |
+          set -eo pipefail
+          dart run fetch_quest validate --schema example/patch/schema.graphql \
+            --scalars example/patch/scalars.yaml --group-scalars --json --fail-on-scalar-risk \
+            example/patch/capacity.graphql example/patch/update.graphql |
+            dart run example/scalar_annotations.dart
       - name: Check that the guarded patch operations have no scalar risks
         shell: bash
         run: |

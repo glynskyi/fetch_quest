@@ -98,13 +98,17 @@ The checked-in mapping has its guard enabled, so the count is zero. With
 to stderr and a count of one risk to stdout.
 
 ```text
-fetch_quest: warning: UpdateShows.$shows[].capacity accepts a null result from the SeatCount encoder. Consider rejectNullEncoding: true for SeatCount.
+fetch_quest: warning: example/patch/scalars.yaml:2:3: UpdateShows.$shows[].capacity accepts a null result from the SeatCount encoder. Consider rejectNullEncoding: true for SeatCount.
 ```
 
 A finding means the mapping permits a null result. Review the encoder to
 decide whether that behavior is deliberate. To guard the field, enable
 `rejectNullEncoding` for the scalar and regenerate. You can still send an
 explicit null. A mapping applies to every use of its scalar in that project.
+
+In both text views, the file, line and column point to the scalar key. An
+absolute path is shortened to its filename. If the file label is unsafe to
+print, the warning uses `scalar mapping` and keeps the coordinates.
 
 The audit starts at each operation variable. It uses GraphQL names and
 `[]` for a list element, so it needs no request values. For each variable it
@@ -222,9 +226,13 @@ and `column` for the scalar key in the mapping YAML. Line and column
 start at 1. In the example, `path` identifies the affected input in each
 list item. The coordinates point to `SeatCount` on line 2 of
 [`scalars.yaml`](../example/patch/scalars.yaml), where you can enable
-`rejectNullEncoding`. For actionable CI feedback, annotate that location
-once per group and use the examples to identify affected operations.
+`rejectNullEncoding`. The [GitHub Actions example](scalar-annotations.md) turns
+each group into one annotation and lists up to three affected inputs.
 Keep coordinates out of a baseline so moving a key leaves the diff empty.
+
+For large schemas, use groups when you only need totals and sample paths.
+Detailed JSON retains each finding until validation succeeds, then encodes
+the report in UTF-8 chunks. Consumers still receive a single JSON object.
 
 Reports include file paths and GraphQL names. JSON mode omits source text,
 literal values, codec details and raw error messages. Run without `--json`
