@@ -47,14 +47,13 @@ List<String> _commands(Iterable<String> reports) {
 
 typedef _Location = ({String text, bool precise});
 
-final class _Annotation {
-  _Annotation(this.scalar, this.location, this.strict, this.count, this.paths);
-
-  final String scalar;
-  final _Location location;
-  bool strict;
-  int count;
-  final Set<String> paths;
+final class _Annotation(
+  final String scalar,
+  final _Location location,
+  var bool strict,
+  var int count,
+  final Set<String> paths,
+) {
   bool lowerBound = false;
 
   void merge(_Annotation other) {

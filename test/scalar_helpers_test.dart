@@ -23,15 +23,19 @@ void main() {
     }
   });
 
-  test('both scripts work in projects requiring final locals', () async {
+  test('both scripts pass strict local and constructor lints', () async {
     file('analysis_options.yaml').writeAsStringSync('''
 analyzer:
   language:
     strict-casts: true
     strict-inference: true
+    strict-raw-types: true
 linter:
   rules:
     - prefer_final_locals
+    - unnecessary_type_name_in_constructor
+    - use_declaring_parameters
+    - use_primary_constructors
 ''');
     final result = await Process.run(Platform.resolvedExecutable, [
       'analyze',
