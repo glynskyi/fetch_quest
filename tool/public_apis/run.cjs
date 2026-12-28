@@ -14,9 +14,26 @@ function read(id, stage) {
 
 function metadata(id, schema) {
   if (!['ok', 'reused'].includes(schema.status)) return skipped;
-  const saved = read(id, 'metadata');
+  const fields = ['oneOf', 'specifiedBy', 'repeatable'];
+  let saved;
+  try {
+    saved = read(id, 'metadata');
+    if (saved !== undefined && (!saved || typeof saved !== 'object' || Array.isArray(saved) ||
+        fields.some(key => key in saved && !Array.isArray(saved[key])))) {
+      throw new SyntaxError('Invalid metadata shape');
+    }
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    // Keep the original snapshot intact. Move only our staged copy out of
+    // the OneOf check's path so independent cases still run.
+    const file = 'cache/' + id + '.metadata.json';
+    fs.renameSync(file, file + '.invalid');
+    return {status: 'unavailable', origin: schema.origin, counts: {},
+      ...(schema.status === 'reused' && {attempted: false}),
+      reason: 'Invalid optional metadata'};
+  }
   const counts = {};
-  for (const field of ['oneOf', 'specifiedBy', 'repeatable']) {
+  for (const field of fields) {
     if (Array.isArray(saved?.[field])) counts[field] = saved[field].length;
   }
   // Older caches contain only the lists, an unavailable flag, or no file.

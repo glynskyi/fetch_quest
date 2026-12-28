@@ -225,3 +225,18 @@ test('fallback keeps the throttle cause and never replays failed or suppressed r
   });
   assert.deepEqual(report.summary.metadata, {reused: 1, unsupported: 1});
 });
+
+test('invalid optional snapshots leave other sources and original files intact', () => {
+  fs.writeFileSync('previous/first.metadata.json', '{');
+  write('previous/second.metadata.json', {oneOf: []});
+  const report = run(selection, 'previous', '', offline);
+  assert.equal(report.ok, true);
+  assert.deepEqual(report.summary.metadata, {unavailable: 1, reused: 1});
+  assert.equal(report.results.first.metadata.attempted, false);
+  assert.equal(report.results.alias.metadata.reason, 'Invalid optional metadata');
+  assert.equal(report.results.second.metadata.counts.oneOf, 0);
+  assert.deepEqual(report.summary.replay, {ok: 3});
+  assert.equal(fs.readFileSync('previous/first.metadata.json', 'utf8'), '{');
+  assert.equal(fs.existsSync('cache/first.metadata.json'), false);
+  assert.equal(fs.readFileSync('cache/first.metadata.json.invalid', 'utf8'), '{');
+});
