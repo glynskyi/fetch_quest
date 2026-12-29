@@ -103,6 +103,7 @@ void main() {
           redirects[posts++],
           headers: {
             'location': 'https://other.example.test/api?token=private',
+            'Content-Type': 'application/graphql-response+json',
             'retry-after': '5',
           },
         );
@@ -144,7 +145,7 @@ void main() {
   );
 
   test(
-    'GraphQL errors retain status and Retry-After without replaying edits',
+    'mixed-case headers preserve GraphQL errors, status and Retry-After',
     () async {
       final statuses = [200, 401, 503];
       var posts = 0;
@@ -153,8 +154,9 @@ void main() {
           '{"errors":[{"message":"private error"}],"extensions":{"statusCode":418}}',
           statuses[posts++],
           headers: {
-            'content-type': 'application/graphql-response+json',
-            'retry-after': '10',
+            'Content-Type':
+                'Application/GraphQL-Response+JSON; charset=utf-8; note="a,b"',
+            'ReTrY-AfTeR': '10',
           },
         ),
       );
@@ -191,6 +193,53 @@ void main() {
     },
   );
 
+  test('a non-2xx response needs one unambiguous GraphQL media type', () async {
+    const graphql = 'application/graphql-response+json';
+    const responses = [
+      {'CoNtEnT-TyPe': 'application/json; charset=utf-8'},
+      {'Content-Type': 'text/plain'},
+      {'content-type': graphql, 'Content-Type': 'text/plain'},
+      {'CONTENT-TYPE': 'application/json', 'content-type': graphql},
+      {'Content-Type': graphql, 'content-type': graphql},
+      {'content-type': '$graphql; charset=utf-8, text/plain'},
+      {'Content-Type': '$graphql; charset="unterminated'},
+    ];
+    var posts = 0;
+    final httpClient = MockClient(
+      (_) async => http.Response.bytes(
+        utf8.encode('{"errors":[{"message":"private body"}]}'),
+        503,
+        headers: {...responses[posts++], 'Retry-After': '8'},
+      ),
+    );
+    final client = GraphQLClient.http(_endpoint, client: httpClient);
+    addTearDown(httpClient.close);
+    addTearDown(client.close);
+    for (final fields in responses) {
+      await expectLater(
+        client.executeRaw('{ id }'),
+        throwsA(
+          isA<GraphQLTransportException>()
+              .having((e) => e.statusCode, 'status', 503)
+              .having(
+                (e) => e.requestStage,
+                'stage',
+                GraphQLRequestStage.response,
+              )
+              .having((e) => e.retryAfter, 'delay', const Duration(seconds: 8))
+              .having((e) => e.cause, 'cause', isNull)
+              .having(
+                (e) => e.toString(),
+                'message',
+                isNot(contains('private')),
+              ),
+        ),
+        reason: fields.toString(),
+      );
+    }
+    expect(posts, responses.length);
+  });
+
   test('result equality includes the suggested delay', () {
     GraphQLResult<int> result(Duration? delay) =>
         GraphQLResult(data: 1, statusCode: 503, retryAfter: delay);
@@ -218,7 +267,11 @@ void main() {
       return http.StreamedResponse(
         Stream.value(utf8.encode('{"errors":[{"message":"Denied"}]}')),
         403,
-        headers: {'content-type': 'application/graphql-response+json'},
+        headers: {
+          'cOnTeNt-TyPe': 'application/graphql-response+json',
+          'retry-after': '5',
+          'Retry-After': '10',
+        },
       );
     });
     final client = GraphQLClient.http(_endpoint, client: httpClient);
@@ -385,8 +438,8 @@ void main() {
           replies[posts++],
           422,
           headers: {
-            'content-type': 'application/graphql-response+json',
-            'retry-after': '15',
+            'CONTENT-TYPE': 'application/graphql-response+json; charset=UTF-8',
+            'Retry-After': '15',
           },
         ),
       );

@@ -252,6 +252,10 @@ Use the grouped summary for review. A fourth field can move while the count
 and all three examples stay the same. To catch that change during a migration,
 compare **every finding** with a reviewed baseline.
 
+For several manifests, [keep a baseline per manifest](scalar-annotations.md#keep-a-baseline-per-manifest)
+and merge the grouped reports once for GitHub Actions. A position shared by
+two manifests belongs in both baselines even when it appears in one warning.
+
 Copy [scalar_baseline.dart](../example/scalar_baseline.dart) to
 `tool/scalar_baseline.dart` in your project. Run this Bash step from the
 package root with your manifest. On the first run, leave off the `diff` line.

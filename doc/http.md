@@ -33,7 +33,11 @@ For subscriptions, configure [upgrade headers or connection parameters](subscrip
 
 ## Read the HTTP status
 
-For a query or mutation sent through `GraphQLClient.http`, read `statusCode` alongside the GraphQL errors. A response with the media type `application/graphql-response+json` can carry a GraphQL error even on HTTP 401 or 503. An unsuccessful HTTP response with another media type throws `GraphQLTransportException`.
+For a query or mutation sent through `GraphQLClient.http`, read `statusCode` alongside the GraphQL errors. A response with the media type `application/graphql-response+json` can carry a GraphQL error even on HTTP 401 or 503.
+
+Fetch Quest matches response header names and media types case-insensitively, including when you supply an HTTP client. Media type parameters such as `charset=utf-8` are allowed.
+
+For a non-2xx response, Fetch Quest only decodes the body when `package:http` parses a single `Content-Type` as `application/graphql-response+json`. A missing, unparseable or repeated field (including comma-joined values) or another media type such as `application/json` produces a `GraphQLTransportException`. Redirects always fail. Invalid JSON in a GraphQL response produces a `GraphQLProtocolException`.
 
 ```dart
 final result = await client.execute(const GetBook(id: '42'));
@@ -220,6 +224,54 @@ Inspect `outcome.write` and the optional `outcome.read` separately. Each retains
 The refused connection and lost reply both produce the same `http.ClientException`. Only the mock knows how many writes happened. A successful read of the matching published book lets the app show its current state. Another writer could have published it, so avoid crediting the user or triggering one-time side effects from that read.
 
 A draft may be stale or the original write may still be running. A different book ID, a missing or unchanged revision, partial GraphQL errors, missing data, an unsuccessful HTTP status or a failed read also leave the outcome uncertain. Keep the edit pending. For a definitive answer, look up an operation receipt if your API supports one. If the server supports idempotency keys, follow its replay rules and reuse the original key for the same edit.
+
+### Schedule one delayed read
+
+When `outcome.canRecover` is true, the write is uncertain and the immediate
+query was skipped. Reuse the same account, book ID and revision check.
+Import `dart:async` for `StreamSubscription`. Listening starts the full positive `Retry-After` delay. For a 429 with no
+positive delay, choose a fallback that fits your server's rate limits.
+
+```dart
+StreamSubscription<MutationOutcome<EditBookData, GetBookData>>? pending;
+if (outcome.canRecover) {
+  final recovery = outcome.recoverAfterBackoff(
+    client,
+    query: GetBook(id: edit.id),
+    matches: (data) => published(data.book),
+    fallbackBackoff: const Duration(seconds: 30),
+    readTimeout: const Duration(seconds: 5),
+  );
+  pending = recovery.listen((checked) {
+    // checked.write retains the original response or exception.
+    if (checked.state == MutationState.observed) {
+      print('The book is now published.');
+    }
+  });
+}
+
+// Keep pending in the session and call this before switching accounts.
+Future<void> signOut() async {
+  await pending?.cancel();
+  client.close();
+}
+```
+
+The read deadline starts after the wait. Both durations must be positive.
+The first listener claims the one available read, even if canceled. Listening
+on an ineligible outcome reports a `StateError`. A failed read leaves the
+write uncertain and records the failure in `checked.read`. No further
+requests are scheduled. Exceptions from your predicate are stream errors.
+
+Canceling stops the timer or signals the in-flight query to abort and
+discards late replies. Closing the client also ends a pending recovery.
+A server may already have received the request. Cancellation cannot undo
+the original edit. Keep credentials scoped to the session and check that
+the session is still active after awaiting the original mutation.
+
+Run [`dart run example/delayed_read.dart`](../example/delayed_read.dart) for
+an offline 429 followed by a matching read. The example uses a
+`StreamIterator` so sign-out can also end a pending `moveNext()`.
 
 ## Decide how to handle failures
 

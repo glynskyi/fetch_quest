@@ -6,15 +6,21 @@ const _maxSeconds = _maxMicroseconds ~/ Duration.microsecondsPerSecond;
 // Ignore leading zeroes before parsing to avoid platform-specific overflow.
 final _seconds = RegExp(r'^[ \t]*0*([0-9]{1,10})[ \t]*$');
 
-/// Parses a single Retry-After field at response header receipt.
-Duration? parseRetryAfter(Map<String, String> headers, {DateTime? receivedAt}) {
-  const header = 'retry-after';
+/// Reads one field by lowercase name, ignoring case and rejecting duplicates.
+/// Injected clients may preserve the original spelling of response headers.
+String? singleHeader(Map<String, String> headers, String header) {
   String? value;
   for (final name in headers.keys) {
     if (name.length != header.length || name.toLowerCase() != header) continue;
     if (value != null) return null;
     value = headers[name];
   }
+  return value;
+}
+
+/// Parses a single Retry-After field at response header receipt.
+Duration? parseRetryAfter(Map<String, String> headers, {DateTime? receivedAt}) {
+  final value = singleHeader(headers, 'retry-after');
   if (value == null) return null;
 
   final digits = _seconds.firstMatch(value);

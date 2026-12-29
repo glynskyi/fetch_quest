@@ -70,6 +70,56 @@ so a merged annotation says “at least” and uses the larger of the highest
 individual count and the number of distinct paths seen. This avoids
 counting overlapping positions twice. Single groups keep their exact count.
 
+## Keep a baseline per manifest
+
+During a migration, the same input can disappear from books and appear in
+orders. The merged warning can stay identical. Compare the full list of
+positions for each manifest separately, even when both use the same mapping.
+
+Copy [scalar_baseline.dart](../example/scalar_baseline.dart) to
+`tool/scalar_baseline.dart` alongside the annotation helper. Follow the
+[baseline instructions](scalars.md#compare-scalar-findings-in-ci) once per
+manifest. Save the reviewed rows as `lib/books/scalar-risks.txt` and
+`lib/orders/scalar-risks.txt`. Commit an empty file for a clean audit.
+
+Use this step in place of the strict check above while you have reviewed
+risks. Run both audits against the same checkout.
+
+```yaml
+- name: Compare scalar baselines and annotate shared mappings
+  shell: bash
+  run: |
+    set -euo pipefail
+    reports=$(mktemp -d "$RUNNER_TEMP/scalars.XXXXXXXX")
+    trap 'rm -rf "$reports"' EXIT
+    apis=(books orders)
+    grouped=()
+    for api in "${apis[@]}"; do
+      config="lib/$api/api.fetch_quest.yaml"
+      dart run fetch_quest validate --config "$config" --audit-scalars --json |
+        dart run tool/scalar_baseline.dart > "$reports/$api.txt"
+      dart run fetch_quest validate --config "$config" --group-scalars --json \
+        > "$reports/$api.json"
+      grouped+=("$reports/$api.json")
+    done
+    dart run tool/scalar_annotations.dart "${grouped[@]}"
+    status=0
+    for api in "${apis[@]}"; do
+      diff -u "lib/$api/scalar-risks.txt" "$reports/$api.txt" || status=$?
+    done
+    exit "$status"
+```
+
+Both validators run in advisory mode. A validation or helper failure stops
+the step before any comparisons. Only the grouped reports go to the
+annotation helper, once, in manifest order. The loop prints every diff and
+keeps a failed check even if a later baseline matches. A missing baseline
+also fails the step. The temporary directory is removed on exit.
+
+Review additions and removals in the affected manifests. Keep the baselines
+and logs private if the operation names or input paths are sensitive.
+Once all baselines are empty, use the strict check above.
+
 ## Locations and input errors
 
 Use project-relative mapping paths for accurate links. Validation shortens

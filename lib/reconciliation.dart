@@ -1,7 +1,10 @@
 /// Opt-in recovery for mutations with uncertain delivery.
 library;
 
+import 'dart:async';
+
 import 'fetch_quest.dart';
+import 'src/runtime/client.dart' show delayedQuery;
 
 /// What the caller can conclude after one mutation and at most one query.
 enum MutationState {
@@ -24,6 +27,25 @@ enum MutationState {
 /// The response or exception from one step of [reconcileMutation].
 final class MutationAttempt<T> {
   MutationAttempt._(this.result, this.exception, this.stage, this.statusCode);
+
+  MutationAttempt._response(GraphQLResult<T> result)
+    : this._(result, null, GraphQLRequestStage.response, result.statusCode);
+
+  static MutationAttempt<T>? _failure<T>(Object error) => switch (error) {
+    GraphQLTransportException() => MutationAttempt._(
+      null,
+      error,
+      error.requestStage,
+      error.statusCode,
+    ),
+    GraphQLProtocolException() => MutationAttempt._(
+      null,
+      error,
+      error.requestStage,
+      error.statusCode,
+    ),
+    _ => null,
+  };
 
   /// The original typed response, including partial data and GraphQL errors.
   final GraphQLResult<T>? result;
@@ -57,6 +79,18 @@ final class MutationAttempt<T> {
 final class MutationOutcome<M, Q> {
   MutationOutcome._(this.state, this.write, [this.read]);
 
+  MutationOutcome._afterRead(
+    MutationAttempt<M> write,
+    MutationAttempt<Q> read,
+    bool Function(Q) matches,
+  ) : this._(
+        read._matches(matches)
+            ? MutationState.observed
+            : MutationState.uncertain,
+        write,
+        read,
+      );
+
   /// The conclusion supported by the write and any follow-up read.
   final MutationState state;
 
@@ -65,14 +99,81 @@ final class MutationOutcome<M, Q> {
 
   /// The follow-up query attempt, or null when the read was skipped.
   final MutationAttempt<Q>? read;
+
+  bool _started = false;
+
+  /// Whether this uncertain write still has its skipped query available.
+  bool get canRecover =>
+      state == MutationState.uncertain && read == null && !_started;
+
+  /// Waits once, then checks [query] against [matches] without replaying the
+  /// mutation. Use the same entity and expected state as in [reconcileMutation].
+  ///
+  /// Listening starts the full positive [MutationAttempt.retryAfter] delay.
+  /// For HTTP 429 with no positive delay, the wait is [fallbackBackoff].
+  /// [readTimeout] starts with the query. Both arguments must be positive.
+  ///
+  /// The single-subscription stream emits a new outcome with the original
+  /// [write] and the same read semantics as [reconcileMutation]. Listening
+  /// when [canRecover] is false produces a [StateError]. Only the first
+  /// listener can claim the read, even across separate calls.
+  ///
+  /// Cancel the subscription on sign-out. This cancels the wait or signals
+  /// [GraphQLRequest.abortTrigger] on a pending query and drops late replies.
+  /// Closing the client also ends a pending recovery without an outcome.
+  /// Cancellation consumes the opportunity to recover this outcome.
+  Stream<MutationOutcome<M, Q>> recoverAfterBackoff(
+    GraphQLClient client, {
+    required GraphQLQuery<Q> query,
+    required bool Function(Q) matches,
+    required Duration fallbackBackoff,
+    Duration readTimeout = const Duration(seconds: 5),
+  }) {
+    _checkPositive(fallbackBackoff, 'fallbackBackoff');
+    _checkPositive(readTimeout, 'readTimeout');
+    final output = StreamController<MutationAttempt<Q>>();
+    StreamSubscription<GraphQLResult<Q>>? pending;
+    output.onListen = () {
+      if (!canRecover) {
+        output.addError(StateError('No deferred query is available.'));
+        unawaited(output.close());
+        return;
+      }
+      _started = true;
+      final hint = write.retryAfter ?? Duration.zero;
+      final results = delayedQuery(
+        client,
+        query,
+        delay: hint > Duration.zero ? hint : fallbackBackoff,
+        timeout: readTimeout,
+      );
+      pending = results.listen(
+        (result) => output.add(MutationAttempt._response(result)),
+        onError: (Object error, StackTrace trace) {
+          final failure = MutationAttempt._failure<Q>(error);
+          if (failure == null) {
+            output.addError(error, trace);
+          } else {
+            output.add(failure);
+          }
+        },
+        onDone: output.close,
+      );
+    };
+    output.onCancel = () => pending?.cancel();
+    return output.stream.map(
+      (read) => MutationOutcome._afterRead(write, read, matches),
+    );
+  }
 }
 
 /// Executes [mutation] once and checks [query] at most once.
 ///
 /// After an ambiguous write, HTTP 429 or a positive
 /// [MutationAttempt.retryAfter] skips the immediate query. The outcome is
-/// [MutationState.uncertain] with no read. Schedule a later query in the
-/// application. This helper never waits for a retry or repeats the mutation.
+/// [MutationState.uncertain] with no read. To opt into a delayed query,
+/// see [MutationOutcome.recoverAfterBackoff]. This helper never waits for
+/// a retry or repeats the mutation.
 ///
 /// Use [isRejected] for definitive rejections such as your server's validation
 /// errors. It runs before [confirms] on every typed mutation response.
@@ -94,9 +195,7 @@ Future<MutationOutcome<M, Q>> reconcileMutation<M, Q>(
   Duration? writeTimeout,
   Duration readTimeout = const Duration(seconds: 5),
 }) async {
-  if (readTimeout <= Duration.zero) {
-    throw ArgumentError.value(readTimeout, 'readTimeout', 'Must be positive.');
-  }
+  _checkPositive(readTimeout, 'readTimeout');
   final write = await _attempt(client, mutation, writeTimeout);
   if (write.stage == GraphQLRequestStage.beforeSend) {
     return MutationOutcome._(MutationState.notSent, write);
@@ -112,11 +211,13 @@ Future<MutationOutcome<M, Q>> reconcileMutation<M, Q>(
     return MutationOutcome._(MutationState.uncertain, write);
   }
   final read = await _attempt(client, query, readTimeout);
-  return MutationOutcome._(
-    read._matches(matches) ? MutationState.observed : MutationState.uncertain,
-    write,
-    read,
-  );
+  return MutationOutcome._afterRead(write, read, matches);
+}
+
+void _checkPositive(Duration value, String name) {
+  if (value <= Duration.zero) {
+    throw ArgumentError.value(value, name, 'Must be positive.');
+  }
 }
 
 Future<MutationAttempt<T>> _attempt<T>(
@@ -125,16 +226,12 @@ Future<MutationAttempt<T>> _attempt<T>(
   Duration? timeout,
 ) async {
   try {
-    final result = await client.execute(operation, timeout: timeout);
-    return MutationAttempt._(
-      result,
-      null,
-      GraphQLRequestStage.response,
-      result.statusCode,
+    return MutationAttempt._response(
+      await client.execute(operation, timeout: timeout),
     );
-  } on GraphQLTransportException catch (error) {
-    return MutationAttempt._(null, error, error.requestStage, error.statusCode);
-  } on GraphQLProtocolException catch (error) {
-    return MutationAttempt._(null, error, error.requestStage, error.statusCode);
+  } catch (error) {
+    final failure = MutationAttempt._failure<T>(error);
+    if (failure == null) rethrow;
+    return failure;
   }
 }

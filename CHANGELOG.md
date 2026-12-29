@@ -1,3 +1,9 @@
+## 0.0.25
+
+- [Check an uncertain edit once after a delay](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#schedule-one-delayed-read) with `MutationOutcome.recoverAfterBackoff`. A positive `Retry-After` takes precedence over your fallback for HTTP 429. Cancel on sign-out without repeating the mutation.
+- Recognize mixed-case `Content-Type` keys from injected HTTP clients. Non-2xx responses require a single valid GraphQL response media type to be decoded as GraphQL.
+- [Check scalar baselines per manifest](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalar-annotations.md#keep-a-baseline-per-manifest) while emitting shared GitHub annotations once. Use [fetch_quest_builder 0.0.19](https://pub.dev/packages/fetch_quest_builder/versions/0.0.19) for build_runner.
+
 ## 0.0.24
 
 - Read a server's [`Retry-After` delay](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#check-when-the-server-suggests-trying-again) as a nullable `Duration` on results and exceptions. `mapData` preserves it and result equality includes it.

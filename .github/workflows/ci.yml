@@ -72,7 +72,8 @@ jobs:
           test/subscription_test.dart test/reconcile_test.dart
           test/adapter_test.dart test/readings_test.dart test/watch_query_test.dart
           test/recovery_test.dart test/temporal_test.dart test/temporal_adapter_test.dart
-          test/mutation_outcome_test.dart test/retry_after_test.dart test/equality_test.dart
+          test/mutation_outcome_test.dart test/delayed_reconciliation_test.dart
+          test/delayed_read_example_test.dart test/retry_after_test.dart test/equality_test.dart
           test/migration_test.dart test/http_options_test.dart test/partial_data_test.dart
           test/introspection_test.dart test/enum_defaults_test.dart test/patch_test.dart test/scalar_audit_test.dart
         if: matrix.sdk == 'stable'
@@ -112,6 +113,7 @@ jobs:
       - run: dart run example/authenticated.dart
       - run: dart run example/session_switch.dart
       - run: dart run example/mutation_outcome.dart
+      - run: dart run example/delayed_read.dart
       - run: dart run example/migration.dart
       - run: dart run example/reconcile.dart
       - run: dart run example/adapter.dart

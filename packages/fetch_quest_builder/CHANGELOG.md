@@ -1,3 +1,8 @@
+## 0.0.19
+
+- Use Fetch Quest 0.0.25 for generation and runtime support. Generated clients can schedule a cancellable query after a rate-limited edit.
+- Follow the [multi-manifest CI example](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalar-annotations.md#keep-a-baseline-per-manifest) to detect scalar risks moving between clients that share a mapping.
+
 ## 0.0.18
 
 - Use Fetch Quest 0.0.24 for generation and runtime support. Its [scalar audit helper](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalar-annotations.md) keeps unrelated mappings separate when their filenames match. Generated clients can inspect HTTP retry delays.

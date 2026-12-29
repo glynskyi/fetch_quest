@@ -365,6 +365,7 @@ final class GraphQLClient {
     required Stream<void> refreshOn,
     Duration? timeout,
     bool deferReads = false,
+    Duration? initialDelay,
   }) {
     _checkTimeout(timeout, 'timeout');
     final output = StreamController<GraphQLResult<T>>();
@@ -375,10 +376,12 @@ final class GraphQLClient {
     Completer<void>? inFlight;
     var pending = true;
     var ended = false;
+    Timer? delayTimer;
 
     Future<void> stop() async {
       if (output.isClosed) return;
       _active.remove(stop);
+      delayTimer?.cancel();
       unawaited(output.close());
       final abort = inFlight;
       if (abort != null && !abort.isCompleted) abort.complete();
@@ -406,7 +409,25 @@ final class GraphQLClient {
       if (pending || ended) schedule(read);
     }
 
+    void wait(Duration delay) {
+      // Browser timers use signed 32-bit milliseconds. Round up the last
+      // chunk so even a fractional millisecond never shortens the backoff.
+      const limit = Duration(milliseconds: 0x7fffffff);
+      if (delay > limit) {
+        delayTimer = Timer(limit, () => wait(delay - limit));
+      } else {
+        final rounded = Duration(
+          milliseconds: (delay.inMicroseconds + 999) ~/ 1000,
+        );
+        delayTimer = Timer(rounded, () {
+          delayTimer = null;
+          unawaited(read());
+        });
+      }
+    }
+
     void startOrResume() {
+      if (delayTimer != null) return;
       if (deferReads) {
         Timer.run(read);
       } else {
@@ -440,6 +461,8 @@ final class GraphQLClient {
         );
         if (output.isClosed) {
           signals!.cancel().ignore();
+        } else if (initialDelay != null) {
+          wait(initialDelay);
         } else {
           startOrResume();
         }
@@ -704,6 +727,20 @@ final class GraphQLClient {
   }
 }
 
+// Keep the delay and request in the same cancellation scope. The listener
+// is attached before user code (including variable encoders) can run.
+Stream<GraphQLResult<T>> delayedQuery<T>(
+  GraphQLClient client,
+  GraphQLQuery<T> query, {
+  required Duration delay,
+  required Duration timeout,
+}) => client._watchQuery(
+  query,
+  refreshOn: const Stream<void>.empty(),
+  initialDelay: delay,
+  timeout: timeout,
+);
+
 Duration? _checkTimeout(Duration? timeout, String name) {
   if (timeout != null && timeout <= Duration.zero) {
     throw ArgumentError.value(timeout, name, 'Must be positive.');
@@ -796,13 +833,8 @@ final class _HttpTransport implements GraphQLTransport {
         requestStage: GraphQLRequestStage.response,
       );
     }
-    final mediaType = response.headers['content-type']
-        ?.split(';')
-        .first
-        .trim()
-        .toLowerCase();
     final successful = response.statusCode >= 200 && response.statusCode < 300;
-    if (!successful && mediaType != 'application/graphql-response+json') {
+    if (!successful && !_hasGraphQLMediaType(response.headers)) {
       throw GraphQLTransportException(
         'The server returned an unsuccessful status.',
         statusCode: response.statusCode,
@@ -812,6 +844,19 @@ final class _HttpTransport implements GraphQLTransport {
     }
 
     return _ResponseParser(request).decodeJson(response.bodyBytes);
+  }
+
+  static bool _hasGraphQLMediaType(Map<String, String> headers) {
+    final value = singleHeader(headers, 'content-type');
+    if (value == null) return false;
+    const graphql = 'application/graphql-response+json';
+    if (value == graphql) return true;
+    // A comma can separate multiple fields or belong to a quoted parameter.
+    try {
+      return http.MediaType.parse(value).mimeType == graphql;
+    } on FormatException {
+      return false;
+    }
   }
 }
 

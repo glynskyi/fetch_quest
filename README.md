@@ -228,7 +228,7 @@ A field variable inside a literal, such as `{id: $id}`, needs a non-null type su
 To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
 
 ```sh
-flutter pub add 'dev:fetch_quest_builder:^0.0.18' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'dev:fetch_quest_builder:^0.0.19' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
@@ -465,7 +465,9 @@ final book = await client.execute(
 
 The timeout includes waiting for credentials and reading the response body. A mutation might already have reached the server when a timeout occurs. Fetch Quest does not retry HTTP requests. Run `dart run example/authenticated.dart` for an [offline example](https://github.com/glynskyi/fetch_quest/blob/main/example/authenticated.dart) that shares one token lookup between concurrent requests.
 
-Import `package:fetch_quest/reconciliation.dart` and use [`reconcileMutation`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#can-i-submit-the-edit-again) with a generated `GraphQLMutation<T>` and `GraphQLQuery<T>`. It sends the mutation once and can run one follow-up query with its own deadline. HTTP 429 or a positive [`retryAfter`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#check-when-the-server-suggests-trying-again) on the result or exception skips the immediate query. Keep the edit pending and use the server's delay to schedule a later read.
+Import `package:fetch_quest/reconciliation.dart` and use [`reconcileMutation`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#can-i-submit-the-edit-again) with a generated `GraphQLMutation<T>` and `GraphQLQuery<T>`. It sends the mutation once and can run one follow-up query with its own deadline. HTTP 429 or a positive [`retryAfter`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#check-when-the-server-suggests-trying-again) on the result or exception skips the immediate query. Keep the edit pending.
+
+When `outcome.canRecover` is true, [`recoverAfterBackoff`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#schedule-one-delayed-read) can check the same record once after the delay. The [sign-out example](https://github.com/glynskyi/fetch_quest/blob/main/example/delayed_read.dart) shows how to cancel that check before switching accounts. Neither helper replays the mutation.
 
 Run [`dart run example/mutation_outcome.dart`](https://github.com/glynskyi/fetch_quest/blob/main/example/mutation_outcome.dart) to see the difference between a confirmed edit and a matching read. Finding a published book tells you its current state. Another editor could have published it.
 
@@ -533,7 +535,7 @@ Operations also work as map keys, for example to share one request between two s
 
 ## Supported features
 
-| Area | Available in 0.0.24 | Limits |
+| Area | Available in 0.0.25 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
 | Schema | Local SDL or introspection JSON, type extensions, interfaces, unions, enums, OneOf inputs and scalars | One local schema per library. No automatic downloads. Snapshot metadata depends on the introspection query. |
