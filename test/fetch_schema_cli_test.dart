@@ -200,7 +200,9 @@ void main() {
       ]);
       expect(
         File(p.join(dir.path, 'out.dart')).readAsStringSync(),
-        File('example/lookup/lookup.g.dart').readAsStringSync(),
+        File('example/lookup/lookup.g.dart')
+            .readAsStringSync()
+            .replaceAll('\r\n', '\n'),
       );
       await run([
         'import-schema',
