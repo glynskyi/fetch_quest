@@ -4,7 +4,7 @@ library;
 import 'dart:async';
 
 import 'fetch_quest.dart';
-import 'src/runtime/client.dart' show delayedQuery;
+import 'src/runtime/client.dart' show ClientLifetime, delayedQuery;
 
 /// What the caller can conclude after one mutation and at most one query.
 enum MutationState {
@@ -77,7 +77,7 @@ final class MutationAttempt<T> {
 
 /// Evidence from the mutation and its optional follow-up query.
 final class MutationOutcome<M, Q> {
-  MutationOutcome._(this.state, this.write, [this.read]);
+  MutationOutcome._(this.state, this.write, {this.read, this._deferred});
 
   MutationOutcome._afterRead(
     MutationAttempt<M> write,
@@ -88,7 +88,7 @@ final class MutationOutcome<M, Q> {
             ? MutationState.observed
             : MutationState.uncertain,
         write,
-        read,
+        read: read,
       );
 
   /// The conclusion supported by the write and any follow-up read.
@@ -100,14 +100,19 @@ final class MutationOutcome<M, Q> {
   /// The follow-up query attempt, or null when the read was skipped.
   final MutationAttempt<Q>? read;
 
-  bool _started = false;
+  ClientLifetime? _deferred;
 
   /// Whether this uncertain write still has its skipped query available.
-  bool get canRecover =>
-      state == MutationState.uncertain && read == null && !_started;
+  ///
+  /// Closing the original client or listening for recovery consumes the read.
+  bool get canRecover => _deferred?.isClosed == false;
 
   /// Waits once, then checks [query] against [matches] without replaying the
   /// mutation. Use the same entity and expected state as in [reconcileMutation].
+  ///
+  /// Use the same [client] that sent the mutation. A listener using another
+  /// client receives a [StateError] without claiming the read. Keep each
+  /// client's credentials scoped to one account.
   ///
   /// Listening starts the full positive [MutationAttempt.retryAfter] delay.
   /// For HTTP 429 with no positive delay, the wait is [fallbackBackoff].
@@ -131,6 +136,7 @@ final class MutationOutcome<M, Q> {
   }) {
     _checkPositive(fallbackBackoff, 'fallbackBackoff');
     _checkPositive(readTimeout, 'readTimeout');
+    final lifetime = ClientLifetime.of(client);
     final output = StreamController<MutationAttempt<Q>>();
     StreamSubscription<GraphQLResult<Q>>? pending;
     output.onListen = () {
@@ -139,7 +145,12 @@ final class MutationOutcome<M, Q> {
         unawaited(output.close());
         return;
       }
-      _started = true;
+      if (!identical(_deferred, lifetime)) {
+        output.addError(StateError('Recovery requires the original client.'));
+        unawaited(output.close());
+        return;
+      }
+      _deferred = null;
       final hint = write.retryAfter ?? Duration.zero;
       final results = delayedQuery(
         client,
@@ -161,9 +172,11 @@ final class MutationOutcome<M, Q> {
       );
     };
     output.onCancel = () => pending?.cancel();
-    return output.stream.map(
-      (read) => MutationOutcome._afterRead(write, read, matches),
-    );
+    // A paused listener may still have a completed response queued when
+    // the account changes. Check again before invoking the caller's predicate.
+    return output.stream
+        .where((_) => !lifetime.isClosed)
+        .map((read) => MutationOutcome._afterRead(write, read, matches));
   }
 }
 
@@ -174,6 +187,11 @@ final class MutationOutcome<M, Q> {
 /// [MutationState.uncertain] with no read. To opt into a delayed query,
 /// see [MutationOutcome.recoverAfterBackoff]. This helper never waits for
 /// a retry or repeats the mutation.
+///
+/// Closing [client] before or during a follow-up read preserves the [mutation]
+/// attempt. If no read completed, the outcome stays [MutationState.uncertain]
+/// with no read and no further recovery. An already closed client cannot
+/// start a mutation.
 ///
 /// Use [isRejected] for definitive rejections such as your server's validation
 /// errors. It runs before [confirms] on every typed mutation response.
@@ -196,7 +214,7 @@ Future<MutationOutcome<M, Q>> reconcileMutation<M, Q>(
   Duration readTimeout = const Duration(seconds: 5),
 }) async {
   _checkPositive(readTimeout, 'readTimeout');
-  final write = await _attempt(client, mutation, writeTimeout);
+  final write = await _write(client, mutation, writeTimeout);
   if (write.stage == GraphQLRequestStage.beforeSend) {
     return MutationOutcome._(MutationState.notSent, write);
   }
@@ -206,11 +224,22 @@ Future<MutationOutcome<M, Q>> reconcileMutation<M, Q>(
   if (write._matches(confirms)) {
     return MutationOutcome._(MutationState.confirmed, write);
   }
-  if (write.statusCode == 429 ||
-      (write.retryAfter ?? Duration.zero) > Duration.zero) {
+  final lifetime = ClientLifetime.of(client);
+  if (lifetime.isClosed) {
     return MutationOutcome._(MutationState.uncertain, write);
   }
-  final read = await _attempt(client, query, readTimeout);
+  if (write.statusCode == 429 ||
+      (write.retryAfter ?? Duration.zero) > Duration.zero) {
+    return MutationOutcome._(
+      MutationState.uncertain,
+      write,
+      deferred: lifetime,
+    );
+  }
+  final read = await _read(client, query, readTimeout);
+  if (read == null || lifetime.isClosed) {
+    return MutationOutcome._(MutationState.uncertain, write);
+  }
   return MutationOutcome._afterRead(write, read, matches);
 }
 
@@ -220,9 +249,33 @@ void _checkPositive(Duration value, String name) {
   }
 }
 
-Future<MutationAttempt<T>> _attempt<T>(
+// A watch with no refresh events performs one read and ends without a
+// response if the client closes. A plain execute would outlive the session.
+Future<MutationAttempt<T>?> _read<T>(
   GraphQLClient client,
-  Operation<T> operation,
+  GraphQLQuery<T> query,
+  Duration timeout,
+) async {
+  final results = client.watchQuery(
+    query,
+    refreshOn: const Stream<void>.empty(),
+    timeout: timeout,
+  );
+  try {
+    await for (final result in results) {
+      return MutationAttempt._response(result);
+    }
+    return null;
+  } catch (error) {
+    final failure = MutationAttempt._failure<T>(error);
+    if (failure == null) rethrow;
+    return failure;
+  }
+}
+
+Future<MutationAttempt<T>> _write<T>(
+  GraphQLClient client,
+  GraphQLMutation<T> operation,
   Duration? timeout,
 ) async {
   try {

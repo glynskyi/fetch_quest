@@ -5,10 +5,120 @@ import 'package:test/test.dart';
 import '../example/temporal/adapted.dart' show DepartureKey, departureKey;
 import '../example/temporal/models.dart';
 import '../example/temporal/models.g.dart';
+import '../example/temporal/reminder.dart' show ReminderServer;
 
 typedef _Date = ({int year, int month, int day});
 
 void main() {
+  test(
+    'an omitted reminder stays set and only explicit null clears it',
+    () async {
+      final server = ReminderServer();
+      final client = GraphQLClient(server);
+      addTearDown(client.close);
+      const keep = UpdateReminder(patch: ReminderPatch());
+      const clear = UpdateReminder(
+        patch: ReminderPatch(time: Optional.value(null)),
+      );
+      expect(keep.variables, {'patch': <String, Object?>{}});
+      expect(clear.variables, {
+        'patch': {'time': null},
+      });
+      final kept = await client.execute(keep);
+      expect(kept.dataOrThrow.updateReminder.time, const ClockTime(8, 0));
+      final cleared = await client.execute(clear);
+      expect(cleared.dataOrThrow.updateReminder.time, isNull);
+      expect(server.requests, 2);
+    },
+  );
+
+  test('every minute round-trips through the nullable reminder patch', () {
+    for (var hour = 0; hour < 24; hour++) {
+      for (var minute = 0; minute < 60; minute++) {
+        final time = ClockTime(hour, minute);
+        final update = UpdateReminder(
+          patch: ReminderPatch(time: Optional.value(time)),
+        );
+        final text =
+            '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
+        final wire = update.variables['patch'];
+        expect(wire, {'time': text});
+        final result = update.decode({'updateReminder': wire});
+        expect(result.updateReminder.time, time);
+      }
+    }
+  });
+
+  test(
+    'invalid fields fail before send without clearing the reminder',
+    () async {
+      final server = ReminderServer();
+      final client = GraphQLClient(server);
+      addTearDown(client.close);
+      for (final (hour, minute) in [
+        (-1, 0),
+        (24, 0),
+        (1, -1),
+        (8, 60),
+        (-1, 60),
+        (24, -1),
+      ]) {
+        final patch = ReminderPatch(
+          time: Optional.value(ClockTime(hour, minute)),
+        );
+        await expectLater(
+          client.execute(UpdateReminder(patch: patch)),
+          throwsA(
+            isA<GraphQLProtocolException>()
+                .having(
+                  (e) => e.requestStage,
+                  'stage',
+                  GraphQLRequestStage.beforeSend,
+                )
+                .having(
+                  (e) => e.cause,
+                  'cause',
+                  isA<ScalarEncodingException>()
+                      .having((e) => e.scalar, 'scalar', 'Time')
+                      .having(
+                        (e) => e.path,
+                        'path',
+                        r'UpdateReminder.$patch.time',
+                      )
+                      .having(
+                        (e) => e.cause,
+                        'adapter failure',
+                        isArgumentError,
+                      ),
+                ),
+          ),
+        );
+      }
+      expect(server.requests, 0);
+      expect(server.time, '08:00');
+      const corrected = ReminderPatch(time: Optional.value(ClockTime(9, 5)));
+      final result = await client.execute(
+        const UpdateReminder(patch: corrected),
+      );
+      expect(result.dataOrThrow.updateReminder.time, const ClockTime(9, 5));
+      expect(server.time, '09:05');
+      expect(server.requests, 1);
+    },
+  );
+
+  test('cached reminders with seconds fail even when seconds are zero', () {
+    const update = UpdateReminder(patch: ReminderPatch());
+    for (final text in ['09:05:00', '09:05:30']) {
+      expect(() => readClock(text), throwsFormatException);
+      expect(
+        () => update.decode({
+          'updateReminder': {'time': text},
+        }),
+        throwsFormatException,
+      );
+    }
+  });
+
   test('calendar keys normalize dates within each account', () {
     final morning = NextDeparture(
       day: ServiceDay(DateTime(2040, 2, 29, 0, 15)),

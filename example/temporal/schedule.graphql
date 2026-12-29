@@ -5,3 +5,7 @@ query NextDeparture($day: Date!, $after: Time!) {
 subscription WatchDepartures($day: Date!) {
   departureChanged(day: $day) { day time }
 }
+
+mutation UpdateReminder($patch: ReminderPatch!) {
+  updateReminder(patch: $patch) { time }
+}

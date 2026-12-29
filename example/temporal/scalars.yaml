@@ -9,3 +9,4 @@ scalars:
     import: package:fetch_quest/temporal.dart
     fromJsonFunctionName: readTime
     toJsonFunctionName: writeTime
+    rejectNullEncoding: true

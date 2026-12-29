@@ -12,6 +12,17 @@ function read(id, stage) {
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : undefined;
 }
 
+// Only expose request diagnostics, never the metadata lists or error payload.
+function requestDetails(saved) {
+  if (!saved) return;
+  const details = {};
+  for (const key of ['status', 'attempted', 'http', 'retryAfter', 'suppressedBy',
+    'reason', 'failureKind', 'requestStage', 'timeoutPhase']) {
+    if (key in saved) details[key] = saved[key];
+  }
+  return details;
+}
+
 function metadata(id, schema) {
   if (!['ok', 'reused'].includes(schema.status)) return skipped;
   const fields = ['oneOf', 'specifiedBy', 'repeatable'];
@@ -44,8 +55,35 @@ function metadata(id, schema) {
     return {status, attempted: false, origin: schema.origin, counts};
   }
   if (!saved) return {status: 'unavailable', attempted: false};
-  const {oneOf, specifiedBy, repeatable, ...details} = saved;
-  return {...details, origin: 'live', counts};
+  return {...requestDetails(saved), origin: 'live', counts};
+}
+
+function requestCounts() {
+  return {attempted: 0, succeeded: 0, failed: 0, suppressed: 0, fallback: 0, byFailure: {}};
+}
+
+function countRequest(counts, transportFailures, result) {
+  const {status, liveStatus, origin, attempted, reason, failureKind, http} = result;
+  // A restored snapshot can follow a failed, suppressed or skipped request.
+  // Missing or unusable cached metadata does not count as a restoration.
+  if (origin === 'fallback' && status === 'reused') counts.fallback++;
+  const outcome = liveStatus ?? status;
+  if (outcome === 'suppressed') counts.suppressed++;
+  if (!attempted) return;
+  counts.attempted++;
+  if (outcome === 'ok') {
+    counts.succeeded++;
+    return;
+  }
+  counts.failed++;
+  // Keep the previous combined transport totals. Retry-After alone is
+  // insufficient to classify a response as HTTP 429.
+  const kind = http === 429 ? 'http429' : reason === 'transport' ? failureKind : undefined;
+  if (kind) transportFailures[kind] = (transportFailures[kind] ?? 0) + 1;
+  const category = kind && kind !== 'other' ? kind :
+    reason === 'graphql' || reason === 'protocol' ? reason :
+    http >= 300 ? 'http' : 'other';
+  counts.byFailure[category] = (counts.byFailure[category] ?? 0) + 1;
 }
 
 function execute(command, args, env) {
@@ -84,13 +122,14 @@ function run({rows, checks}, replay, fallback, exec = execute) {
   for (const c of rows) {
     const {id, schema} = c;
     const r = results[id];
-    if (!replay) r.raw = read(id, 'raw') ?? failed;
+    if (!replay) r.raw = requestDetails(read(id, 'raw')) ?? failed;
     if (schema) {
       for (const stage of ['schema', 'metadata']) {
         r[stage] = {...results[schema][stage], source: schema, attempted: false};
       }
     } else {
-      r.schema = read(id, 'introspection') ?? (r.raw.status === 'ok' ? failed : skipped);
+      r.schema = requestDetails(read(id, 'introspection')) ??
+        (r.raw.status === 'ok' ? failed : skipped);
       if (r.schema.status === 'ok') {
         r.schema = {...r.schema, origin: 'live'};
       } else if (restore) {
@@ -171,7 +210,7 @@ function run({rows, checks}, replay, fallback, exec = execute) {
     writeChecks(batch);
     command('dart', ['run', 'bin/' + stage + '.dart'], {STAGE: stage, REPLAY: offline ? '1' : '0'});
     for (const {id} of batch) {
-      const result = read(id, stage) ?? {...failed};
+      const result = requestDetails(read(id, stage)) ?? {...failed};
       results[id][stage] = result;
       if (offline) {
         result.origin = replay ? 'replay' : 'live';
@@ -181,7 +220,7 @@ function run({rows, checks}, replay, fallback, exec = execute) {
           result.origin = 'live';
           responses.add(id);
         } else {
-          results[id][stage] = {status: 'failed', reason: 'Missing fresh typed response'};
+          results[id][stage] = {...result, status: 'failed', reason: 'Missing fresh typed response'};
         }
       }
     }
@@ -190,22 +229,24 @@ function run({rows, checks}, replay, fallback, exec = execute) {
   console.log(replay ? 'Offline replay results' : 'Live results');
   const summary = {};
   const transportFailures = {};
+  const requests = {required: requestCounts(), optionalMetadata: requestCounts()};
   for (const stage of stages) {
     const counts = {};
     for (const {id, schema} of rows) {
       if (schema && (stage === 'schema' || stage === 'metadata')) continue;
-      const {status, liveStatus, reason, failureKind, attempted, http} = results[id][stage];
+      const result = results[id][stage];
+      const {status} = result;
       counts[status] = (counts[status] ?? 0) + 1;
-      // Fallback schemas still carry the failed live attempt.
-      if (!attempted || (liveStatus ?? status) !== 'failed') continue;
-      // Retry-After also occurs on other statuses. Only the HTTP code
-      // identifies a 429, even if the response supplied no retry hint.
-      const kind = http === 429 ? 'http429' : reason === 'transport' ? failureKind : undefined;
-      if (kind) transportFailures[kind] = (transportFailures[kind] ?? 0) + 1;
+      if (!replay && ['raw', 'schema', 'metadata', 'typed'].includes(stage)) {
+        countRequest(stage === 'metadata' ? requests.optionalMetadata : requests.required,
+          transportFailures, result);
+      }
     }
     summary[stage] = counts;
     console.log(stage, counts);
   }
+  summary.requests = requests;
+  console.log('requests', requests);
   if (Object.keys(transportFailures).length) {
     summary.transportFailures = transportFailures;
     console.log('transportFailures', transportFailures);

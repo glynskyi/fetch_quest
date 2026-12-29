@@ -73,7 +73,8 @@ jobs:
           test/adapter_test.dart test/readings_test.dart test/watch_query_test.dart
           test/recovery_test.dart test/temporal_test.dart test/temporal_adapter_test.dart
           test/mutation_outcome_test.dart test/delayed_reconciliation_test.dart
-          test/delayed_read_example_test.dart test/retry_after_test.dart test/equality_test.dart
+          test/delayed_read_example_test.dart test/reconciliation_close_test.dart
+          test/retry_after_test.dart test/equality_test.dart
           test/migration_test.dart test/http_options_test.dart test/partial_data_test.dart
           test/introspection_test.dart test/enum_defaults_test.dart test/patch_test.dart test/scalar_audit_test.dart
         if: matrix.sdk == 'stable'
@@ -105,7 +106,9 @@ jobs:
           diff -u /dev/null .dart_tool/scalar-risks.txt
       - run: dart run example/patch/update.dart
       - run: dart run example/lookup/lookup.dart
+      - run: dart run fetch_quest validate --schema example/temporal/schema.graphqls --scalars example/temporal/models.yaml --fail-on-scalar-risk example/temporal/schedule.graphql
       - run: dart run example/temporal/adapted.dart
+      - run: dart run example/temporal/reminder.dart
       - run: dart run example/example.dart
       - run: dart run example/recovery.dart
       - run: dart run example/temporal/schedule.dart

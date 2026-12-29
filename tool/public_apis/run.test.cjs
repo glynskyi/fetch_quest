@@ -15,6 +15,9 @@ const template = cases.map(({id}) => "  await check('" + id + "', " + id + ".Rea
 const selection = select(cases, template);
 const write = (file, data) => fs.writeFileSync(file, JSON.stringify(data));
 const ok = {status: 'ok', attempted: true, http: 200};
+const none = {attempted: 0, succeeded: 0, failed: 0, suppressed: 0, fallback: 0, byFailure: {}};
+const timeout = {status: 'failed', attempted: true, reason: 'transport',
+  failureKind: 'timeout', requestStage: 'inFlight', timeoutPhase: 'http'};
 
 test.beforeEach(t => {
   const cwd = process.cwd();
@@ -35,6 +38,15 @@ test.beforeEach(t => {
     write('previous/' + id + '.intro', {old: true});
   }
 });
+
+function successfulReads() {
+  for (const {id, schema} of cases) {
+    write('cache/' + id + '.raw.json', ok);
+    if (schema) continue;
+    write('cache/' + id + '.introspection.json', ok);
+    write('cache/' + id + '.intro', {});
+  }
+}
 
 // Simulate the external tools. A missing case in a batch must not be
 // imported by either Dart entry point.
@@ -90,7 +102,7 @@ test('live failure uses only a matching schema fallback and retains the failure'
 });
 
 test('transport totals count live attempts once across fallback and aliases', () => {
-  const timeout = {status: 'failed', attempted: true, reason: 'transport',
+  const bodyTimeout = {status: 'failed', attempted: true, reason: 'transport',
     failureKind: 'timeout', requestStage: 'response', timeoutPhase: 'http', http: 200};
   const socket = {status: 'failed', attempted: true, reason: 'transport',
     failureKind: 'socket', requestStage: 'inFlight'};
@@ -98,7 +110,7 @@ test('transport totals count live attempts once across fallback and aliases', ()
   const report = run(selection, '', 'previous', (program, args, env) => {
     if (args[1] === 'bin/raw.dart') {
       write('cache/first.raw.json', ok);
-      write('cache/first.introspection.json', timeout);
+      write('cache/first.introspection.json', bodyTimeout);
       write('cache/alias.raw.json', socket);
       write('cache/second.raw.json', ok);
       write('cache/second.introspection.json', ok);
@@ -114,8 +126,13 @@ test('transport totals count live attempts once across fallback and aliases', ()
   });
   assert.equal(report.ok, false);
   assert.deepEqual(report.summary.transportFailures, {timeout: 1, socket: 3});
+  assert.deepEqual(report.summary.requests, {
+    required: {...none, attempted: 7, succeeded: 3, failed: 4, fallback: 1,
+      byFailure: {timeout: 1, socket: 3}},
+    optionalMetadata: {...none, attempted: 1, failed: 1, byFailure: {graphql: 1}},
+  });
   assert.deepEqual(report.results.first.schema,
-    {...timeout, status: 'reused', liveStatus: 'failed', origin: 'fallback'});
+    {...bodyTimeout, status: 'reused', liveStatus: 'failed', origin: 'fallback'});
   assert.equal(report.results.alias.schema.attempted, false);
   assert.deepEqual(report.results.alias.raw, socket);
   assert.equal(report.results.second.metadata.reason, 'graphql');
@@ -194,17 +211,14 @@ test('throttled live cases skip dependent work without repeating either HTTP bat
 test('metadata failures are optional and aliases count only once', () => {
   const report = run(selection, '', '', (program, args, env) => {
     if (args[1] !== 'bin/raw.dart') return offline(program, args, env);
-    for (const {id, schema} of cases) {
-      write('cache/' + id + '.raw.json', ok);
-      if (schema) continue;
-      write('cache/' + id + '.introspection.json', ok);
-      write('cache/' + id + '.intro', {});
-    }
+    successfulReads();
     write('cache/first.metadata.json', {...ok, oneOf: [], repeatable: ['example']});
     write('cache/second.metadata.json', {status: 'failed', attempted: true, http: 502});
     return true;
   });
   assert.equal(report.ok, true);
+  assert.deepEqual(report.summary.requests.optionalMetadata,
+    {...none, attempted: 2, succeeded: 1, failed: 1, byFailure: {http: 1}});
   assert.deepEqual(report.summary.metadata, {ok: 1, failed: 1});
   assert.deepEqual(report.results.first.metadata,
     {...ok, origin: 'live', counts: {oneOf: 0, repeatable: 1}});
@@ -216,6 +230,77 @@ test('metadata failures are optional and aliases count only once', () => {
   assert.equal(report.results.first.replay.attempted, false);
 });
 
+test('HTTP 200 metadata errors and timeouts leave every required read successful', () => {
+  const report = run(selection, '', '', (program, args, env) => {
+    if (args[1] !== 'bin/raw.dart') return offline(program, args, env);
+    successfulReads();
+    write('cache/first.metadata.json', {...ok, status: 'failed', reason: 'graphql',
+      errors: [{message: 'private introspection error'}]});
+    write('cache/second.metadata.json', timeout);
+    return true;
+  });
+  assert.equal(report.ok, true);
+  assert.deepEqual(report.summary.requests, {
+    required: {...none, attempted: 8, succeeded: 8},
+    optionalMetadata: {...none, attempted: 2, failed: 2, byFailure: {graphql: 1, timeout: 1}},
+  });
+  assert.deepEqual(report.summary.transportFailures, {timeout: 1});
+  assert.deepEqual(report.results.first.metadata,
+    {...ok, status: 'failed', reason: 'graphql', origin: 'live', counts: {}});
+  assert.doesNotMatch(fs.readFileSync('results.json', 'utf8'), /private/);
+});
+
+test('HTTP 200 required introspection errors survive a successful fallback', () => {
+  const report = run(select(cases, template, 'alias'), '', 'previous', (program, args, env) => {
+    if (args[1] !== 'bin/raw.dart') return offline(program, args, env);
+    write('cache/first.raw.json', ok);
+    write('cache/alias.raw.json', ok);
+    write('cache/first.introspection.json', {...ok, status: 'failed', reason: 'graphql',
+      errors: [{message: 'private introspection error'}]});
+    return false;
+  });
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.summary.requests, {
+    required: {...none, attempted: 5, succeeded: 4, failed: 1, fallback: 1,
+      byFailure: {graphql: 1}},
+    optionalMetadata: none,
+  });
+  assert.deepEqual(report.summary.typed, {ok: 2});
+  assert.equal(report.summary.transportFailures, undefined);
+  assert.doesNotMatch(fs.readFileSync('results.json', 'utf8'), /private/);
+});
+
+test('optional throttling counts blocked metadata and required reads separately', () => {
+  const sameHost = select(cases.map(c => c.id === 'second'
+    ? {...c, url: 'https://first.invalid/other'} : c), template);
+  const blocked = {status: 'suppressed', attempted: false,
+    suppressedBy: {id: 'first', stage: 'metadata', http: 429, retryAfter: false}};
+  const report = run(sameHost, '', '', (program, args, env) => {
+    if (args[1] === 'bin/raw.dart') {
+      successfulReads();
+      return true;
+    }
+    if (args[1] === 'bin/metadata.dart') {
+      write('cache/first.metadata.json', {status: 'failed', attempted: true, http: 429,
+        reason: 'transport', failureKind: 'other'});
+      write('cache/second.metadata.json', blocked);
+      return true;
+    }
+    if (env?.STAGE === 'typed') {
+      for (const {id} of cases) write('cache/' + id + '.typed.json', blocked);
+      return false;
+    }
+    return offline(program, args, env);
+  });
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.summary.requests, {
+    required: {...none, attempted: 5, succeeded: 5, suppressed: 3},
+    optionalMetadata: {...none, attempted: 1, failed: 1, suppressed: 1, byFailure: {http429: 1}},
+  });
+  assert.deepEqual(report.summary.transportFailures, {http429: 1});
+  assert.deepEqual(report.summary.replay, {skipped: 3});
+});
+
 test('older replay caches preserve metadata coverage without claiming live attempts', () => {
   write('previous/first.metadata.json', {oneOf: ['Choice'], specifiedBy: []});
   write('previous/second.metadata.json', {unavailable: true});
@@ -223,6 +308,7 @@ test('older replay caches preserve metadata coverage without claiming live attem
   assert.equal(report.ok, true);
   assert.deepEqual(report.summary.metadata, {reused: 1, unavailable: 1});
   assert.equal(report.summary.transportFailures, undefined);
+  assert.deepEqual(report.summary.requests, {required: none, optionalMetadata: none});
   assert.deepEqual(report.results.first.metadata.counts, {oneOf: 1, specifiedBy: 0});
   assert.deepEqual(report.results.second.metadata.counts, {});
   for (const stage of ['schema', 'metadata', 'typed', 'replay']) {
@@ -266,6 +352,11 @@ test('fallback keeps the throttle cause and never replays failed or suppressed r
     return offline(program, args, env);
   });
   assert.equal(report.ok, false);
+  assert.deepEqual(report.summary.requests, {
+    required: {...none, attempted: 5, succeeded: 3, failed: 2, suppressed: 2, fallback: 1,
+      byFailure: {http429: 1, http: 1}},
+    optionalMetadata: {...none, fallback: 1},
+  });
   assert.deepEqual(report.summary.transportFailures, {http429: 1});
   assert.deepEqual(report.summary.typed, {suppressed: 1, failed: 1, skipped: 1});
   assert.deepEqual(report.summary.replay, {skipped: 3});
@@ -278,6 +369,35 @@ test('fallback keeps the throttle cause and never replays failed or suppressed r
     status: 'reused', attempted: false, origin: 'fallback', counts: {oneOf: 1},
   });
   assert.deepEqual(report.summary.metadata, {reused: 1, unsupported: 1});
+});
+
+test('schema fallback after suppression or a skipped prerequisite adds no attempts', () => {
+  const blocked = {status: 'suppressed', attempted: false,
+    suppressedBy: {id: 'first', stage: 'raw', http: 200, retryAfter: true}};
+  write('previous/first.metadata.json', {...ok, oneOf: []});
+  write('previous/second.metadata.json', {status: 'unsupported', attempted: false});
+  const report = run(selection, '', 'previous', (program, args, env) => {
+    if (args[1] === 'bin/raw.dart') {
+      write('cache/first.raw.json', {...ok, retryAfter: true});
+      write('cache/first.introspection.json', blocked);
+      write('cache/alias.raw.json', blocked);
+      write('cache/second.raw.json', timeout);
+      return false;
+    }
+    if (env?.STAGE === 'typed') {
+      write('cache/first.typed.json', blocked);
+      return false;
+    }
+    return offline(program, args, env);
+  });
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.summary.requests, {
+    required: {...none, attempted: 2, succeeded: 1, failed: 1, suppressed: 3, fallback: 2,
+      byFailure: {timeout: 1}},
+    optionalMetadata: {...none, fallback: 1},
+  });
+  assert.equal(report.results.first.schema.liveStatus, 'suppressed');
+  assert.equal(report.results.second.schema.liveStatus, 'skipped');
 });
 
 test('invalid optional snapshots leave other sources and original files intact', () => {

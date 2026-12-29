@@ -223,8 +223,8 @@ including introspection. Prefer replay for repeat runs.
 bash tool/public_apis/run.sh
 ```
 
-The runner creates a new temporary consumer with `fetch_quest` 0.0.25 and
-`fetch_quest_builder` 0.0.19 and prints its path. Review
+The runner creates a new temporary consumer with `fetch_quest` 0.0.26 and
+`fetch_quest_builder` 0.0.20 and prints its path. Review
 `tool/public_apis/cases.json` for the endpoints, exact operations, variables,
 probe paths and service-specific headers. Public services can change data,
 schemas and availability. Run sparingly. The registry permits only named
@@ -261,6 +261,32 @@ stage, HTTP code and whether the original response had a `Retry-After` header.
 The `introspection` stage corresponds to the case's `schema` result. A missing
 prerequisite leaves dependent checks `skipped`.
 
+Since 0.0.26, `summary.requests.required` covers raw queries, standard
+introspection and typed reads. `summary.requests.optionalMetadata` covers
+the separate query for advertised introspection fields. An HTTP 200 response
+with GraphQL errors on that query counts as an optional failure under
+`byFailure.graphql`. The run can still pass. If a metadata
+request triggers a host limit, any required reads it suppresses make the
+run fail.
+
+Both groups count live requests the same way.
+
+- `attempted` equals `succeeded` plus `failed`. Each failed attempt counts
+  once in `byFailure`. HTTP 429 (`http429`) takes precedence, followed by specific
+  transport failures such as `timeout`, then `graphql` or `protocol`.
+  Remaining HTTP statuses of 300 or higher count as `http`. Other failures
+  count as `other`.
+- `suppressed` counts requests blocked by an earlier host limit. Checks
+  skipped because of missing prerequisites or unsupported metadata add no
+  attempts or suppressions.
+- `fallback` counts schemas or usable metadata restored in a live run.
+  A failed or suppressed schema request still counts in its original
+  category after restoration. Missing or unsupported cached metadata adds
+  no fallback.
+
+Aliases share the original schema and metadata counts. Each alias has its
+own raw and typed reads. Offline replay leaves both groups at zero.
+
 Since 0.0.23, a failed request records a safe `reason` of `transport`,
 `graphql`, `protocol` or `other`. Transport failures include `failureKind`
 (`timeout`, `socket`, `tls`, `client` or `other`). Look for `requestStage`,
@@ -270,9 +296,10 @@ failure reports `failureKind: socket`. Both can occur before a status
 arrives. The request diagnostics omit exception and server messages,
 URLs, headers and payloads.
 
-When present, `summary.transportFailures` counts each live transport failure
-once, including a failure followed by a fallback schema. Schema aliases,
-suppressed requests and cached results add no extra failures.
+When present, `summary.transportFailures` still combines both groups. It
+counts each live transport failure once, including a failure followed by a
+fallback schema. Schema aliases, suppressed requests and cached results
+add no extra failures.
 
 Since 0.0.24, a failed request with `http: 429` counts under `http429` even
 when the server sends no `Retry-After` header. The individual result keeps

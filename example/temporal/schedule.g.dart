@@ -106,6 +106,65 @@ final class const WatchDeparturesDataDepartureChanged({
         time: _decodeScalar(data["time"], _scalar1.readTime),
       );
 }
+
+final class const UpdateReminder({
+  required final ReminderPatch patch,
+}) extends _Model<UpdateReminder> implements fq.GraphQLMutation<UpdateReminderData> {
+  @override
+  List<Object?> get _values => [patch];
+
+  @override
+  String get document => "mutation UpdateReminder(\$patch: ReminderPatch!) { updateReminder(patch: \$patch) { time } }";
+
+  @override
+  String get operationName => "UpdateReminder";
+
+  @override
+  Map<String, Object?> get variables => {
+    "patch": patch._toJson(() => "UpdateReminder.\$patch"),
+  };
+
+  @override
+  UpdateReminderData decode(Map<String, Object?> data) =>
+      UpdateReminderData.fromJson(data);
+}
+
+final class const UpdateReminderData({
+  required final UpdateReminderDataUpdateReminder updateReminder,
+}) extends _Model<UpdateReminderData> {
+  @override
+  List<Object?> get _values => [updateReminder];
+
+  factory fromJson(Map<String, Object?> data) =>
+      UpdateReminderData(
+        updateReminder: UpdateReminderDataUpdateReminder.fromJson(data["updateReminder"]! as Map<String, Object?>),
+      );
+}
+
+final class const UpdateReminderDataUpdateReminder({
+  required final _scalar0.Duration? time,
+}) extends _Model<UpdateReminderDataUpdateReminder> {
+  @override
+  List<Object?> get _values => [time];
+
+  factory fromJson(Map<String, Object?> data) =>
+      UpdateReminderDataUpdateReminder(
+        time: _decodeNullable(data["time"], (value) => _decodeScalar(value, _scalar1.readTime)),
+      );
+}
+
+final class const ReminderPatch({
+  final fq.Optional<_scalar0.Duration?> time = const fq.Optional.absent(),
+}) extends _Model<ReminderPatch> {
+  @override
+  List<Object?> get _values => [time];
+
+  Map<String, Object?> toJson() => _toJson(() => "ReminderPatch");
+  Map<String, Object?> _toJson(String Function() $path) => {
+    if (time case fq.Present(:final value))
+      "time": value == null ? null : _encodeScalar(value, _scalar1.writeTime, "Time", () => "${$path()}.time", rejectNull: true),
+  };
+}
 Object? _encodeScalar<_T>(
   _T value,
   Object? Function(_T value) encode,
@@ -127,6 +186,11 @@ Object? _encodeScalar<_T>(
   }
   return encoded;
 }
+
+_T? _decodeNullable<_T>(
+  Object? value,
+  _T Function(Object? value) decode,
+) => value == null ? null : decode(value);
 
 _R _decodeScalar<_T extends Object, _R>(
   Object? value,

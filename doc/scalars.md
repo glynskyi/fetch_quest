@@ -369,6 +369,35 @@ dart run fetch_quest generate --schema example/temporal/schema.graphqls --scalar
 dart run example/temporal/adapted.dart
 ```
 
+### Patch a nullable time
+
+Run `dart run example/temporal/reminder.dart` from the repository root.
+The [offline example](../example/temporal/reminder.dart) updates a saved
+reminder through `UpdateReminder(patch: ReminderPatch(...))`.
+
+| `ReminderPatch` argument | Wire patch | Effect |
+| --- | --- | --- |
+| Omitted | `{}` | Keep the saved time. |
+| `time: Optional.value(null)` | `{"time":null}` | Turn off the reminder. |
+| `time: Optional.value(ClockTime(9, 5))` | `{"time":"09:05"}` | Save 09:05. |
+| `time: Optional.value(ClockTime(8, 60))` | No request | Reject the invalid minute. |
+
+[`TimeAdapter<ClockTime>`](../example/temporal/models.dart) checks the hour
+and minute. Its writer returns a non-null `String` or throws `ArgumentError`.
+For an invalid minute, `ScalarEncodingException` retains that error as its
+`cause` and identifies `UpdateReminder.$patch.time`.
+
+The [mapping](../example/temporal/models.yaml) also sets
+`rejectNullEncoding: true`. If a replacement writer returns null for a
+non-null input, this guard blocks the clear and the encoding exception's
+`cause` is null. The [seat converter](../example/patch/seats.dart) shows
+that case. The guard cannot detect a writer that returns the string
+`"08:60"`.
+
+Check cached data before switching readers. Even `09:05:00` fails the
+strict `HH:mm` decoder. Refresh stale entries or migrate them under an
+explicit precision policy. Never turn a failed read into a clear.
+
 ## Choosing the Dart type
 
 Use a single public, non-nullable Dart type name. Fetch Quest handles lists and nullability. An `[Instant]!` result becomes `List<DateTime?>`. For an optional `Instant` input, omission leaves the JSON key out and `Optional.value(null)` sends an explicit null. Neither calls the encoder.

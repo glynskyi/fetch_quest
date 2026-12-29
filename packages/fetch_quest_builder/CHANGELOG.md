@@ -1,3 +1,8 @@
+## 0.0.20
+
+- Generate clients with Fetch Quest 0.0.26. Keep the original client for [delayed recovery](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#schedule-one-delayed-read) and close it on sign-out.
+- Use the [nullable time mapping](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#patch-a-nullable-time) to validate clock values and preserve explicit clears in generated patches.
+
 ## 0.0.19
 
 - Use Fetch Quest 0.0.25 for generation and runtime support. Generated clients can schedule a cancellable query after a rate-limited edit.

@@ -5,6 +5,18 @@ type Query {
   departure(day: Date!, after: Time!): Departure!
 }
 
+type Mutation {
+  updateReminder(patch: ReminderPatch!): Reminder!
+}
+
+input ReminderPatch {
+  time: Time
+}
+
+type Reminder {
+  time: Time
+}
+
 type Subscription {
   departureChanged(day: Date!): Departure!
 }

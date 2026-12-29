@@ -1,3 +1,10 @@
+## 0.0.26
+
+- [Delayed mutation recovery](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#schedule-one-delayed-read) requires the same `GraphQLClient` instance that sent the mutation. Listening with another client reports a `StateError` without using the original client's read. Closing the original client revokes the read, discards queued replies and preserves the write outcome if sign-out interrupts immediate recovery.
+- Run the [account-switch example](https://github.com/glynskyi/fetch_quest/blob/main/example/delayed_read.dart) to keep partial and rate-limited reads pending, display the second delay and handle late credentials. A recovery query never replays the edit.
+- The [nullable time example](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#patch-a-nullable-time) combines `TimeAdapter` with `rejectNullEncoding` to distinguish omitted fields, explicit clears and invalid clock values.
+- The [public API checks](https://github.com/glynskyi/fetch_quest/blob/main/doc/public-apis.md) report required requests and optional metadata separately, including suppressed reads and cached fallbacks. Use [fetch_quest_builder 0.0.20](https://pub.dev/packages/fetch_quest_builder/versions/0.0.20) for build_runner.
+
 ## 0.0.25
 
 - [Check an uncertain edit once after a delay](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#schedule-one-delayed-read) with `MutationOutcome.recoverAfterBackoff`. A positive `Retry-After` takes precedence over your fallback for HTTP 429. Cancel on sign-out without repeating the mutation.

@@ -228,7 +228,7 @@ A field variable inside a literal, such as `{id: $id}`, needs a non-null type su
 To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
 
 ```sh
-flutter pub add 'dev:fetch_quest_builder:^0.0.19' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'dev:fetch_quest_builder:^0.0.20' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
@@ -331,6 +331,8 @@ The demo also receives an enum value added after the client was generated. With 
 ## Custom scalars
 
 For date-only `YYYY-MM-DD` and time-only `HH:mm` fields, use the [strict codecs](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#strict-dates-and-times) in `package:fetch_quest/temporal.dart`. Run the [schedule example](https://github.com/glynskyi/fetch_quest/tree/main/example/temporal) with `dart run example/temporal/schedule.dart`.
+
+Run [`dart run example/temporal/reminder.dart`](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#patch-a-nullable-time) to leave a reminder unchanged, clear it or set a valid time. `TimeAdapter` rejects invalid hours and minutes before sending. `rejectNullEncoding` protects against a converter accidentally clearing a value.
 
 Map API types such as `Instant` to `DateTime` or to a Dart extension type. Put the type, import and two conversion function names in a [scalar mapping file](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md). Pass `--scalars scalars.yaml` to `validate` and `generate`. The generator handles missing keys, nulls and list elements around each codec. Unmapped scalars use JSON-compatible values.
 
@@ -467,7 +469,7 @@ The timeout includes waiting for credentials and reading the response body. A mu
 
 Import `package:fetch_quest/reconciliation.dart` and use [`reconcileMutation`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#can-i-submit-the-edit-again) with a generated `GraphQLMutation<T>` and `GraphQLQuery<T>`. It sends the mutation once and can run one follow-up query with its own deadline. HTTP 429 or a positive [`retryAfter`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#check-when-the-server-suggests-trying-again) on the result or exception skips the immediate query. Keep the edit pending.
 
-When `outcome.canRecover` is true, [`recoverAfterBackoff`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#schedule-one-delayed-read) can check the same record once after the delay. The [sign-out example](https://github.com/glynskyi/fetch_quest/blob/main/example/delayed_read.dart) shows how to cancel that check before switching accounts. Neither helper replays the mutation.
+When `outcome.canRecover` is true, [`recoverAfterBackoff`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#schedule-one-delayed-read) can check the same record once after the delay. Use the same client that sent the edit. Closing it cancels recovery. The [sign-out example](https://github.com/glynskyi/fetch_quest/blob/main/example/delayed_read.dart) handles a partial response, a second HTTP 429 and a credential lookup that finishes after switching accounts. Neither helper replays the mutation.
 
 Run [`dart run example/mutation_outcome.dart`](https://github.com/glynskyi/fetch_quest/blob/main/example/mutation_outcome.dart) to see the difference between a confirmed edit and a matching read. Finding a published book tells you its current state. Another editor could have published it.
 
@@ -535,7 +537,7 @@ Operations also work as map keys, for example to share one request between two s
 
 ## Supported features
 
-| Area | Available in 0.0.25 | Limits |
+| Area | Available in 0.0.26 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
 | Schema | Local SDL or introspection JSON, type extensions, interfaces, unions, enums, OneOf inputs and scalars | One local schema per library. No automatic downloads. Snapshot metadata depends on the introspection query. |

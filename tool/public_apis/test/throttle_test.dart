@@ -79,13 +79,15 @@ void main() {
 
   const secret = 'https://one.invalid/graphql?token=private';
   Future<Json> attempt(
-    Future<http.Response> Function(http.Request) send,
-  ) async {
+    Future<http.Response> Function(http.Request) send, {
+    String stage = 'raw',
+    String query = 'query Private { private }',
+  }) async {
     final work = Directory.systemTemp.createTempSync('public-report-');
     addTearDown(() => work.deleteSync(recursive: true));
     final transport = PublicClient(
       'first',
-      'raw',
+      stage,
       limits: File('${work.path}/limits'),
       client: MockClient(send),
     );
@@ -98,13 +100,33 @@ void main() {
     );
     addTearDown(client.close);
     try {
-      final result = await client.executeRaw('query Private { private }');
+      final result = await client.executeRaw(query);
       result.dataOrThrow;
       return transport.result();
     } catch (error) {
       return transport.result(error: error);
     }
   }
+
+  test(
+    'optional introspection errors omit the HTTP 200 response body',
+    () async {
+      final metadata = await attempt(
+        (_) async => http.Response(
+          '{"data":{"__schema":null},"errors":[{"message":"$secret"}]}',
+          200,
+        ),
+        stage: 'metadata',
+        query: 'query Metadata { __schema { types { name isOneOf } } }',
+      );
+      expect(metadata, {
+        'status': 'failed',
+        'attempted': true,
+        'reason': 'graphql',
+        'http': 200,
+      });
+    },
+  );
 
   test('an HTTP deadline is distinct from a native socket failure', () async {
     final pending = Completer<http.Response>();

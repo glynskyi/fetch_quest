@@ -208,6 +208,11 @@ a later query, or apply your own backoff if a 429 provides no delay. A rate
 limit alone cannot tell you whether the write took effect. If the recovery
 query itself failed, check `outcome.read?.retryAfter` for its separate delay.
 
+If closing the session client prevents an immediate query from starting
+or completing, the uncertain outcome retains the write evidence. Its
+`read` is null and `canRecover` is false. Check `canRecover` before
+scheduling a delayed query.
+
 Inspect `outcome.write` and the optional `outcome.read` separately. Each retains the typed `result` with any GraphQL errors or the original transport or protocol `exception`, along with its own `stage` and `statusCode`. Treat these payloads as sensitive.
 
 | Scenario | Stage | Mock writes | Recovery read | Caller action |
@@ -227,10 +232,14 @@ A draft may be stale or the original write may still be running. A different boo
 
 ### Schedule one delayed read
 
-When `outcome.canRecover` is true, the write is uncertain and the immediate
-query was skipped. Reuse the same account, book ID and revision check.
-Import `dart:async` for `StreamSubscription`. Listening starts the full positive `Retry-After` delay. For a 429 with no
-positive delay, choose a fallback that fits your server's rate limits.
+When `outcome.canRecover` is true, reuse the same `GraphQLClient` instance,
+book ID and revision check. Listening with another client reports a
+`StateError` without sending a request. The original client can still
+perform the read. Closing that client makes `canRecover` false.
+
+Import `dart:async` for `StreamSubscription`. Listening starts the full
+positive `Retry-After` delay. For a 429 with no positive delay, choose a
+fallback that fits your server's rate limits.
 
 ```dart
 StreamSubscription<MutationOutcome<EditBookData, GetBookData>>? pending;
@@ -246,6 +255,8 @@ if (outcome.canRecover) {
     // checked.write retains the original response or exception.
     if (checked.state == MutationState.observed) {
       print('The book is now published.');
+    } else {
+      print('Pending.');
     }
   });
 }
@@ -258,7 +269,7 @@ Future<void> signOut() async {
 ```
 
 The read deadline starts after the wait. Both durations must be positive.
-The first listener claims the one available read, even if canceled. Listening
+The first eligible listener claims the one read, even if canceled. Listening
 on an ineligible outcome reports a `StateError`. A failed read leaves the
 write uncertain and records the failure in `checked.read`. No further
 requests are scheduled. Exceptions from your predicate are stream errors.
@@ -269,9 +280,15 @@ A server may already have received the request. Cancellation cannot undo
 the original edit. Keep credentials scoped to the session and check that
 the session is still active after awaiting the original mutation.
 
-Run [`dart run example/delayed_read.dart`](../example/delayed_read.dart) for
-an offline 429 followed by a matching read. The example uses a
-`StreamIterator` so sign-out can also end a pending `moveNext()`.
+Run [`dart run example/delayed_read.dart`](../example/delayed_read.dart)
+offline. A matching book with a GraphQL error still leaves the edit pending.
+When the read itself returns 429, the example shows a 45-second wait before
+manual refresh using `checked.read?.retryAfter`. It never repeats the edit.
+
+The example signs out while waiting for credentials. It cancels the
+`StreamIterator` to end a pending `moveNext()` and closes the session client.
+Each account gets a separate client, token source and message. Render the
+active account's message even when both accounts are editing book 42.
 
 ## Decide how to handle failures
 

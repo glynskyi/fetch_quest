@@ -211,7 +211,8 @@ final class GraphQLClient {
   final GraphQLSubscriptionTransport? _subscriptionTransport;
   final Duration? _requestTimeout;
   final _active = <Future<void> Function()>{};
-  bool _closed = false;
+  final _lifetime = ClientLifetime._();
+  bool get _closed => _lifetime.isClosed;
 
   /// Executes [operation] and decodes each non-null response data object.
   ///
@@ -719,12 +720,22 @@ final class GraphQLClient {
   /// Caller-supplied transports and HTTP clients remain available to others.
   void close() {
     if (_closed) return;
-    _closed = true;
+    _lifetime._closed = true;
     for (final stop in _active.toList()) {
       stop().ignore();
     }
     _closeTransport?.call();
   }
+}
+
+// A deferred outcome can check the original client without retaining its
+// credentials, transport or other active requests.
+final class ClientLifetime {
+  ClientLifetime._();
+  factory ClientLifetime.of(GraphQLClient client) => client._lifetime;
+
+  bool _closed = false;
+  bool get isClosed => _closed;
 }
 
 // Keep the delay and request in the same cancellation scope. The listener
