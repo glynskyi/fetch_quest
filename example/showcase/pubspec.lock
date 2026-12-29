@@ -165,18 +165,18 @@ packages:
     dependency: "direct main"
     description:
       name: fetch_quest
-      sha256: "7155645c1f61ad6ad9cb12c663b5c599930e8d05a352fa0273e146c7cc89e810"
+      sha256: "0fe90beead409984a976329e53ecacda7e7ad5ba7feb4c149aae8efeb8ad42fa"
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.26"
+    version: "0.0.27"
   fetch_quest_builder:
     dependency: "direct dev"
     description:
       name: fetch_quest_builder
-      sha256: "88f6469dd8bd89c93bcac29762e1478cab4cb92032e995c868848d157c17a309"
+      sha256: "024ac944a77c0237484713d5497293da6603f315f23d679edb0cfa15fa760460"
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.20"
+    version: "0.0.21"
   file:
     dependency: transitive
     description:
@@ -237,6 +237,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.1"
+  gql_exec:
+    dependency: transitive
+    description:
+      name: gql_exec
+      sha256: "957db95ba37028001f76c1904e18b848f57cfef878e572ce77c6d898fafecf8f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.0+1"
   graphs:
     dependency: transitive
     description:
