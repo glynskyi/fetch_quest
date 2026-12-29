@@ -1,0 +1,16 @@
+query CachedBook($id: ID!) {
+  book(id: $id) {
+    __typename
+    id
+    label: title
+    status
+  }
+}
+
+mutation PublishBook($id: ID!) {
+  editBook(id: $id, patch: {status: PUBLISHED}) {
+    __typename
+    id
+    status
+  }
+}

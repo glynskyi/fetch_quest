@@ -11,16 +11,22 @@ import 'package:glob/list_local_fs.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart' show yamlWarningCallback;
 
+import 'src/fetch_schema.dart';
 import 'src/validation.dart';
 
 const _usage = '''
 Usage:
+  dart run fetch_quest fetch-schema --endpoint <url> --output <schema.json> [--token-env <name>] [--header-env Name=ENV_NAME] [--timeout-seconds <seconds>]
   dart run fetch_quest import-schema --input <snapshot.json> --output <schema.graphqls> [--check]
   dart run fetch_quest generate --config <name>.fetch_quest.yaml [--check]
   dart run fetch_quest validate --config <name>.fetch_quest.yaml [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk]
   dart run fetch_quest generate --schema <file> --output <file> [--scalars <yaml>] [--unknown-enums reject|preserve] [--allow-deprecated-implementations] [--check] <operations...>
   dart run fetch_quest validate --schema <file> [--scalars <yaml>] [--allow-deprecated-implementations] [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk] <operations...>
 
+  --endpoint             HTTPS GraphQL endpoint. HTTP only on loopback.
+  --token-env            Read a bearer token from this environment variable.
+  --header-env           Add a header from an environment variable. Repeatable.
+  --timeout-seconds      Total network timeout, 1 to 300 seconds (default 30).
   --json                 Write a versioned validation report to stdout.
   --group-scalars        Audit and show counts and example paths per scalar.
   --audit-scalars        List nullable mapped inputs that accept a null encoder result.
@@ -49,6 +55,7 @@ ArgParser _commandParser() => ArgParser()
 Future<void> main(List<String> arguments) async {
   final parser = ArgParser()
     ..addFlag('help', abbr: 'h', negatable: false)
+    ..addCommand('fetch-schema', fetchSchemaParser())
     ..addCommand(
       'generate',
       _commandParser()
@@ -87,6 +94,7 @@ Future<void> main(List<String> arguments) async {
     );
 
   late final ArgResults? command;
+  FetchSchema? download;
   try {
     final results = parser.parse(arguments);
     command = results.command;
@@ -96,10 +104,12 @@ Future<void> main(List<String> arguments) async {
     }
     if (command == null || results.rest.isNotEmpty) {
       throw const FormatException(
-        'Choose generate, validate or import-schema.',
+        'Choose generate, validate, fetch-schema or import-schema.',
       );
     }
-    if (command.name == 'import-schema') {
+    if (command.name == 'fetch-schema') {
+      download = FetchSchema(command);
+    } else if (command.name == 'import-schema') {
       if ((command.option('input') ?? '').isEmpty ||
           (command.option('output') ?? '').isEmpty ||
           command.rest.isNotEmpty) {
@@ -149,7 +159,12 @@ Future<void> main(List<String> arguments) async {
       }
     }
   } on FormatException catch (error) {
-    stderr.writeln('fetch_quest: ${error.message}');
+    // Unknown options can include accidentally supplied credentials.
+    final message =
+        arguments.firstOrNull == 'fetch-schema' && error is ArgParserException
+        ? 'Invalid fetch-schema arguments. Use environment variable names for authentication.'
+        : error.message;
+    stderr.writeln('fetch_quest: $message');
     stderr.write(_usage);
     exitCode = 64;
     return;
@@ -173,7 +188,9 @@ Future<void> main(List<String> arguments) async {
   final previousWarning = yamlWarningCallback;
   if (report?.json ?? false) yamlWarningCallback = (_, [_]) {};
   try {
-    if (command.name == 'import-schema') {
+    if (download != null) {
+      await download.run(_warn);
+    } else if (command.name == 'import-schema') {
       final path = command.option('input')!;
       _generate(command, command.option('output')!, [path], () {
         final snapshot = importIntrospection(

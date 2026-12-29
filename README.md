@@ -26,6 +26,7 @@ Run codegen without build_runner using the standalone CLI, or add the optional [
 - **Choose one input.** Generate a sealed Dart class for each [OneOf input](#oneof-inputs) you use. Pass a book ID or ISBN with a named constructor.
 - **Model API types.** Map [custom scalars](#custom-scalars) to Dart types such as `DateTime` with a scalar codec. Switch over [unions and interfaces](#interfaces-unions-and-conditional-fields) with sealed classes. Opt in to [preserving unknown enum values](https://github.com/glynskyi/fetch_quest/blob/main/doc/enums.md) when the server adds new cases.
 - **Run queries and mutations.** Set [HTTP headers and timeouts](#http-errors-and-raw-documents) for authenticated requests. Read [partial data and errors](#partial-data) together. For a patch mutation, [omit an input or send an explicit null](#mutations-and-optional-inputs).
+- **Reuse a normalized cache.** [Connect an existing store](#reuse-a-normalized-cache) from `graphql` or Ferry and read updated entities after a mutation.
 - **Refresh a query on demand.** Pass a Dart stream to [`watchQuery`](#refresh-a-query-on-events) to refetch after a notification, a button tap or a [GitHub Server-Sent Event](https://github.com/glynskyi/fetch_quest/blob/main/doc/github.md#refresh-a-pull-request-when-an-event-arrives). A burst of signals during a request queues one more read. Add `.distinct()` to skip results that have not changed.
 - **Receive real-time updates.** Listen to [WebSocket subscriptions](#subscriptions) as typed Dart streams. The transport uses `graphql-transport-ws` and can [reconnect and resubscribe](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#reconcile-after-reconnecting) after a disconnect. You can also [adapt an existing streaming client](https://github.com/glynskyi/fetch_quest/blob/main/example/adapter.dart) with a callback.
 
@@ -169,6 +170,14 @@ By default, an implementation can deprecate an interface field only if the inter
 
 ## Import a schema
 
+To [download an introspection snapshot](https://github.com/glynskyi/fetch_quest/blob/main/doc/fetch-schema.md), set `GRAPHQL_TOKEN` in your environment and pass its name to the CLI. Omit `--token-env` for public endpoints. Use `--header-env X-Api-Key=BOOKS_API_KEY` for an API key.
+
+```sh
+dart run fetch_quest fetch-schema --endpoint https://api.example.com/graphql --token-env GRAPHQL_TOKEN --output schema.json
+```
+
+The command checks server capabilities and validates the snapshot before replacing an existing schema. Refresh it explicitly when the API changes. Generation and watch builds stay offline.
+
 Use a local `.json` file from a GraphQL introspection query anywhere you pass a schema path, including the builder manifest. The CLI accepts the full response or its `data` object. No endpoint or credentials are needed during generation.
 
 Try the [lookup example](https://github.com/glynskyi/fetch_quest/tree/main/example/lookup) from the repository root.
@@ -228,7 +237,7 @@ A field variable inside a literal, such as `{id: $id}`, needs a non-null type su
 To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
 
 ```sh
-flutter pub add 'dev:fetch_quest_builder:^0.0.20' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'dev:fetch_quest_builder:^0.0.21' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
@@ -370,6 +379,23 @@ directive @cached(ttl: Int! = 60, refresh: Boolean! = false) on QUERY
 
 Custom directives do not change the generated types, so the server must still return every non-null field you select. The compiler rejects `@defer` and `@stream` even if the schema declares them, because the client expects a single response.
 
+## Reuse a normalized cache
+
+Import `package:fetch_quest/cache.dart` and connect an existing `GraphQLCache` from `package:graphql/client.dart`. Include `__typename` and the entity key in your queries and mutations. Keep a separate store for each endpoint and user.
+
+```dart
+final cache = GraphQLCacheAdapter(
+  read: store.readQuery,
+  write: store.writeQuery,
+);
+const book = CachedBook(id: '42');
+await client.executeCached(book, cache: cache);
+await client.executeCached(const PublishBook(id: '42'), cache: cache);
+print(cache.read(book)?.book?.status);
+```
+
+Queries read the store first. Mutations always go to the server. Use `CachePolicy.networkOnly` to refresh a query or `CachePolicy.noCache` to bypass the store. Run the [offline example](https://github.com/glynskyi/fetch_quest/blob/main/example/cache.dart) or follow the [graphql and Ferry guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md) for normalization, error handling and invalidation.
+
 ## Refresh a query on events
 
 When a notification tells you a book changed, read its current title. Pass any Dart stream as `refreshOn`. The client ignores the event contents and uses the same query variables for each request.
@@ -431,7 +457,7 @@ try {
 }
 ```
 
-Each listener opens its own socket. Cancel the listener or leave the loop to release it. Use `connectionParams` for protocol authentication or `upgradeHeaders` for native HTTP upgrade credentials.
+By default each listener opens its own socket. Set `shareConnection: true` on `WebSocketSubscriptionTransport` to [multiplex concurrent subscriptions](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#share-one-websocket) on that transport. Use a separate transport per account. Canceling the last listener closes the connection. Use `connectionParams` for protocol authentication or `upgradeHeaders` for native HTTP upgrade credentials.
 
 The example waits one second after the first transient failure, then 15 seconds after each subsequent failure. Cancel the listener to stop retrying. By default, retries stop at the end of `reconnectDelays`, and an empty schedule disables retries. A reconnect can skip or repeat events.
 
@@ -537,15 +563,15 @@ Operations also work as map keys, for example to share one request between two s
 
 ## Supported features
 
-| Area | Available in 0.0.26 | Limits |
+| Area | Available in 0.0.27 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
-| Schema | Local SDL or introspection JSON, type extensions, interfaces, unions, enums, OneOf inputs and scalars | One local schema per library. No automatic downloads. Snapshot metadata depends on the introspection query. |
+| Schema | Local SDL or introspection JSON, type extensions, interfaces, unions, enums, OneOf inputs and scalars | One local schema per library. Run `fetch-schema` separately. Snapshot metadata depends on server support. |
 | Operations | Named queries, mutations and subscriptions, aliases, variables, defaults, `__typename`, `@skip`, `@include` and [custom directives](#custom-directives) declared in the schema | No `@defer`, `@stream`, conditional subscription roots or anonymous operations in generated code. |
 | Fragments | Named and inline fragments, merged fields and reusable Dart interfaces for guaranteed selections | Use every supplied fragment. A conditional spread alone cannot guarantee an interface. |
 | Types | Sealed variants, nested list nullability, typed enums, opt-in preservation of new enum members, scalar codecs and comparison by content | Use variables for structured custom scalar inputs. |
 | Validation | Interface contracts, built-in directive checks, input coercion, required arguments, variable positions, field merging and cycles | Partial specification coverage. Custom directives applied inside the schema are unchecked. The compiler limits nesting and selection expansion. |
-| Execution | Generated and raw operations, event-driven query refreshes, HTTP POST with dynamic headers and timeouts, WebSocket subscriptions with optional retry recovery and native pings | No normalized cache, event replay or built-in HTTP/2 or HTTP/3 negotiation controls. Browsers cannot set upgrade headers or control pings. |
+| Execution | Generated and raw operations, event-driven query refreshes, HTTP POST with dynamic headers and timeouts, optional normalized cache integration, WebSocket subscriptions with multiplexing, retry recovery and native pings | Bring your own store. No event replay or built-in HTTP/2 or HTTP/3 negotiation controls. Browsers cannot set upgrade headers or control pings. |
 
 `ID` and `String` map to `String`, `Int` to `int`, `Float` to `double`, and `Boolean` to `bool`. Generated encoders and decoders check that GraphQL `Int` values are between −2,147,483,648 and 2,147,483,647 inclusive and `Float` values are finite. These checks also apply inside lists and input objects. Custom scalars use their own codecs.
 

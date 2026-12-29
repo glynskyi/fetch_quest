@@ -1,0 +1,149 @@
+import 'package:cache_interop/api.fetch_quest.dart';
+import 'package:ferry_cache/ferry_cache.dart' as ferry;
+import 'package:ferry_exec/ferry_exec.dart'
+    show FetchPolicy, JsonOperationRequest;
+import 'package:fetch_quest/cache.dart';
+import 'package:fetch_quest/fetch_quest.dart';
+import 'package:gql/language.dart' show parseString;
+import 'package:gql_exec/gql_exec.dart' as gql;
+import 'package:graphql/client.dart' show GraphQLCache;
+import 'package:test/test.dart';
+
+JsonOperationRequest ferryRequest(gql.Request request) => JsonOperationRequest(
+  operation: request.operation,
+  vars: request.variables,
+  context: request.context,
+  fetchPolicy: FetchPolicy.CacheOnly,
+);
+
+void main() {
+  test('share normalized books with package:graphql', () async {
+    final store = GraphQLCache();
+    final cache = GraphQLCacheAdapter(
+      read: store.readQuery,
+      write: store.writeQuery,
+    );
+    store.writeQuery(legacyQuery, data: seed);
+    await checkBooks(cache, () => store.readQuery(legacyQuery));
+  });
+
+  test('share normalized books with Ferry', () async {
+    final store = ferry.Cache();
+    addTearDown(store.dispose);
+    final cache = GraphQLCacheAdapter(
+      read: (request) => store.readQuery(ferryRequest(request)),
+      write: (request, {required data}) =>
+          store.writeQuery(ferryRequest(request), data),
+    );
+    final legacy = ferryRequest(legacyQuery);
+    store.writeQuery(legacy, seed);
+    await checkBooks(cache, () => store.readQuery(legacy));
+  });
+}
+
+// The existing client uses a different operation name, variable and selection.
+final legacyQuery = gql.Request(
+  operation: gql.Operation(
+    operationName: 'LegacyBook',
+    document: parseString(r'''
+      query LegacyBook($key: ID!) {
+        __typename
+        book(id: $key) { __typename id title author }
+      }
+    '''),
+  ),
+  variables: const {'key': '42'},
+);
+
+const seed = {
+  '__typename': 'Query',
+  'book': {
+    '__typename': 'Book',
+    'id': '42',
+    'title': 'First edition',
+    'author': 'Sam',
+  },
+};
+
+Future<void> checkBooks(
+  GraphQLCacheAdapter cache,
+  Map<String, Object?>? Function() readLegacy,
+) async {
+  final transport = BooksTransport();
+  final client = GraphQLClient(transport);
+  addTearDown(client.close);
+  const query = GetBook(id: '42');
+  final existing = await client.executeCached(query, cache: cache);
+  expect(existing.dataOrThrow.book.label, 'First edition');
+  expect(transport.calls, isEmpty);
+
+  const other = GetBook(id: '7');
+  expect(cache.read(other), isNull);
+  final fetched = await client.executeCached(other, cache: cache);
+  final reused = await client.executeCached(
+    other,
+    cache: cache,
+    policy: CachePolicy.cacheFirst,
+  );
+  expect(fetched.dataOrThrow.book.id, '7');
+  expect(reused.dataOrThrow, fetched.dataOrThrow);
+  expect(transport.calls, ['GetBook']);
+
+  final refreshed = await client.executeCached(
+    query,
+    cache: cache,
+    policy: CachePolicy.networkOnly,
+  );
+  expect(refreshed.dataOrThrow.book.label, 'Second edition');
+  expect(cache.read(query), refreshed.dataOrThrow);
+  expect(transport.calls, ['GetBook', 'GetBook']);
+
+  // Both writes must reach the transport. Neither returns the author.
+  const rename = RenameBook(id: '42', title: 'Revised');
+  for (var i = 0; i < 2; i++) {
+    final result = await client.executeCached(rename, cache: cache);
+    expect(result.dataOrThrow.renameBook.title, 'Revised');
+  }
+  final updated = await client.executeCached(query, cache: cache);
+  expect(transport.calls, ['GetBook', 'GetBook', 'RenameBook', 'RenameBook']);
+  expect(updated.dataOrThrow.book.label, 'Revised');
+  expect(updated.dataOrThrow.book.author, 'Alex');
+  expect(cache.read(other), fetched.dataOrThrow);
+
+  final uncached = await client.executeCached(
+    query,
+    cache: cache,
+    policy: CachePolicy.noCache,
+  );
+  expect(uncached.dataOrThrow.book.label, 'Second edition');
+  expect(cache.read(query), updated.dataOrThrow);
+  expect(readLegacy()?['book'], {
+    '__typename': 'Book',
+    'id': '42',
+    'title': 'Revised',
+    'author': 'Alex',
+  });
+}
+
+final class BooksTransport implements GraphQLTransport {
+  final calls = <String?>[];
+
+  @override
+  Future<Map<String, Object?>> send(GraphQLRequest request) async {
+    calls.add(request.operationName);
+    final book = {'__typename': 'Book', 'id': request.variables['id']};
+    return {
+      'data': switch (request.operationName) {
+        'GetBook' => {
+          '__typename': 'Query',
+          'book': {...book, 'label': 'Second edition', 'author': 'Alex'},
+        },
+        'RenameBook' => {
+          '__typename': 'Mutation',
+          'renameBook': {...book, 'title': request.variables['title']},
+        },
+        _ => fail('Unexpected operation ${request.operationName}'),
+      },
+    };
+  }
+}

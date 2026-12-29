@@ -146,7 +146,7 @@ final class GraphQLClient {
          transport,
          null,
          subscriptionTransport,
-         _checkTimeout(requestTimeout, 'requestTimeout'),
+         checkTimeout(requestTimeout, 'requestTimeout'),
        );
 
   GraphQLClient._(
@@ -187,7 +187,7 @@ final class GraphQLClient {
     FutureOr<Map<String, String>> Function(GraphQLRequest)? requestHeaders,
     Duration? requestTimeout,
   }) {
-    _checkTimeout(requestTimeout, 'requestTimeout');
+    checkTimeout(requestTimeout, 'requestTimeout');
     final httpClient = client ?? http.Client();
     final transport = _HttpTransport(
       endpoint,
@@ -229,12 +229,7 @@ final class GraphQLClient {
     Duration? timeout,
     Completer<void>? cancellation,
   ) async {
-    final Map<String, Object?> variables;
-    try {
-      variables = operation.variables;
-    } catch (error, stackTrace) {
-      Error.throwWithStackTrace(_variableError(error), stackTrace);
-    }
+    final variables = encodeVariables(operation);
     final response = await _executeRaw(
       operation.document,
       operationName: operation.operationName,
@@ -242,26 +237,7 @@ final class GraphQLClient {
       timeout: timeout,
       cancellation: cancellation,
     );
-    return _decode(response, operation.decode);
-  }
-
-  GraphQLResult<T> _decode<T>(
-    GraphQLResult<Map<String, Object?>> response,
-    T Function(Map<String, Object?>) decode,
-  ) {
-    try {
-      return response.mapData(decode);
-    } catch (error, stackTrace) {
-      Error.throwWithStackTrace(
-        GraphQLProtocolException(
-          'Could not decode the operation data.',
-          requestStage: GraphQLRequestStage.response,
-          rawResult: response,
-          cause: error,
-        ),
-        stackTrace,
-      );
-    }
+    return decodeResult(response, operation.decode);
   }
 
   /// Executes [document] and returns the raw GraphQL data and errors.
@@ -293,7 +269,7 @@ final class GraphQLClient {
     if (_closed) {
       throw StateError('The GraphQL client is closed.');
     }
-    final limit = _checkTimeout(timeout, 'timeout') ?? _requestTimeout;
+    final limit = checkTimeout(timeout, 'timeout') ?? _requestTimeout;
     final abort = cancellation ?? (limit == null ? null : Completer<void>());
     final request = GraphQLRequest._(document, operationName, variables, abort);
     if (request.isAborted) throw StateError('The query watch was canceled.');
@@ -368,7 +344,7 @@ final class GraphQLClient {
     bool deferReads = false,
     Duration? initialDelay,
   }) {
-    _checkTimeout(timeout, 'timeout');
+    checkTimeout(timeout, 'timeout');
     final output = StreamController<GraphQLResult<T>>();
     // Paired reads wait for both streams' queued events to drain. In
     // particular, a terminal event or .first can cancel before another POST.
@@ -503,7 +479,7 @@ final class GraphQLClient {
     required T Function(T current, Q data) mergeSnapshot,
     Duration? timeout,
   }) {
-    _checkTimeout(timeout, 'timeout');
+    checkTimeout(timeout, 'timeout');
     final output = StreamController<T>();
     final refresh = StreamController<void>(sync: true);
     StreamSubscription<GraphQLResult<E>>? events;
@@ -611,7 +587,7 @@ final class GraphQLClient {
         operationName: operation.operationName,
         variables: variables,
       ),
-      (event) => _decode(_streamParser.parse(event), operation.decode),
+      (event) => decodeResult(_streamParser.parse(event), operation.decode),
       onResubscribe,
     );
   }
@@ -752,7 +728,48 @@ Stream<GraphQLResult<T>> delayedQuery<T>(
   timeout: timeout,
 );
 
-Duration? _checkTimeout(Duration? timeout, String name) {
+Map<String, Object?> encodeVariables<T>(
+  Operation<T> operation, {
+  bool snapshot = false,
+}) {
+  try {
+    final variables = operation.variables;
+    return snapshot ? _snapshotMap(variables) : variables;
+  } catch (error, stackTrace) {
+    Error.throwWithStackTrace(_variableError(error), stackTrace);
+  }
+}
+
+// A cache write may run after the caller has edited an input list.
+Map<String, Object?> _snapshotMap(Map<String, Object?> data) =>
+    Map.unmodifiable(data.map((key, value) => MapEntry(key, _snapshot(value))));
+
+Object? _snapshot(Object? value) => switch (value) {
+  Map<String, Object?>() => _snapshotMap(value),
+  List<Object?>() => List<Object?>.unmodifiable(value.map(_snapshot)),
+  _ => value,
+};
+
+GraphQLResult<T> decodeResult<T>(
+  GraphQLResult<Map<String, Object?>> response,
+  T Function(Map<String, Object?>) decode,
+) {
+  try {
+    return response.mapData(decode);
+  } catch (error, stackTrace) {
+    Error.throwWithStackTrace(
+      GraphQLProtocolException(
+        'Could not decode the operation data.',
+        requestStage: GraphQLRequestStage.response,
+        rawResult: response,
+        cause: error,
+      ),
+      stackTrace,
+    );
+  }
+}
+
+Duration? checkTimeout(Duration? timeout, String name) {
   if (timeout != null && timeout <= Duration.zero) {
     throw ArgumentError.value(timeout, name, 'Must be positive.');
   }

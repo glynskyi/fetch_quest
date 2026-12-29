@@ -4,12 +4,14 @@
 
 Use `fetch_quest_builder` to include Fetch Quest in an existing Dart or Flutter build. Each `*.fetch_quest.yaml` file generates one standalone Dart library beside it. The [Fetch Quest CLI](https://pub.dev/packages/fetch_quest) also reads the same configuration if you prefer a single command for one library.
 
+For a remote API, [fetch an introspection snapshot](https://github.com/glynskyi/fetch_quest/blob/main/doc/fetch-schema.md) with `dart run fetch_quest fetch-schema` before building. Use the resulting local JSON file as the manifest schema. Watch builds need no endpoint or credentials.
+
 ## First build
 
 From the app directory containing `pubspec.yaml`, run the following command with Flutter 3.50.0 or later and Dart 3.14 or later. If the app already has a compatible `build_runner`, omit `dev:build_runner` to keep its constraint.
 
 ```sh
-flutter pub add 'fetch_quest:^0.0.26' 'dev:fetch_quest_builder:^0.0.20' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'fetch_quest:^0.0.27' 'dev:fetch_quest_builder:^0.0.21' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the schema as `lib/books/schema.graphql`.

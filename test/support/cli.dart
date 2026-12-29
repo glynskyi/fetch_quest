@@ -7,7 +7,9 @@ import 'package:test/test.dart';
 /// Compile once per suite so repeated checks don't rebuild the compiler on
 /// every invocation. Each invocation still gets a separate working directory
 /// and process with real stdout, stderr and exit status.
-Future<ProcessResult> Function(Directory, List<String>) setUpCli() {
+Future<ProcessResult> Function(Directory, List<String>) setUpCli({
+  Map<String, String>? environment,
+}) {
   late Directory temp;
   late String kernel;
   setUpAll(() async {
@@ -26,6 +28,7 @@ Future<ProcessResult> Function(Directory, List<String>) setUpCli() {
   return (dir, args) => Process.run(
     Platform.resolvedExecutable,
     [kernel, ...args],
+    environment: environment,
     workingDirectory: dir.path,
     stdoutEncoding: args.contains('--json') ? utf8 : systemEncoding,
   );

@@ -1,3 +1,9 @@
+## 0.0.27
+
+- Reuse an existing [normalized cache](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md) from graphql or Ferry. `executeCached` reads queries, sends mutations once and writes decoded data from successful responses.
+- Set `shareConnection: true` to [multiplex WebSocket subscriptions](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#share-one-websocket) on a single transport. Listeners share authentication and reconnect attempts while keeping independent cancellation and results.
+- Run [`fetch-schema`](https://github.com/glynskyi/fetch_quest/blob/main/doc/fetch-schema.md) with environment-based authentication to download and validate an introspection snapshot for offline generation. Use [fetch_quest_builder 0.0.21](https://pub.dev/packages/fetch_quest_builder/versions/0.0.21) for build_runner.
+
 ## 0.0.26
 
 - [Delayed mutation recovery](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#schedule-one-delayed-read) requires the same `GraphQLClient` instance that sent the mutation. Listening with another client reports a `StateError` without using the original client's read. Closing the original client revokes the read, discards queued replies and preserves the write outcome if sign-out interrupts immediate recovery.

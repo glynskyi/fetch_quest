@@ -2,22 +2,21 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:fetch_quest/fetch_quest.dart';
 import 'package:test/test.dart';
 
 import '../example/catalog.g.dart';
+import 'support/web_socket_server.dart';
 
 const _document = r'subscription Watch($id: ID!) { value(id: $id) }';
-const _protocol = 'graphql-transport-ws';
 
 void main() {
   test(
     'negotiates the protocol, answers pings and streams until complete',
     () async {
-      final server = await _Server.bind();
+      final server = await LoopbackServer.bind();
       final client = server.client(
         connectionParams: () async => {'token': 'fresh'},
       );
@@ -83,7 +82,7 @@ void main() {
   test(
     'error frame delivers a final GraphQL result without waiting for complete',
     () async {
-      final server = await _Server.bind();
+      final server = await LoopbackServer.bind();
       final result = server
           .client(reconnectDelays: [Duration.zero])
           .subscribeRaw(_document)
@@ -110,7 +109,7 @@ void main() {
   test(
     'allowSingleError preserves error details and ends the stream',
     () async {
-      final server = await _Server.bind();
+      final server = await LoopbackServer.bind();
       final result = server
           .client(allowSingleError: true, reconnectDelays: [Duration.zero])
           .subscribeRaw(_document)
@@ -142,7 +141,7 @@ void main() {
   );
 
   test('allowSingleError keeps error and next frame validation', () async {
-    final server = await _Server.bind();
+    final server = await LoopbackServer.bind();
     final client = server.client(allowSingleError: true);
     for (final frame in <Map<String, Object?>>[
       {'type': 'error', 'payload': 'Forbidden'},
@@ -177,7 +176,7 @@ void main() {
   });
 
   test('native pings retry a silent peer then exhaust the schedule', () async {
-    final server = await _Server.bind();
+    final server = await LoopbackServer.bind();
     final client = server.client(
       pingInterval: const Duration(milliseconds: 150),
       reconnectDelays: [Duration.zero],
@@ -195,7 +194,7 @@ void main() {
         emitsDone,
       ]),
     );
-    final silent = <_Peer>[];
+    final silent = <SocketPeer>[];
     for (var i = 0; i < 2; i++) {
       final peer = await server.peer;
       await peer.acknowledge();
@@ -212,7 +211,7 @@ void main() {
 
   test('native pings keep a quiet paused subscription alive', () async {
     const interval = Duration(milliseconds: 150);
-    final server = await _Server.bind();
+    final server = await LoopbackServer.bind();
     final listener = server
         .client(pingInterval: interval, resetRetriesAfter: interval)
         .subscribeRaw(_document)
@@ -230,7 +229,7 @@ void main() {
   });
 
   test('invalid intervals fail before either credential callback', () async {
-    final server = await _Server.bind();
+    final server = await LoopbackServer.bind();
     for (final (option, value) in [
       ('pingInterval', Duration.zero),
       ('pingInterval', const Duration(milliseconds: -1)),
@@ -265,7 +264,7 @@ void main() {
   test(
     'repeating requires a final delay of at least one millisecond',
     () async {
-      final server = await _Server.bind();
+      final server = await LoopbackServer.bind();
       for (final delays in const <List<Duration>>[
         [],
         [Duration.zero],
@@ -297,7 +296,7 @@ void main() {
   );
 
   test('cancellation sends complete even for an idle paused stream', () async {
-    final server = await _Server.bind();
+    final server = await LoopbackServer.bind();
     final listener = server.client().subscribeRaw(_document).listen(null);
     final peer = await server.peer;
     final id = await peer.acknowledge();
@@ -312,7 +311,7 @@ void main() {
   test(
     'client close before acknowledgement closes without sending complete',
     () async {
-      final server = await _Server.bind();
+      final server = await LoopbackServer.bind();
       final client = server.client();
       final events = client.subscribeRaw(_document).toList();
       final peer = await server.peer;
@@ -324,7 +323,7 @@ void main() {
   );
 
   test('acknowledgement deadline expires on a silent connection', () async {
-    final server = await _Server.bind();
+    final server = await LoopbackServer.bind();
     final client = server.client(ackTimeout: const Duration(milliseconds: 100));
     final check = expectLater(
       client.subscribeRaw(_document),
@@ -350,7 +349,7 @@ void main() {
   test(
     'unexpected socket closure preserves code and hides server reason',
     () async {
-      final server = await _Server.bind();
+      final server = await LoopbackServer.bind();
       final client = server.client(
         reconnectDelays: const [Duration(milliseconds: 5)],
         repeatLastReconnectDelay: true,
@@ -382,7 +381,7 @@ void main() {
       '{"type":"connection_ack","payload":false}',
       '{"type":"ka"}',
     ]) {
-      final server = await _Server.bind();
+      final server = await LoopbackServer.bind();
       final check = expectLater(
         server.client(reconnectDelays: [Duration.zero]).subscribeRaw(_document),
         emitsInOrder([emitsError(isA<GraphQLProtocolException>()), emitsDone]),
@@ -408,7 +407,7 @@ void main() {
         },
         {'type': 'complete', 'id': 'unexpected'},
       ]) {
-        final server = await _Server.bind();
+        final server = await LoopbackServer.bind();
         final check = expectLater(
           server.client().subscribeRaw(_document),
           emitsError(isA<GraphQLProtocolException>()),
@@ -423,7 +422,7 @@ void main() {
   );
 
   test('requires subprotocol agreement before sending credentials', () async {
-    final server = await _Server.bind(negotiate: false);
+    final server = await LoopbackServer.bind(negotiate: false);
     final client = server.client(connectionParams: () => {'token': 'private'});
     await expectLater(
       client.subscribeRaw(_document),
@@ -435,7 +434,7 @@ void main() {
   test(
     'auth failures and invalid JSON parameters surface on the stream',
     () async {
-      final server = await _Server.bind();
+      final server = await LoopbackServer.bind();
       final invalid = server.client(
         connectionParams: () => {'token': Object()},
       );
@@ -457,7 +456,7 @@ void main() {
     'cancel does not wait for credentials or start a late subscription',
     () async {
       final credentials = Completer<Map<String, Object?>>();
-      final server = await _Server.bind();
+      final server = await LoopbackServer.bind();
       final client = server.client(connectionParams: () => credentials.future);
       final listener = client.subscribeRaw(_document).listen(null);
       await listener.cancel();
@@ -468,7 +467,7 @@ void main() {
   );
 
   Future<void> switchAccounts({required bool failLookup}) async {
-    final server = await _Server.bind();
+    final server = await LoopbackServer.bind();
     final started = Completer<void>();
     final release = Completer<void>();
     var staleLookups = 0;
@@ -599,7 +598,7 @@ void main() {
   }
 
   test('invalid variables produce a protocol error before subscribe', () async {
-    final server = await _Server.bind();
+    final server = await LoopbackServer.bind();
     final check = expectLater(
       server.client().subscribeRaw(_document, variables: {'id': Object()}),
       emitsError(isA<GraphQLProtocolException>()),
@@ -612,7 +611,7 @@ void main() {
   });
 
   test('only repeated subscribe frames notify, even without events', () async {
-    final server = await _Server.bind();
+    final server = await LoopbackServer.bind();
     final notices = <GraphQLRequest>[];
     final repeats = <int>[];
     final client = server.client(
@@ -661,7 +660,7 @@ void main() {
   test(
     'one of two identical generated listeners reconnects before any event',
     () async {
-      final server = await _Server.bind();
+      final server = await LoopbackServer.bind();
       final signals = <String>[];
       final client = server.client(
         reconnectDelays: [Duration.zero],
@@ -710,7 +709,7 @@ void main() {
   test(
     'only the reconnected listener refreshes on a shared transport',
     () async {
-      final server = await _Server.bind();
+      final server = await LoopbackServer.bind();
       final client = server.client(reconnectDelays: [Duration.zero]);
       final refreshed = <String>[];
       Future<List<Object?>> watch(String screen) => client
@@ -740,7 +739,7 @@ void main() {
   );
 
   test('resubscribe observer errors reach the listener zone only', () async {
-    final server = await _Server.bind();
+    final server = await LoopbackServer.bind();
     const error = FormatException('observer failed');
     final client = server.client(
       reconnectDelays: [Duration.zero],
@@ -771,7 +770,7 @@ void main() {
   });
 
   test('the observer can close the client during resubscription', () async {
-    final server = await _Server.bind();
+    final server = await LoopbackServer.bind();
     late final GraphQLClient client;
     client = server.client(
       reconnectDelays: [Duration.zero],
@@ -794,7 +793,7 @@ void main() {
   });
 
   test('an in-flight reconnect can notify while delivery is paused', () async {
-    final server = await _Server.bind();
+    final server = await LoopbackServer.bind();
     var notifications = 0;
     final client = server.client(
       reconnectDelays: [Duration.zero],
@@ -834,7 +833,7 @@ void main() {
   test(
     'refreshes both credentials and reuses the request on repeated retries',
     () async {
-      final server = await _Server.bind();
+      final server = await LoopbackServer.bind();
       var headers = 0;
       var params = 0;
       final client = server.client(
@@ -891,7 +890,7 @@ void main() {
   );
 
   test('repeats the last delay until a stable socket resets it', () async {
-    final server = await _Server.bind();
+    final server = await LoopbackServer.bind();
     const first = Duration(minutes: 1);
     const last = Duration(minutes: 2);
     const threshold = Duration(milliseconds: 200);
@@ -933,7 +932,7 @@ void main() {
   });
 
   test('a stable quiet subscription restores only its own budget', () async {
-    final server = await _Server.bind();
+    final server = await LoopbackServer.bind();
     const threshold = Duration(milliseconds: 200);
     final delays = [Duration.zero];
     final resumed = <Object?>[];
@@ -982,7 +981,7 @@ void main() {
     test(
       'stops after $retries retries even after successful subscriptions',
       () async {
-        final server = await _Server.bind();
+        final server = await LoopbackServer.bind();
         final client = retries == 0
             ? server.client()
             : server.client(
@@ -1016,7 +1015,7 @@ void main() {
     test(
       '${closeClient ? "client close" : "cancel"} stops a repeated reconnect',
       () async {
-        final server = await _Server.bind();
+        final server = await LoopbackServer.bind();
         const delay = Duration(minutes: 3);
         final backoff = Completer<Timer>();
         var resumed = 0;
@@ -1060,7 +1059,7 @@ void main() {
   }
 
   test('pausing defers a repeated reconnect until resume', () async {
-    final server = await _Server.bind();
+    final server = await LoopbackServer.bind();
     var resumed = 0;
     final client = server.client(
       reconnectDelays: const [Duration(milliseconds: 5)],
@@ -1090,7 +1089,7 @@ void main() {
   test(
     'credential errors are terminal even when they resemble socket loss',
     () async {
-      final server = await _Server.bind();
+      final server = await LoopbackServer.bind();
       var calls = 0;
       final client = server.client(
         upgradeHeaders: () async {
@@ -1120,7 +1119,7 @@ void main() {
   );
 
   test('cancel during header refresh suppresses later work', () async {
-    final server = await _Server.bind();
+    final server = await LoopbackServer.bind();
     final headers = Completer<Map<String, String>>();
     final started = Completer<void>();
     var params = 0;
@@ -1192,105 +1191,4 @@ void main() {
       emitsInOrder([emitsError(isA<GraphQLTransportException>()), emitsDone]),
     );
   });
-}
-
-final class _Server {
-  _Server(this.endpoint, this._peers);
-
-  final Uri endpoint;
-  final StreamIterator<_Peer> _peers;
-  int attempts = 0;
-  bool get connected => attempts > 0;
-
-  Future<_Peer> get peer async {
-    expect(await _peers.moveNext(), isTrue);
-    return _peers.current;
-  }
-
-  static Future<_Server> bind({bool negotiate = true}) async {
-    final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    addTearDown(() => http.close(force: true));
-    final peers = StreamController<_Peer>();
-    final server = _Server(
-      Uri.parse('ws://127.0.0.1:${http.port}/graphql'),
-      StreamIterator(peers.stream),
-    );
-    addTearDown(server._peers.cancel);
-    http.listen((request) async {
-      server.attempts++;
-      final authorization = request.headers.value('authorization');
-      final socket = await WebSocketTransformer.upgrade(
-        request,
-        protocolSelector: negotiate
-            ? (offered) {
-                expect(offered, contains(_protocol));
-                return _protocol;
-              }
-            : null,
-      );
-      addTearDown(socket.close);
-      peers.add(_Peer(socket, authorization));
-    });
-    return server;
-  }
-
-  GraphQLClient client({
-    FutureOr<Map<String, Object?>> Function()? connectionParams,
-    FutureOr<Map<String, String>> Function()? upgradeHeaders,
-    bool allowSingleError = false,
-    List<Duration> reconnectDelays = const [],
-    void Function(GraphQLRequest)? onResubscribe,
-    bool repeatLastReconnectDelay = false,
-    Duration? resetRetriesAfter,
-    Duration? pingInterval,
-    Duration ackTimeout = const Duration(seconds: 10),
-  }) {
-    final client = GraphQLClient.http(
-      Uri.parse('https://example.test'),
-      subscriptionTransport: WebSocketSubscriptionTransport(
-        endpoint,
-        connectionParams: connectionParams,
-        upgradeHeaders: upgradeHeaders,
-        allowSingleError: allowSingleError,
-        reconnectDelays: reconnectDelays,
-        onResubscribe: onResubscribe,
-        repeatLastReconnectDelay: repeatLastReconnectDelay,
-        resetRetriesAfter: resetRetriesAfter,
-        pingInterval: pingInterval,
-        ackTimeout: ackTimeout,
-      ),
-    );
-    addTearDown(client.close);
-    return client;
-  }
-}
-
-final class _Peer {
-  _Peer(this.socket, this.authorization)
-    : messages = StreamIterator<Object?>(socket);
-
-  final String? authorization;
-
-  final WebSocket socket;
-  final StreamIterator<Object?> messages;
-
-  void send(Map<String, Object?> message) => socket.add(jsonEncode(message));
-
-  Future<Map<String, Object?>> read() async {
-    expect(await messages.moveNext(), isTrue);
-    return jsonDecode(messages.current as String) as Map<String, Object?>;
-  }
-
-  Future<String> acknowledge() async {
-    expect(await read(), {'type': 'connection_init'});
-    send({'type': 'connection_ack'});
-    final request = await read();
-    expect(request['type'], 'subscribe');
-    return request['id'] as String;
-  }
-
-  Future<void> expectClosed(int code) async {
-    expect(await messages.moveNext(), isFalse);
-    expect(socket.closeCode, code);
-  }
 }

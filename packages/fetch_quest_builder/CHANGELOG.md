@@ -1,3 +1,8 @@
+## 0.0.21
+
+- Generate clients with Fetch Quest 0.0.27. Use an existing normalized cache or share a WebSocket across subscriptions.
+- Run [`fetch-schema`](https://github.com/glynskyi/fetch_quest/blob/main/doc/fetch-schema.md) before the build to refresh a local introspection snapshot. Generation remains offline.
+
 ## 0.0.20
 
 - Generate clients with Fetch Quest 0.0.26. Keep the original client for [delayed recovery](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#schedule-one-delayed-read) and close it on sign-out.

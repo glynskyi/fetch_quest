@@ -16,7 +16,7 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
-      - run: dart test test/config_test.dart test/scalar_audit_cli_test.dart test/scalar_report_test.dart test/scalar_annotations_test.dart test/scalar_helpers_test.dart
+      - run: dart test test/fetch_schema_cli_test.dart test/config_test.dart test/scalar_audit_cli_test.dart test/scalar_report_test.dart test/scalar_annotations_test.dart test/scalar_helpers_test.dart
 
   check:
     runs-on: ubuntu-latest
@@ -54,6 +54,8 @@ jobs:
         run: dart run tool/check_builder.dart ${{ matrix.sdk == 'stable' && '2.17.2' || '2.16.2+1' }}
       - name: Run graphql_codegen and Fetch Quest in the same build
         run: dart run tool/check_coexistence.dart
+      - name: Check normalized cache support with graphql and Ferry
+        run: dart run tool/check_cache.dart
       - name: Check copied scalar helpers under strict consumer lints
         run: bash tool/check_scalar_helpers.sh
       - run: dart format --output=none --set-exit-if-changed .
@@ -73,12 +75,14 @@ jobs:
           test/adapter_test.dart test/readings_test.dart test/watch_query_test.dart
           test/recovery_test.dart test/temporal_test.dart test/temporal_adapter_test.dart
           test/mutation_outcome_test.dart test/delayed_reconciliation_test.dart
+          test/cache_test.dart test/multiplex_test.dart
           test/delayed_read_example_test.dart test/reconciliation_close_test.dart
           test/retry_after_test.dart test/equality_test.dart
           test/migration_test.dart test/http_options_test.dart test/partial_data_test.dart
           test/introspection_test.dart test/enum_defaults_test.dart test/patch_test.dart test/scalar_audit_test.dart
         if: matrix.sdk == 'stable'
       - run: dart run fetch_quest generate --schema example/schema.graphql --output example/books.g.dart --check example/books.graphql
+      - run: dart run fetch_quest generate --schema example/schema.graphql --output example/cache.g.dart --check example/cache.graphql
       - run: dart run fetch_quest generate --schema example/catalog.graphqls --output example/catalog.g.dart --unknown-enums preserve --check example/catalog.graphql
       - run: dart run fetch_quest generate --schema example/readings.graphqls --output example/readings.g.dart --check example/readings.graphql
       - run: dart run fetch_quest generate --schema example/live_subscription/schema.graphqls --output example/live_subscription/transit.g.dart --check example/live_subscription/transit.graphql
@@ -115,6 +119,8 @@ jobs:
       - run: dart run example/watch_query.dart
       - run: dart run example/authenticated.dart
       - run: dart run example/session_switch.dart
+      - run: dart run example/cache.dart
+      - run: dart run example/multiplex.dart
       - run: dart run example/mutation_outcome.dart
       - run: dart run example/delayed_read.dart
       - run: dart run example/migration.dart

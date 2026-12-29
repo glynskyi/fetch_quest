@@ -78,8 +78,63 @@ final listener = events.listen(
   (result) => print(result.data?['bookChanged']),
   onError: (Object error) => print(error),
 );
-// When the screen or service no longer needs events, release its connection.
+// When the screen or service no longer needs events, stop this operation.
 await listener.cancel();
+```
+
+## Share one WebSocket
+
+By default, each listener opens a separate socket. Set `shareConnection: true`
+to multiplex concurrent operations on one socket. Reuse the same transport
+instance for listeners that share credentials, even across clients. Give
+each account its own transport. Two transports with the same URL open
+separate sockets.
+
+```dart
+final transport = WebSocketSubscriptionTransport(
+  socketEndpoint,
+  shareConnection: true,
+  connectionParams: () async => {'Authorization': 'Bearer ${await readToken()}'},
+);
+final client = GraphQLClient.http(httpEndpoint, subscriptionTransport: transport);
+
+try {
+  final left = client.subscribe(const WatchBook(id: '42')).first;
+  final right = client.subscribe(const WatchBook(id: '43')).first;
+  final (a, b) = await (left, right).wait;
+  print(a.dataOrThrow.bookChanged?.title);
+  print(b.dataOrThrow.bookChanged?.title);
+} finally {
+  client.close();
+}
+```
+
+The first listener starts the handshake. Overlapping listeners wait for
+the same `connection_ack` or join an already acknowledged socket. Each gets
+a distinct operation ID, even for identical documents and variables.
+Canceling sends `complete` only for an operation already sent. Late frames
+for inactive IDs are ignored. Closing a client cancels only its own listeners.
+After the last operation ends, the next listener starts a fresh connection.
+
+An `error` or `complete` frame ends only the addressed operation. A failure
+to encode variables or decode a GraphQL result also affects just that
+listener. A malformed WebSocket message or a terminal connection error
+ends all listeners on the socket.
+
+The socket has one retry schedule. If configured, `resetRetriesAfter` counts
+from the first `subscribe` on each socket. Each attempt fetches credentials once.
+Joining during backoff uses the remaining budget. After a reconnect, the
+transport sends all active operations and calls `onResubscribe` only for
+repeat sends. Pausing one listener buffers its events while others continue.
+If every listener is paused when a retry becomes due, it waits until one
+resumes or a new listener joins.
+
+The [offline example](../example/multiplex.dart) runs a local server. A
+preview stops after its first result while the history receives both updates.
+
+```sh
+dart run example/multiplex.dart
+dart test test/multiplex_test.dart test/multiplex_web_socket_test.dart
 ```
 
 ## Native upgrade headers and reconnects
@@ -103,7 +158,7 @@ final transport = WebSocketSubscriptionTransport(
 
 Pass `transport` as the client's `subscriptionTransport`. Each attempt calls `upgradeHeaders` first, then `connectionParams`. Both callbacks can be asynchronous. Browser WebSockets cannot set custom upgrade headers. Supplying `upgradeHeaders` there raises a `GraphQLTransportException` on the stream before either callback runs. Use `connectionParams` on the web if your server accepts it.
 
-The default retry schedule is empty. Each listener gets its own copy of the schedule. The example waits one second after the first transient failure, two after the second and four after the third. By default a successful connection leaves the remaining budget unchanged. Retries resubmit the same operation and variables. Intermediate failures stay off the stream. With the default `repeatLastReconnectDelay: false`, the next failure after the budget runs out ends the stream with a single error.
+The default retry schedule is empty. Each connection gets its own copy of the schedule. The example waits one second after the first transient failure, two after the second and four after the third. By default a successful connection leaves the remaining budget unchanged. Retries resubmit the same operation and variables. Intermediate failures stay off the stream. With the default `repeatLastReconnectDelay: false`, the next failure after the budget runs out ends the stream with a single error.
 
 - A missing close code or code 1001, 1005, 1006, 1011, 1012, 1013 or 1014 allows a retry. Other close codes, including 1000 and 4403, end the stream.
 - An upgrade timeout allows a retry. Native socket failures and HTTP 502, 503 or 504 during upgrade also qualify. Browsers can hide the reason for a rejected upgrade, so opaque handshake failures are terminal.
@@ -111,11 +166,11 @@ The default retry schedule is empty. Each listener gets its own copy of the sche
 
 ### Switch accounts while credentials are pending
 
-Give each account its own client and token provider. On sign-out, await
+Give each account its own client, transport and token provider. On sign-out, await
 `listener.cancel()` and close that account's client in a `finally` block.
 Clear its cached data before starting the next account's subscription.
 
-Cancellation does not wait for a pending `upgradeHeaders` lookup. Fetch
+Canceling the last listener does not wait for a pending `upgradeHeaders` lookup. Fetch
 Quest ignores both late headers and late errors. It skips `connectionParams`
 and never opens a socket or schedules a retry for the cancelled listener.
 The lookup itself can still run, so keep any token cache it updates scoped
@@ -332,11 +387,11 @@ dart test test/readings_test.dart test/recovery_test.dart test/recovery_web_sock
 
 ## Lifecycle and errors
 
-- Each call returns a single-subscription stream. Listening opens one socket. The handshake timeout defaults to 30 seconds. After sending `connection_init`, the transport waits up to 10 seconds for `connection_ack` before failing. Set `connectTimeout` and `ackTimeout` independently. Neither limits the time spent fetching credentials.
+- Each call returns a single-subscription stream. Listening opens a socket or joins a shared connection. The handshake timeout defaults to 30 seconds. After sending `connection_init`, the transport waits up to 10 seconds for `connection_ack` before failing. Set `connectTimeout` and `ackTimeout` independently. Neither limits the time spent fetching credentials.
 - Each `next` message yields a result. Partial data can accompany GraphQL errors. An `error` message yields one final result containing the errors and ends the stream. A server `complete` ends it without a final result.
 - A malformed message or decoding failure ends the stream with `GraphQLProtocolException`. A terminal connection failure emits `GraphQLTransportException`. Check `closeCode` for a WebSocket close code and `statusCode` for an HTTP upgrade response, when available. Avoid logging the underlying `cause`, which may contain sensitive details.
-- Pausing a listener buffers events while the socket continues answering pings. If a retry delay expires during a pause, the next attempt waits for resume. Cancel for long pauses to avoid unbounded buffering.
-- Cancellation stops any retry timer, sends `complete` for an active operation and closes its socket. Already running credential callbacks may finish, but their results are ignored. Leaving an `await for` loop with `break` cancels the listener.
+- Pausing a listener buffers events while the socket continues answering pings. If a retry delay expires while all listeners are paused, the next attempt waits for a resumed or new listener. Cancel for long pauses to avoid unbounded buffering.
+- Cancellation sends `complete` for an active operation. Canceling the last listener stops any retry timer and closes the socket. Already running credential callbacks may finish, but their results are ignored once the socket is released. Leaving an `await for` loop with `break` cancels the listener.
 - `client.close()` stops all subscriptions started by that client. Injected transports and HTTP clients remain caller-owned. Listening after close or without a configured subscription transport yields a `StateError`.
 
 ### Servers that send a single error object
