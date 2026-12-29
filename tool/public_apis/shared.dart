@@ -69,6 +69,8 @@ class PublicClient extends http.BaseClient {
     _attempted = true;
     final response = await _client.send(request);
     _status = response.statusCode;
+    // Suppress even if the header is malformed or the response succeeds.
+    // Only its presence goes into reports and the host list.
     _retryAfter = response.headers.keys.any(
       (h) => h.toLowerCase() == 'retry-after',
     );
@@ -121,7 +123,7 @@ GraphQLClient connect(Json c, PublicClient transport) {
     client: transport,
     headers: {
       'User-Agent':
-          'FetchQuest/0.0.23 (+https://github.com/glynskyi/fetch_quest)',
+          'FetchQuest/0.0.24 (+https://github.com/glynskyi/fetch_quest)',
       ...?(c['headers'] as Json?)?.cast<String, String>(),
     },
     requestTimeout: const Duration(seconds: 35),

@@ -54,6 +54,8 @@ jobs:
         run: dart run tool/check_builder.dart ${{ matrix.sdk == 'stable' && '2.17.2' || '2.16.2+1' }}
       - name: Run graphql_codegen and Fetch Quest in the same build
         run: dart run tool/check_coexistence.dart
+      - name: Check copied scalar helpers under strict consumer lints
+        run: bash tool/check_scalar_helpers.sh
       - run: dart format --output=none --set-exit-if-changed .
         if: matrix.sdk == 'stable'
       - run: dart analyze --fatal-infos
@@ -70,7 +72,7 @@ jobs:
           test/subscription_test.dart test/reconcile_test.dart
           test/adapter_test.dart test/readings_test.dart test/watch_query_test.dart
           test/recovery_test.dart test/temporal_test.dart test/temporal_adapter_test.dart
-          test/mutation_outcome_test.dart test/equality_test.dart
+          test/mutation_outcome_test.dart test/retry_after_test.dart test/equality_test.dart
           test/migration_test.dart test/http_options_test.dart test/partial_data_test.dart
           test/introspection_test.dart test/enum_defaults_test.dart test/patch_test.dart test/scalar_audit_test.dart
         if: matrix.sdk == 'stable'

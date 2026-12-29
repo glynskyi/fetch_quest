@@ -76,6 +76,106 @@ Future<Outcome> _attempt(
 }
 
 void main() {
+  test('a 429 skips the query with or without a usable Retry-After', () async {
+    for (final headers in [
+      <String, String>{},
+      {'retry-after': 'invalid'},
+      {'retry-after': '0'},
+      {'retry-after': '30'},
+      _graphql,
+    ]) {
+      expect(
+        await _attempt(
+          () => http.Response('{$_partial}', 429, headers: headers),
+        ),
+        (
+          stage: GraphQLRequestStage.response,
+          status: 429,
+          retryAfter: switch (headers['retry-after']) {
+            '30' => const Duration(seconds: 30),
+            '0' => Duration.zero,
+            _ => null,
+          },
+          next: NextStep.waitBeforeReading,
+        ),
+      );
+    }
+  });
+
+  test('an ambiguous write retains the delay and schedules no read', () async {
+    final sent = <Object?>[];
+    final httpClient = MockClient((request) async {
+      sent.add(
+        (jsonDecode(request.body) as Map<String, Object?>)['operationName'],
+      );
+      return http.Response('', 503, headers: {'retry-after': '60'});
+    });
+    addTearDown(httpClient.close);
+    final client = GraphQLClient.http(
+      Uri.https('books.example'),
+      client: httpClient,
+    );
+    addTearDown(client.close);
+    final outcome = await reconcileMutation(
+      client,
+      const EditBook(id: '42', patch: BookPatch()),
+      query: const GetBook(id: '42'),
+      isRejected: (_) => fail('no typed response'),
+      confirms: (_) => fail('no typed response'),
+      matches: (_) => fail('read skipped'),
+    );
+    expect(outcome.state, MutationState.uncertain);
+    expect(outcome.write.retryAfter, const Duration(minutes: 1));
+    expect(outcome.write.stage, GraphQLRequestStage.response);
+    expect(outcome.write.statusCode, 503);
+    expect(outcome.read, isNull);
+    expect(sent, ['EditBook']);
+  });
+
+  test('a GraphQL error or unreadable 503 can defer recovery', () async {
+    for (final body in ['{$_partial}', '{', '{"data":{"editBook":{}}}']) {
+      final outcome = await _attempt(
+        () => http.Response(
+          body,
+          503,
+          headers: {..._graphql, 'retry-after': '32'},
+        ),
+      );
+      expect(outcome, (
+        stage: GraphQLRequestStage.response,
+        status: 503,
+        retryAfter: const Duration(seconds: 32),
+        next: NextStep.waitBeforeReading,
+      ));
+    }
+  });
+
+  test('a throttled recovery query exposes its own delay', () async {
+    final outcome = await _attempt(
+      () => throw http.ClientException('Lost reply'),
+      read: () => http.Response('', 429, headers: {'retry-after': '12'}),
+    );
+    expect(outcome, (
+      stage: GraphQLRequestStage.inFlight,
+      status: null,
+      retryAfter: const Duration(seconds: 12),
+      next: NextStep.keepPending,
+    ));
+  });
+
+  test(
+    'a non-429 with zero or invalid delay permits one recovery read',
+    () async {
+      for (final value in ['0', 'invalid']) {
+        final outcome = await _attempt(
+          () => http.Response('', 503, headers: {'retry-after': value}),
+          read: () => http.Response(_snapshot, 200),
+        );
+        expect(outcome.next, NextStep.showObservedState);
+      }
+    },
+  );
+
   test('a validation rejection needs no recovery query', () async {
     const body =
         '{"errors":[{"message":"Invalid edit",'
@@ -83,6 +183,7 @@ void main() {
     expect(await _attempt(() => http.Response(body, 400, headers: _graphql)), (
       stage: GraphQLRequestStage.response,
       status: 400,
+      retryAfter: null,
       next: NextStep.fixRequest,
     ));
   });
@@ -175,6 +276,7 @@ void main() {
       expect(result, (
         stage: GraphQLRequestStage.beforeSend,
         status: null,
+        retryAfter: null,
         next: next,
       ));
     }
@@ -183,6 +285,7 @@ void main() {
       (
         stage: GraphQLRequestStage.inFlight,
         status: null,
+        retryAfter: null,
         next: NextStep.keepPending,
       ),
     );
@@ -192,6 +295,7 @@ void main() {
     expect(await _attempt(() => http.Response(_edit, 200)), (
       stage: GraphQLRequestStage.response,
       status: 200,
+      retryAfter: null,
       next: NextStep.showConfirmedEdit,
     ));
   });
@@ -216,6 +320,7 @@ void main() {
           (
             stage: GraphQLRequestStage.response,
             status: status,
+            retryAfter: null,
             next: NextStep.showObservedState,
           ),
         );
@@ -237,6 +342,7 @@ void main() {
     expect(result, (
       stage: GraphQLRequestStage.inFlight,
       status: null,
+      retryAfter: null,
       next: NextStep.showObservedState,
     ));
     late.complete(http.Response(_edit, 200));
@@ -266,6 +372,7 @@ void main() {
           (
             stage: GraphQLRequestStage.inFlight,
             status: null,
+            retryAfter: null,
             next: NextStep.keepPending,
           ),
         );
@@ -283,6 +390,7 @@ void main() {
     expect(result, (
       stage: GraphQLRequestStage.response,
       status: 502,
+      retryAfter: null,
       next: NextStep.keepPending,
     ));
     late.complete(http.Response(_snapshot, 200));

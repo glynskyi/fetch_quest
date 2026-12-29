@@ -39,6 +39,59 @@ void main() {
   });
 
   test(
+    'reports Retry-After without leaking headers or replaying edits',
+    () async {
+      const responses = [
+        (429, '00120', Duration(minutes: 2)),
+        (503, 'private header', null),
+        (503, 'Sun, 06 Nov 1994 08:49:37 GMT', Duration.zero),
+        (429, null, null),
+      ];
+      var posts = 0;
+      final httpClient = MockClient((_) async {
+        final (status, value, _) = responses[posts++];
+        return http.Response(
+          'private body',
+          status,
+          headers: {'ReTrY-AfTeR': ?value},
+        );
+      });
+      final client = GraphQLClient.http(_endpoint, client: httpClient);
+      addTearDown(httpClient.close);
+      addTearDown(client.close);
+      for (final (status, _, delay) in responses) {
+        await expectLater(
+          client.execute(_edit),
+          throwsA(
+            isA<GraphQLTransportException>()
+                .having((e) => e.statusCode, 'status', status)
+                .having((e) => e.retryAfter, 'delay', delay)
+                .having(
+                  (e) => e.requestStage,
+                  'stage',
+                  GraphQLRequestStage.response,
+                )
+                .having((e) => e.timeoutPhase, 'timeout', isNull)
+                .having((e) => e.cause, 'cause', isNull)
+                .having(
+                  (e) => e.toString(),
+                  'message',
+                  isNot(
+                    anyOf(
+                      contains('private'),
+                      contains('00120'),
+                      contains('1994'),
+                    ),
+                  ),
+                ),
+          ),
+        );
+      }
+      expect(posts, responses.length);
+    },
+  );
+
+  test(
     'redirects report the status without resending or exposing the target',
     () async {
       const redirects = [301, 302, 303, 307, 308];
@@ -48,7 +101,10 @@ void main() {
         return http.Response(
           '',
           redirects[posts++],
-          headers: {'location': 'https://other.example.test/api?token=private'},
+          headers: {
+            'location': 'https://other.example.test/api?token=private',
+            'retry-after': '5',
+          },
         );
       });
       final client = GraphQLClient.http(_endpoint, client: httpClient);
@@ -60,6 +116,11 @@ void main() {
           throwsA(
             isA<GraphQLTransportException>()
                 .having((e) => e.statusCode, 'status', code)
+                .having(
+                  (e) => e.retryAfter,
+                  'delay',
+                  const Duration(seconds: 5),
+                )
                 .having(
                   (e) => e.requestStage,
                   'stage',
@@ -83,7 +144,7 @@ void main() {
   );
 
   test(
-    'GraphQL errors retain their own HTTP status without replaying edits',
+    'GraphQL errors retain status and Retry-After without replaying edits',
     () async {
       final statuses = [200, 401, 503];
       var posts = 0;
@@ -91,7 +152,10 @@ void main() {
         (_) async => http.Response(
           '{"errors":[{"message":"private error"}],"extensions":{"statusCode":418}}',
           statuses[posts++],
-          headers: {'content-type': 'application/graphql-response+json'},
+          headers: {
+            'content-type': 'application/graphql-response+json',
+            'retry-after': '10',
+          },
         ),
       );
       final client = GraphQLClient.http(_endpoint, client: httpClient);
@@ -99,17 +163,21 @@ void main() {
       addTearDown(client.close);
 
       for (final status in statuses) {
+        const delay = Duration(seconds: 10);
         final result = await client.execute(_edit, timeout: _long);
         expect(result.statusCode, status);
+        expect(result.retryAfter, delay);
         expect(result.errors.single.message, 'private error');
         expect(result.extensions?['statusCode'], 418);
         final mapped = result.mapData((_) => fail('No data to map'));
         expect(mapped.statusCode, status);
+        expect(mapped.retryAfter, delay);
         expect(
           () => mapped.dataOrThrow,
           throwsA(
             isA<GraphQLResponseException>()
                 .having((e) => e.statusCode, 'status', status)
+                .having((e) => e.retryAfter, 'delay', delay)
                 .having((e) => e.result, 'response', same(mapped))
                 .having(
                   (e) => e.toString(),
@@ -123,6 +191,17 @@ void main() {
     },
   );
 
+  test('result equality includes the suggested delay', () {
+    GraphQLResult<int> result(Duration? delay) =>
+        GraphQLResult(data: 1, statusCode: 503, retryAfter: delay);
+    final first = result(const Duration(seconds: 10));
+    final equal = result(const Duration(milliseconds: 10000));
+    expect(first, equal);
+    expect(first.hashCode, equal.hashCode);
+    expect(first, isNot(result(const Duration(seconds: 11))));
+    expect(result(Duration.zero), isNot(result(null)));
+  });
+
   test('overlapping HTTP requests keep separate response metadata', () async {
     final listening = Completer<void>();
     final firstBody = StreamController<List<int>>(onListen: listening.complete);
@@ -130,7 +209,11 @@ void main() {
     final httpClient = MockClient.streaming((request, bytes) async {
       await bytes.drain<void>();
       if (++posts == 1) {
-        return http.StreamedResponse(firstBody.stream, 200);
+        return http.StreamedResponse(
+          firstBody.stream,
+          200,
+          headers: {'retry-after': '5'},
+        );
       }
       return http.StreamedResponse(
         Stream.value(utf8.encode('{"errors":[{"message":"Denied"}]}')),
@@ -146,6 +229,7 @@ void main() {
     await listening.future.timeout(_long);
     final second = await client.executeRaw('query Read { title }');
     expect(second.statusCode, 403);
+    expect(second.retryAfter, isNull);
     firstBody.add(
       utf8.encode(
         '{"data":{"book":null},"errors":[{"message":"Unavailable"}]}',
@@ -156,6 +240,10 @@ void main() {
     expect(partial.statusCode, 200);
     expect(partial.isPartial, isTrue);
     expect(partial.mapData((data) => data.book?.label).statusCode, 200);
+    expect(
+      partial.mapData((data) => data.book?.label).retryAfter,
+      const Duration(seconds: 5),
+    );
     expect(posts, 2);
   });
 
@@ -165,12 +253,14 @@ void main() {
         (_) async => {
           'data': {'book': null},
           'statusCode': 401,
+          'retryAfter': 60,
         },
       ),
     );
     addTearDown(client.close);
     final response = await client.execute(const GetBook(id: '42'));
     expect(response.statusCode, isNull);
+    expect(response.retryAfter, isNull);
   });
 
   test(
@@ -179,6 +269,7 @@ void main() {
       const failure = GraphQLTransportException(
         'private token URL',
         statusCode: 403,
+        retryAfter: Duration(minutes: 1),
         requestStage: GraphQLRequestStage.response,
       );
       var posts = 0;
@@ -203,6 +294,7 @@ void main() {
                 GraphQLRequestStage.beforeSend,
               )
               .having((e) => e.statusCode, 'status', isNull)
+              .having((e) => e.retryAfter, 'delay', isNull)
               .having(
                 (e) => e.failureKind,
                 'kind',
@@ -233,7 +325,11 @@ void main() {
           calls++;
           await bytes.drain<void>();
           if (stage == GraphQLRequestStage.inFlight) throw failure;
-          return http.StreamedResponse(Stream.error(failure), 503);
+          return http.StreamedResponse(
+            Stream.error(failure),
+            503,
+            headers: {'Retry-After': '8'},
+          );
         });
         final client = GraphQLClient.http(_endpoint, client: httpClient);
         addTearDown(httpClient.close);
@@ -248,6 +344,13 @@ void main() {
                     (e) => e.statusCode,
                     'status',
                     stage == GraphQLRequestStage.response ? 503 : isNull,
+                  )
+                  .having(
+                    (e) => e.retryAfter,
+                    'delay',
+                    stage == GraphQLRequestStage.response
+                        ? const Duration(seconds: 8)
+                        : isNull,
                   )
                   .having(
                     (e) => e.failureKind,
@@ -281,7 +384,10 @@ void main() {
         (_) async => http.Response(
           replies[posts++],
           422,
-          headers: {'content-type': 'application/graphql-response+json'},
+          headers: {
+            'content-type': 'application/graphql-response+json',
+            'retry-after': '15',
+          },
         ),
       );
       final client = GraphQLClient.http(_endpoint, client: httpClient);
@@ -295,6 +401,16 @@ void main() {
         isA<GraphQLProtocolException>()
             .having((e) => e.requestStage, 'stage', value)
             .having((e) => e.statusCode, 'status', status)
+            .having(
+              (e) => e.retryAfter,
+              'delay',
+              status == null ? null : const Duration(seconds: 15),
+            )
+            .having(
+              (e) => e.rawResult?.retryAfter,
+              'raw result delay',
+              typed ? const Duration(seconds: 15) : null,
+            )
             .having(
               (e) => e.rawResult?.statusCode,
               'raw result status',
@@ -525,7 +641,11 @@ void main() {
     final httpClient = MockClient.streaming((request, bytes) async {
       await bytes.drain<void>();
       (request as http.Abortable).abortTrigger!.then((_) => aborted.complete());
-      return http.StreamedResponse(body.stream, 200);
+      return http.StreamedResponse(
+        body.stream,
+        200,
+        headers: {'retry-after': '12'},
+      );
     });
     final client = GraphQLClient.http(
       _endpoint,
@@ -539,6 +659,7 @@ void main() {
       throwsA(
         _timedOut
             .having((e) => e.statusCode, 'status', 200)
+            .having((e) => e.retryAfter, 'delay', const Duration(seconds: 12))
             .having((e) => e.timeoutPhase, 'phase', GraphQLTimeoutPhase.http)
             .having(
               (e) => e.requestStage,

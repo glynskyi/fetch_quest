@@ -194,12 +194,14 @@ function run({rows, checks}, replay, fallback, exec = execute) {
     const counts = {};
     for (const {id, schema} of rows) {
       if (schema && (stage === 'schema' || stage === 'metadata')) continue;
-      const {status, reason, failureKind, attempted} = results[id][stage];
+      const {status, liveStatus, reason, failureKind, attempted, http} = results[id][stage];
       counts[status] = (counts[status] ?? 0) + 1;
       // Fallback schemas still carry the failed live attempt.
-      if (attempted && reason === 'transport') {
-        transportFailures[failureKind] = (transportFailures[failureKind] ?? 0) + 1;
-      }
+      if (!attempted || (liveStatus ?? status) !== 'failed') continue;
+      // Retry-After also occurs on other statuses. Only the HTTP code
+      // identifies a 429, even if the response supplied no retry hint.
+      const kind = http === 429 ? 'http429' : reason === 'transport' ? failureKind : undefined;
+      if (kind) transportFailures[kind] = (transportFailures[kind] ?? 0) + 1;
     }
     summary[stage] = counts;
     console.log(stage, counts);

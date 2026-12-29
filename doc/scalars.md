@@ -221,6 +221,13 @@ arrays, empty for zero risks.
   The first three positions for that scalar, or fewer if applicable, each
   have the same `operation`, `variable` and `path` fields as a finding.
 
+Starting in 0.0.24, a grouped `scalarAudit` includes
+`"mappingFileIsRelative": true` when a relative path identifies a file
+at the package root. This lets consumers distinguish `scalars.yaml` from
+an absolute path shortened to the same filename. A label with a directory
+already identifies a package-relative path. Treat a bare filename without
+the marker as ambiguous when combining reports.
+
 Starting in 0.0.21, both findings and groups can include `file`, `line`
 and `column` for the scalar key in the mapping YAML. Line and column
 start at 1. In the example, `path` identifies the affected input in each

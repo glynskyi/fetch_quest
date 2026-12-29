@@ -8,8 +8,8 @@ import 'transport_cause.dart' if (dart.library.io) 'transport_cause_io.dart';
 
 /// The response to a GraphQL operation.
 ///
-/// Results are equal if their [data], [errors], [extensions] and [statusCode]
-/// have the same contents. [Stream.distinct] can then skip repeated results.
+/// Results are equal if their [data], [errors], [extensions], [statusCode]
+/// and [retryAfter] match. [Stream.distinct] can then skip repeated results.
 final class GraphQLResult<T> {
   /// Creates a result with its data, GraphQL errors, and optional extensions.
   GraphQLResult({
@@ -17,6 +17,7 @@ final class GraphQLResult<T> {
     Iterable<GraphQLError> errors = const [],
     Map<String, Object?>? extensions,
     this.statusCode,
+    this.retryAfter,
   }) : errors = List.unmodifiable(errors),
        extensions = extensions == null ? null : Map.unmodifiable(extensions);
 
@@ -26,6 +27,7 @@ final class GraphQLResult<T> {
     this.errors,
     this.extensions,
     this.statusCode,
+    this.retryAfter,
   );
 
   /// The response data, which can coexist with [errors].
@@ -41,6 +43,11 @@ final class GraphQLResult<T> {
   ///
   /// Null for subscription events and results from custom transports.
   final int? statusCode;
+
+  /// The server's suggested delay from the time HTTP headers arrived.
+  ///
+  /// See [GraphQLTransportException.retryAfter] for how values are parsed.
+  final Duration? retryAfter;
 
   /// Whether this result has both non-null data and GraphQL errors.
   bool get isPartial => data != null && errors.isNotEmpty;
@@ -58,7 +65,8 @@ final class GraphQLResult<T> {
     return value;
   }
 
-  /// Transforms non-null [data] and retains [errors], [extensions] and [statusCode].
+  /// Transforms non-null [data] and retains [errors], [extensions],
+  /// [statusCode] and [retryAfter].
   ///
   /// The mapper runs once, even for partial data. It is skipped when [data]
   /// is null. Exceptions thrown by [transform] propagate to the caller.
@@ -73,6 +81,7 @@ final class GraphQLResult<T> {
       errors,
       extensions,
       statusCode,
+      retryAfter,
     );
   }
 
@@ -80,6 +89,7 @@ final class GraphQLResult<T> {
   bool operator ==(Object other) =>
       other is GraphQLResult<Object?> &&
       statusCode == other.statusCode &&
+      retryAfter == other.retryAfter &&
       deepEquals(data, other.data) &&
       deepEquals(errors, other.errors) &&
       deepEquals(extensions, other.extensions);
@@ -87,6 +97,7 @@ final class GraphQLResult<T> {
   @override
   int get hashCode => Object.hash(
     statusCode,
+    retryAfter,
     deepHash(data),
     deepHash(errors),
     deepHash(extensions),
@@ -109,6 +120,9 @@ final class GraphQLResponseException implements Exception {
 
   /// The original HTTP response status, if available.
   int? get statusCode => result.statusCode;
+
+  /// The original HTTP response's suggested delay, if available.
+  Duration? get retryAfter => result.retryAfter;
 
   @override
   String toString() => errors.isEmpty
@@ -228,6 +242,7 @@ final class GraphQLTransportException implements Exception {
   const GraphQLTransportException(
     this.message, {
     this.statusCode,
+    this.retryAfter,
     this.closeCode,
     this.timeoutPhase,
     this.requestStage,
@@ -239,6 +254,13 @@ final class GraphQLTransportException implements Exception {
 
   /// The HTTP response status code, if available.
   final int? statusCode;
+
+  /// The server's suggested delay from the time HTTP headers arrived.
+  ///
+  /// Past dates give [Duration.zero]. Missing, repeated, malformed or
+  /// out-of-range `Retry-After` values give null. Fetch Quest never retries
+  /// an HTTP POST. Check whether a mutation took effect before repeating it.
+  final Duration? retryAfter;
 
   /// The WebSocket close code if a socket closed unexpectedly.
   final int? closeCode;
@@ -324,14 +346,19 @@ final class GraphQLProtocolException implements Exception {
     this.requestStage,
     this.rawResult,
     this._statusCode,
+    this._retryAfter,
   });
 
   final int? _statusCode;
+  final Duration? _retryAfter;
 
   /// The HTTP status received before parsing or typed decoding failed.
   ///
   /// Null if no HTTP response was received.
   int? get statusCode => rawResult?.statusCode ?? _statusCode;
+
+  /// The server's suggested delay before parsing or typed decoding failed.
+  Duration? get retryAfter => rawResult?.retryAfter ?? _retryAfter;
 
   /// A description of the failure.
   final String message;

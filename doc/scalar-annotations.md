@@ -58,7 +58,8 @@ before the step fails. With `set -e`, a helper failure also fails the step,
 even when both validators succeeded. With no arguments the helper reads
 one report from stdin.
 
-The helper matches the exact file label, line, column and scalar across
+Combine only reports produced from the same project root. The helper
+matches the exact project-relative path, line, column and scalar across
 reports. The first occurrence sets the output order. Any `scalarRisk`
 occurrence makes that annotation an error. Each annotation shows up to
 three distinct paths in argument and report order.
@@ -71,12 +72,17 @@ counting overlapping positions twice. Single groups keep their exact count.
 
 ## Locations and input errors
 
-Use repository-relative mapping paths for accurate links. Older version 1
-reports without coordinates get a file-level annotation. When the report
-withholds the filename the annotation has no file or coordinates. Both
-cases stay separate across reports. Avoid combining reports from different
-working directories or using absolute mapping paths. Validation can shorten
-an absolute path to its filename, making unrelated files look identical.
+Use project-relative mapping paths for accurate links. Validation shortens
+absolute paths to filenames. Two different files can then appear as
+`scalars.yaml` at the same line and column. The helper still shows both
+locations and keeps their counts and severity separate.
+
+Starting in 0.0.24, grouped reports mark a mapping at the project root
+with `mappingFileIsRelative: true`. The helper combines bare filenames only
+when both reports have this marker. Older version 1 reports still combine
+paths such as `lib/shared/scalars.yaml`. Reports without coordinates get
+a file-level annotation. When the report withholds the filename the
+annotation has no file or coordinates. Both cases stay separate.
 
 The script checks every [grouped report](scalars.md#json-validation-report)
 before printing. An unreadable file, failed validation, skipped or detailed

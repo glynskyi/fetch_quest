@@ -11,10 +11,12 @@ import '../shared.dart';
 void main() {
   for (final (code, headers, stage) in [
     (429, <String, String>{}, 'introspection'),
+    (429, {'Retry-After': '60'}, 'raw'),
+    (429, {'ReTrY-AfTeR': 'private malformed value'}, 'typed'),
     (503, {'Retry-After': '60'}, 'raw'),
     (200, {'retry-after': '5'}, 'metadata'),
   ]) {
-    test('HTTP $code suppresses later checks on the same host', () async {
+    test('HTTP $code in $stage suppresses the same host', () async {
       final work = Directory.systemTemp.createTempSync('public-limits-');
       addTearDown(() => work.deleteSync(recursive: true));
       final hits = <String>[];

@@ -30,7 +30,7 @@ List<String> _commands(Iterable<String> reports) {
   final located = <(String, String), _Annotation>{};
   for (final report in reports) {
     for (final annotation in _parse(report)) {
-      if (annotation.location.precise) {
+      if (annotation.location.mergeable) {
         final key = (annotation.location.text, annotation.scalar);
         final previous = located[key];
         if (previous != null) {
@@ -45,7 +45,7 @@ List<String> _commands(Iterable<String> reports) {
   return [for (final annotation in ordered) annotation.command];
 }
 
-typedef _Location = ({String text, bool precise});
+typedef _Location = ({String text, bool mergeable});
 
 final class _Annotation(
   final String scalar,
@@ -113,6 +113,13 @@ List<_Annotation> _annotations(
       }
       when total >= 0 && (!strict || total > 0)) {
     if (file != null && !_safeLabel(file)) throw const FormatException();
+    // Older reports and shortened absolute paths can share a bare filename.
+    final relative = audit.containsKey('mappingFileIsRelative')
+        ? audit['mappingFileIsRelative']
+        : file?.contains('/') ?? false;
+    if (relative is! bool || (relative && file == null)) {
+      throw const FormatException();
+    }
     final annotations = <_Annotation>[];
     final scalars = <String>{};
     final paths = <String>{};
@@ -130,7 +137,7 @@ List<_Annotation> _annotations(
               count > 0 &&
               count <= remaining &&
               examples.length == (count < 3 ? count : 3)) {
-        final location = _location(group, file);
+        final location = _location(group, file, relative: relative);
         final samples = examples
             .map((example) => _path(example, paths))
             .toSet();
@@ -160,20 +167,24 @@ bool _safeLabel(String file) =>
               part != '..',
         );
 
-_Location _location(Map<Object?, Object?> group, String? file) {
+_Location _location(
+  Map<Object?, Object?> group,
+  String? file, {
+  required bool relative,
+}) {
   if (group.containsKey('file') && group['file'] != file) {
     throw const FormatException();
   }
   final target = file == null ? '' : ' file=$file';
   // Older version 1 reports only identify the mapping file.
   if (!group.containsKey('line') && !group.containsKey('column')) {
-    return (text: target, precise: false);
+    return (text: target, mergeable: false);
   }
   if (group case {'line': final int line, 'column': final int column}
       when line > 0 && column > 0) {
     return file == null
-        ? (text: '', precise: false)
-        : (text: '$target,line=$line,col=$column', precise: true);
+        ? (text: '', mergeable: false)
+        : (text: '$target,line=$line,col=$column', mergeable: relative);
   }
   throw const FormatException();
 }

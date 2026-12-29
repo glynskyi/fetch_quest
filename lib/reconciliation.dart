@@ -37,6 +37,13 @@ final class MutationAttempt<T> {
   /// The HTTP status of this attempt, if available.
   final int? statusCode;
 
+  /// The server's requested delay when the HTTP response included one.
+  Duration? get retryAfter => switch (exception) {
+    GraphQLTransportException(:final retryAfter) => retryAfter,
+    GraphQLProtocolException(:final retryAfter) => retryAfter,
+    _ => result?.retryAfter,
+  };
+
   bool _matches(bool Function(T) predicate) {
     final status = statusCode;
     if (status != null && (status < 200 || status >= 300)) return false;
@@ -56,11 +63,16 @@ final class MutationOutcome<M, Q> {
   /// The original mutation attempt, retained even if the query fails.
   final MutationAttempt<M> write;
 
-  /// The follow-up query attempt, or null when no read was needed.
+  /// The follow-up query attempt, or null when the read was skipped.
   final MutationAttempt<Q>? read;
 }
 
-/// Executes [mutation] once and checks [query] once on an ambiguous outcome.
+/// Executes [mutation] once and checks [query] at most once.
+///
+/// After an ambiguous write, HTTP 429 or a positive
+/// [MutationAttempt.retryAfter] skips the immediate query. The outcome is
+/// [MutationState.uncertain] with no read. Schedule a later query in the
+/// application. This helper never waits for a retry or repeats the mutation.
 ///
 /// Use [isRejected] for definitive rejections such as your server's validation
 /// errors. It runs before [confirms] on every typed mutation response.
@@ -94,6 +106,10 @@ Future<MutationOutcome<M, Q>> reconcileMutation<M, Q>(
   }
   if (write._matches(confirms)) {
     return MutationOutcome._(MutationState.confirmed, write);
+  }
+  if (write.statusCode == 429 ||
+      (write.retryAfter ?? Duration.zero) > Duration.zero) {
+    return MutationOutcome._(MutationState.uncertain, write);
   }
   final read = await _attempt(client, query, readTimeout);
   return MutationOutcome._(

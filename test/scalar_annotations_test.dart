@@ -89,6 +89,7 @@ void main() {
     int? count,
     bool strict = false,
     String? file = 'lib/shared.yaml',
+    bool? relative,
     int line = 2,
     int column = 3,
     String scalar = 'Timestamp',
@@ -97,6 +98,7 @@ void main() {
     if (strict) 'status': 'scalarRisk',
     'scalarAudit': {
       'mappingFile': file,
+      'mappingFileIsRelative': ?relative,
       'riskCount': count ?? fields.length,
       'groups': [
         {
@@ -154,6 +156,33 @@ void main() {
       );
     },
   );
+
+  test('bare labels merge only with other confirmed relative labels', () async {
+    const file = 'shared.yaml';
+    final result = await annotate([
+      located(['a'], file: file),
+      located(['b'], file: file, relative: true),
+      located(['c'], file: file, strict: true),
+      located(['d'], file: file, relative: true, strict: true),
+      located(['e'], file: file, relative: false),
+    ]);
+    expect(result.exitCode, 0);
+    final lines = const LineSplitter().convert(result.stdout as String);
+    const key = 'file=shared.yaml,line=2,col=3::Timestamp';
+    expect(lines, [
+      startsWith('::warning $key '),
+      startsWith('::error $key '),
+      startsWith('::error $key '),
+      startsWith('::warning $key '),
+    ]);
+    expect(lines.first, contains(r'at 1 position (e.g. Find.$slots[][].a)'));
+    expect(
+      lines[1],
+      contains(r'at 2 positions (e.g. Find.$slots[][].b, Find.$slots[][].d)'),
+    );
+    expect(lines[2], contains(r'at 1 position (e.g. Find.$slots[][].c)'));
+    expect(lines.last, contains(r'at 1 position (e.g. Find.$slots[][].e)'));
+  });
 
   test(
     'truncated groups give a lower bound even when samples overlap',
@@ -285,6 +314,9 @@ void main() {
       {...report, 'scalarAudit': null},
       for (final change in [
         {'findings': <Object>[]},
+        {'mappingFileIsRelative': null},
+        {'mappingFileIsRelative': 'true'},
+        {'mappingFileIsRelative': true, 'mappingFile': null},
         {'groups': <Object>[]},
         {'riskCount': 2},
         {'riskCount': 1.0},
@@ -314,6 +346,8 @@ void main() {
     for (final file in [
       '../secret.yaml',
       '/tmp/secret.yaml',
+      r'C:\private\secret.yaml',
+      r'\\server\private\secret.yaml',
       'lib/../secret.yaml',
       'a,b',
       'a::b',

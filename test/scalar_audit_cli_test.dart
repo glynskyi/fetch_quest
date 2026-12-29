@@ -284,6 +284,7 @@ scalars: lib/mappings.yaml
       final zoneKey = {..._timestamp, 'scalar': 'Zone', 'line': 7};
       expect(report['scalarAudit'], {
         'mappingFile': 'scalars.yaml',
+        'mappingFileIsRelative': true,
         'riskCount': 5,
         'groups': [
           {
@@ -414,6 +415,56 @@ scalars: lib/mappings.yaml
       });
     }
   });
+
+  test(
+    'drive-relative mappings never acquire a project-relative identity',
+    () async {
+      const path = r'C:private\..\scalars.yaml';
+      file(path).writeAsStringSync(_scalars);
+      final report = await validateJson([
+        '--schema',
+        'schema.graphql',
+        '--scalars',
+        path,
+        '--group-scalars',
+        'query.graphql',
+      ]);
+      final audit = report['scalarAudit'] as Map<String, dynamic>;
+      expect(audit['mappingFile'], isNull);
+      expect(audit.containsKey('mappingFileIsRelative'), isFalse);
+      expect(jsonEncode(report), isNot(contains('private')));
+    },
+    skip: Platform.isWindows,
+  );
+
+  test(
+    'Windows paths and literal POSIX backslashes yield unmarked basenames',
+    () async {
+      // POSIX treats these Windows paths as literal filenames.
+      for (final path in [
+        r'private\scalars.yaml',
+        r'C:\private\scalars.yaml',
+        r'C:\..\private\scalars.yaml',
+        r'\\server\private\scalars.yaml',
+        r'..\private\scalars.yaml',
+      ]) {
+        file(path).writeAsStringSync(_scalars);
+        final report = await validateJson([
+          '--schema',
+          'schema.graphql',
+          '--scalars',
+          path,
+          '--group-scalars',
+          'query.graphql',
+        ]);
+        final audit = report['scalarAudit'] as Map<String, dynamic>;
+        expect(audit['mappingFile'], 'scalars.yaml');
+        expect(audit.containsKey('mappingFileIsRelative'), isFalse);
+        expect(jsonEncode(report), isNot(contains('private')));
+      }
+    },
+    skip: Platform.isWindows,
+  );
 
   test(
     'JSON separates metadata warnings from later validation failures',

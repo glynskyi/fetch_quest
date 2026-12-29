@@ -223,7 +223,8 @@ including introspection. Prefer replay for repeat runs.
 bash tool/public_apis/run.sh
 ```
 
-The runner creates a new temporary consumer and prints its path. Review
+The runner creates a new temporary consumer with `fetch_quest` 0.0.24 and
+`fetch_quest_builder` 0.0.18 and prints its path. Review
 `tool/public_apis/cases.json` for the endpoints, exact operations, variables,
 probe paths and service-specific headers. Public services can change data,
 schemas and availability. Run sparingly. The registry permits only named
@@ -269,10 +270,18 @@ failure reports `failureKind: socket`. Both can occur before a status
 arrives. The request diagnostics omit exception and server messages,
 URLs, headers and payloads.
 
-When present, `summary.transportFailures` counts attempted requests by
-failure kind. It includes a live failure even if a fallback schema was
-available. Schema aliases, suppressed requests and cached results add
-no extra failures.
+When present, `summary.transportFailures` counts each live transport failure
+once, including a failure followed by a fallback schema. Schema aliases,
+suppressed requests and cached results add no extra failures.
+
+Since 0.0.24, a failed request with `http: 429` counts under `http429` even
+when the server sends no `Retry-After` header. The individual result keeps
+the client's `failureKind`, which can be `other`. For example, one such
+response and one HTTP deadline before a response yield
+`{"http429": 1, "timeout": 1}`. The deadline has `timeoutPhase: http` and
+no `http` status. A 503 with `Retry-After` suppresses later requests to the
+host and stays in its original failure category. The runner records only
+header presence as `retryAfter: true`, even for malformed values.
 
 The optional `metadata.counts` fields `oneOf`, `specifiedBy` and `repeatable`
 count input objects, scalars and directives with those properties. Zero means

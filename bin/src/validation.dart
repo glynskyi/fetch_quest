@@ -39,6 +39,7 @@ final class ValidationReport {
   }
 
   String? _mappingFile;
+  bool _relativeBasename = false;
   late final ScalarLocation _locate;
 
   // Detailed text warnings are emitted as each risk is discovered.
@@ -47,7 +48,15 @@ final class ValidationReport {
     ScalarLocation locate,
   ) {
     if (!_audit) return null;
-    _mappingFile = _safeFile(mappingFile);
+    final label = _safeFile(mappingFile);
+    _mappingFile = label;
+    // A shortened absolute path can have the same label as a root-level file.
+    _relativeBasename =
+        label != null &&
+        !label.contains('/') &&
+        mappingFile != null &&
+        !p.windows.isAbsolute(mappingFile) &&
+        p.normalize(mappingFile) == label;
     _locate = locate;
     return _record;
   }
@@ -163,6 +172,7 @@ final class ValidationReport {
           ? null
           : {
               'mappingFile': _mappingFile,
+              if (_group && _relativeBasename) 'mappingFileIsRelative': true,
               'riskCount': _risks,
               if (_group)
                 'groups': [
@@ -194,12 +204,20 @@ final class _JsonLine implements Sink<List<int>> {
 // Allow ordinary filenames, including international letters and spaces.
 // Exclude control characters, URL parameters and credential-like strings.
 final _fileLabel = RegExp(r'^[\p{L}\p{M}\p{N} ./_+-]+$', unicode: true);
+final _driveRelative = RegExp(r'^[a-zA-Z]:(?![/\\])');
 
 String? _safeFile(String? path) {
-  if (path == null || path.isEmpty) return null;
+  // A drive-relative path depends on the working directory of that drive.
+  if (path == null || path.isEmpty || _driveRelative.hasMatch(path)) {
+    return null;
+  }
+  // POSIX normalization can collapse a Windows drive followed by "..".
   final normalized = p.posix.normalize(path.replaceAll('\\', '/'));
   final file =
-      p.windows.isAbsolute(normalized) ||
+      // On POSIX a literal backslash can name a different file from a slash.
+      (!Platform.isWindows && path.contains('\\')) ||
+          p.windows.isAbsolute(path) ||
+          p.windows.isAbsolute(normalized) ||
           p.posix.isAbsolute(normalized) ||
           normalized.startsWith('../')
       ? p.posix.basename(normalized)

@@ -1,3 +1,10 @@
+## 0.0.24
+
+- Read a server's [`Retry-After` delay](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#check-when-the-server-suggests-trying-again) as a nullable `Duration` on results and exceptions. `mapData` preserves it and result equality includes it.
+- The [mutation reconciliation helper](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#can-i-submit-the-edit-again) now skips the immediate read on HTTP 429 or a positive retry delay. An ambiguous write then returns `MutationState.uncertain` with no read. The client never retries a write.
+- Keep [GitHub annotations](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalar-annotations.md) separate when unrelated absolute mapping paths shorten to the same filename. Grouped version 1 reports can mark a verified root-level filename with `mappingFileIsRelative`. The copied annotation helper now uses a primary constructor for strict Dart projects.
+- Count HTTP 429 responses separately in the public API checks. Use [fetch_quest_builder 0.0.18](https://pub.dev/packages/fetch_quest_builder/versions/0.0.18) for build_runner.
+
 ## 0.0.23
 
 - Read [`GraphQLTransportException.failureKind`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#classify-a-transport-failure) to distinguish timeouts, native socket and TLS failures, generic HTTP client errors and other failures. The public API suite reports these categories without logging raw request errors.

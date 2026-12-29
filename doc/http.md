@@ -49,6 +49,38 @@ Both `executeRaw` and `execute` retain the status. It survives `mapData` and is 
 
 If the HTTP client returned response headers before a failure, `GraphQLTransportException.statusCode` and `GraphQLProtocolException.statusCode` retain the status even when the body times out, is interrupted or fails to decode. A status from a failed credential lookup belongs to that lookup alone. The status is null before a response arrives, for subscription events and for results from custom transports.
 
+## Check when the server suggests trying again
+
+On an HTTP transport failure such as a 429 or 503, check
+`GraphQLTransportException.retryAfter`. For example, a query screen can
+tell the user when to refresh.
+
+```dart
+try {
+  await client.execute(const GetBook(id: '42'));
+} on GraphQLTransportException catch (error) {
+  final delay = error.retryAfter;
+  if (delay == null || delay == Duration.zero) rethrow;
+  final seconds = (delay.inMicroseconds / Duration.microsecondsPerSecond).ceil();
+  print('Wait at least $seconds seconds before refreshing.');
+}
+```
+
+Fetch Quest reads a single [`Retry-After` field](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3)
+as whole seconds or an HTTP date. It measures the delay when the response
+headers arrive, using the device clock for dates. A past date gives
+`Duration.zero`. Missing, repeated or malformed fields and delays larger
+than 2⁵³ − 1 microseconds give `null`. A browser may hide the field unless
+the server exposes it to the requesting origin.
+
+Read `retryAfter` on a `GraphQLResult` or on a transport, protocol or
+response exception. Only the parsed duration is retained. The delay
+survives a response body timeout, interruption or decoding failure.
+For example, a 503 with a valid GraphQL error body can return a result
+with both `errors` and `retryAfter`. The delay survives `mapData` and
+participates in result equality. Fetch Quest never retries an HTTP POST.
+Check whether a mutation took effect before sending it again.
+
 ## Choose a deadline
 
 ```dart
@@ -121,7 +153,7 @@ The stage describes delivery as observed by the client. A response alone cannot 
 
 ### Can I submit the edit again?
 
-Run `dart run example/mutation_outcome.dart` from the repository root. The [offline example](../example/mutation_outcome.dart) attempts `EditBook` once. If the outcome is uncertain, it runs `GetBook` once with the same book ID and a separate five-second deadline. It never replays the edit. The reported stage and HTTP status describe the original mutation.
+Run `dart run example/mutation_outcome.dart` from the repository root. The [offline example](../example/mutation_outcome.dart) attempts `EditBook` once. To check a lost reply, it runs `GetBook` with the same book ID and a separate five-second deadline. It never replays the edit. The reported stage and HTTP status describe the original mutation.
 
 This server advances a book's revision on each edit. Save the draft's revision
 before submitting. Both operations select `id`, `revision` and `status` through
@@ -163,7 +195,14 @@ final outcome = await reconcileMutation(
 
 The write uses the client's deadline unless you override it. The query gets a fresh deadline, five seconds by default. Allow time for both steps. A timeout on the combined future can hide the query result while the operation continues.
 
-Switch on `outcome.state`. Only `MutationState.confirmed` acknowledges the write. The helper skips the query for `confirmed`, `notSent` and `rejected`. Otherwise the query yields `observed` or `uncertain`. Both success predicates require non-null data, no GraphQL errors and a 2xx status when available. Keep the predicates free of side effects. Exceptions they throw propagate to the caller.
+Switch on `outcome.state`. Only `MutationState.confirmed` acknowledges the write. The helper skips the query for `confirmed`, `notSent` and `rejected`. Both success predicates require non-null data, no GraphQL errors and a 2xx status when available. Keep the predicates free of side effects. Exceptions they throw propagate to the caller.
+
+An ambiguous write normally gets one recovery query. HTTP 429 or a positive
+`Retry-After` delay returns `MutationState.uncertain` with `outcome.read == null`
+immediately. Keep the edit pending. Use `outcome.write.retryAfter` to schedule
+a later query, or apply your own backoff if a 429 provides no delay. A rate
+limit alone cannot tell you whether the write took effect. If the recovery
+query itself failed, check `outcome.read?.retryAfter` for its separate delay.
 
 Inspect `outcome.write` and the optional `outcome.read` separately. Each retains the typed `result` with any GraphQL errors or the original transport or protocol `exception`, along with its own `stage` and `statusCode`. Treat these payloads as sensitive.
 
@@ -171,6 +210,7 @@ Inspect `outcome.write` and the optional `outcome.read` separately. Each retains
 | --- | --- | --- | --- | --- |
 | Session expired during header lookup | `beforeSend` | 0 | Skipped | Sign in and let the user submit again. |
 | Validation rejected the edit | `response` | 0 | Skipped | Fix the request. |
+| HTTP 429 with `Retry-After: 30` | `response` | 0 | Skipped | Check the book after 30 seconds. |
 | Connection refused | `inFlight` | 0 | Draft | Keep the edit pending. |
 | Reply lost or timed out after the write | `inFlight` | 1 | Published | Show the current state. |
 | Reply lost and replica behind | `inFlight` | 1 | Published at an older revision | Keep the edit pending. |

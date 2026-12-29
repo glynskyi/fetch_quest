@@ -122,6 +122,24 @@ test('transport totals count live attempts once across fallback and aliases', ()
   assert.doesNotMatch(fs.readFileSync('results.json', 'utf8'), /private|https:/);
 });
 
+test('only HTTP 429 counts as http429 when several hosts send Retry-After', () => {
+  const failure = {status: 'failed', attempted: true, reason: 'transport',
+    failureKind: 'other', requestStage: 'response', retryAfter: true};
+  const limited = {...failure, http: 429};
+  const report = run(selection, '', '', (program, args, env) => {
+    if (args[1] !== 'bin/raw.dart') return offline(program, args, env);
+    write('cache/first.raw.json', limited);
+    write('cache/alias.raw.json', {status: 'suppressed', attempted: false,
+      suppressedBy: {id: 'first', stage: 'raw', http: 429, retryAfter: true}});
+    write('cache/second.raw.json', {...failure, http: 503});
+    return false;
+  });
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.summary.transportFailures, {http429: 1, other: 1});
+  assert.deepEqual(report.results.first.raw, limited);
+  assert.deepEqual(report.summary.raw, {failed: 2, suppressed: 1});
+});
+
 test('missing snapshot skips dependent cases and keeps independent replay results', () => {
   fs.unlinkSync('previous/first.intro');
   const report = run(selection, 'previous', '', offline);
@@ -248,6 +266,7 @@ test('fallback keeps the throttle cause and never replays failed or suppressed r
     return offline(program, args, env);
   });
   assert.equal(report.ok, false);
+  assert.deepEqual(report.summary.transportFailures, {http429: 1});
   assert.deepEqual(report.summary.typed, {suppressed: 1, failed: 1, skipped: 1});
   assert.deepEqual(report.summary.replay, {skipped: 3});
   assert.deepEqual(report.results.first.typed, blocked);

@@ -228,7 +228,7 @@ A field variable inside a literal, such as `{id: $id}`, needs a non-null type su
 To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
 
 ```sh
-flutter pub add 'dev:fetch_quest_builder:^0.0.17' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'dev:fetch_quest_builder:^0.0.18' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
@@ -397,7 +397,7 @@ final changedBooks = client
     .distinct();
 ```
 
-`distinct` compares each result with the last one it passed on, including errors, extensions and HTTP status. If your server adds something like a request ID to every response, compare just the data with `.map((result) => result.dataOrThrow).distinct()`. Partial results then arrive as stream errors. Errors do not reset the comparison. After a failed read, a result equal to the last one is still skipped, so keep that result on screen.
+`distinct` compares each result with the last one it passed on, including errors, extensions, HTTP status and retry delay. If your server adds something like a request ID to every response, compare just the data with `.map((result) => result.dataOrThrow).distinct()`. Partial results then arrive as stream errors. Errors do not reset the comparison. After a failed read, a result equal to the last one is still skipped, so keep that result on screen.
 
 The timeout applies to each read. A failed request or signal source error reaches `onError`. The next signal can refresh the query again. Canceling the listener stops listening for signals, requests cancellation of the current read and discards late results.
 
@@ -465,7 +465,7 @@ final book = await client.execute(
 
 The timeout includes waiting for credentials and reading the response body. A mutation might already have reached the server when a timeout occurs. Fetch Quest does not retry HTTP requests. Run `dart run example/authenticated.dart` for an [offline example](https://github.com/glynskyi/fetch_quest/blob/main/example/authenticated.dart) that shares one token lookup between concurrent requests.
 
-If a mutation times out, the server may already have applied it. Import `package:fetch_quest/reconciliation.dart` and use [`reconcileMutation`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#can-i-submit-the-edit-again) with a generated `GraphQLMutation<T>` and `GraphQLQuery<T>`. It sends the mutation once and can run one follow-up query with its own deadline.
+Import `package:fetch_quest/reconciliation.dart` and use [`reconcileMutation`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#can-i-submit-the-edit-again) with a generated `GraphQLMutation<T>` and `GraphQLQuery<T>`. It sends the mutation once and can run one follow-up query with its own deadline. HTTP 429 or a positive [`retryAfter`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#check-when-the-server-suggests-trying-again) on the result or exception skips the immediate query. Keep the edit pending and use the server's delay to schedule a later read.
 
 Run [`dart run example/mutation_outcome.dart`](https://github.com/glynskyi/fetch_quest/blob/main/example/mutation_outcome.dart) to see the difference between a confirmed edit and a matching read. Finding a published book tells you its current state. Another editor could have published it.
 
@@ -483,7 +483,7 @@ print(result.data?['book']);
 ```
 
 - A `GraphQLResult<T>` can hold both `data` and `errors`. Inspect each error's message, path, source locations and extensions. Response-level extensions are available separately.
-- Read [`statusCode`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#read-the-http-status) on a result or exception to see the HTTP status when available. The built-in HTTP client keeps it even for partial results and interrupted response bodies. A status alone cannot confirm that a mutation took effect.
+- Read [`statusCode`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#read-the-http-status) on a result or exception to see the HTTP status when available. The built-in client keeps the status and the parsed `Retry-After` delay even for partial results and interrupted response bodies. A status alone cannot confirm that a mutation took effect.
 - A `GraphQLTransportException` reports a failed request or unsuccessful HTTP status. Read [`failureKind`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#classify-a-transport-failure) to distinguish a timeout from a native socket or TLS error without logging the cause. A response labeled `application/graphql-response+json` is parsed for GraphQL errors even on a non-2xx status.
 - A `GraphQLProtocolException` reports a failure during encoding, parsing or typed decoding. If the typed decoder failed, `rawResult` retains the parsed response, including any GraphQL errors. Both `rawResult` and `cause` can contain application data.
 - For either failure, check [`requestStage`](https://github.com/glynskyi/fetch_quest/blob/main/doc/http.md#how-far-did-the-request-get) before deciding what to do with a failed mutation.
@@ -533,7 +533,7 @@ Operations also work as map keys, for example to share one request between two s
 
 ## Supported features
 
-| Area | Available in 0.0.23 | Limits |
+| Area | Available in 0.0.24 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
 | Schema | Local SDL or introspection JSON, type extensions, interfaces, unions, enums, OneOf inputs and scalars | One local schema per library. No automatic downloads. Snapshot metadata depends on the introspection query. |

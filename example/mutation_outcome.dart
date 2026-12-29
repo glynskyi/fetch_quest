@@ -15,18 +15,24 @@ enum NextStep {
   fixRequest,
   showConfirmedEdit,
   showObservedState,
+  waitBeforeReading,
   keepPending,
 }
 
 // Stage and HTTP status always describe the original mutation.
-typedef Outcome = ({GraphQLRequestStage? stage, int? status, NextStep next});
+typedef Outcome = ({
+  GraphQLRequestStage? stage,
+  int? status,
+  Duration? retryAfter,
+  NextStep next,
+});
 
 const _edit = EditBook(
   id: '42',
   patch: BookPatch(status: Optional.value(Status.PUBLISHED)),
 );
 
-/// Try one edit. If its outcome is uncertain, read the same book once.
+/// Try one edit and read the same book at most once to check the outcome.
 Future<Outcome> publishBook(
   GraphQLClient client, {
   required int previousRevision,
@@ -69,14 +75,23 @@ Future<Outcome> publishBook(
     MutationState.confirmed => NextStep.showConfirmedEdit,
     // Another writer may have published it. Avoid one-time side effects.
     MutationState.observed => NextStep.showObservedState,
+    // Let the application schedule a read after the server's delay.
+    MutationState.uncertain when outcome.read == null =>
+      NextStep.waitBeforeReading,
     MutationState.uncertain => NextStep.keepPending,
   };
-  return (stage: write.stage, status: write.statusCode, next: next);
+  return (
+    stage: write.stage,
+    status: write.statusCode,
+    retryAfter: outcome.read?.retryAfter ?? write.retryAfter,
+    next: next,
+  );
 }
 
 enum _Scenario {
   expiredSession,
   invalidEdit,
+  rateLimited,
   refusedConnection,
   lostReply,
   staleRead,
@@ -115,6 +130,9 @@ Future<void> main() async {
       if (scenario == _Scenario.refusedConnection) {
         throw http.ClientException('Connection failed');
       }
+      if (scenario == _Scenario.rateLimited) {
+        return http.Response('', 429, headers: {'retry-after': '30'});
+      }
       writes++;
       if (scenario == _Scenario.lostReply || scenario == _Scenario.staleRead) {
         throw http.ClientException('Connection failed');
@@ -147,7 +165,8 @@ Future<void> main() async {
       ); // Offline demo only.
       print(
         '${scenario.name}: ${outcome.stage?.name}, HTTP ${outcome.status}, '
-        'mock writes $writes, reads $reads -> ${outcome.next.name}',
+        'mock writes $writes, reads $reads -> ${outcome.next.name}'
+        '${outcome.retryAfter == null ? '' : ' after ${outcome.retryAfter}'}',
       );
     } finally {
       client.close();

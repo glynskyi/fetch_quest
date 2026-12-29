@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'operation.dart';
 import 'result.dart';
+import 'retry_after.dart';
 
 /// A GraphQL operation request.
 final class GraphQLRequest {
@@ -25,6 +26,7 @@ final class GraphQLRequest {
   final Completer<void>? _abort;
   GraphQLRequestStage? _stage;
   int? _statusCode;
+  Duration? _retryAfter;
   void Function()? _onResubscribe;
 
   GraphQLTimeoutPhase get _timeoutPhase => switch (_stage) {
@@ -170,7 +172,8 @@ final class GraphQLClient {
   /// a mutation when the timeout occurs.
   ///
   /// After the response headers arrive, results and failures retain the HTTP
-  /// status, even if the response body is interrupted or cannot be decoded.
+  /// status and any valid `Retry-After` delay, even if the response body is
+  /// interrupted or cannot be decoded.
   ///
   /// A supplied [client] remains caller-managed. Otherwise this instance
   /// creates an HTTP client and closes it when [close] is called.
@@ -317,6 +320,7 @@ final class GraphQLClient {
                   timeoutPhase: request._timeoutPhase,
                   requestStage: request._stage,
                   statusCode: request._statusCode,
+                  retryAfter: request._retryAfter,
                   cause: TimeoutException('Request timed out.', limit),
                 );
               },
@@ -334,7 +338,7 @@ final class GraphQLClient {
         stackTrace,
       );
     }
-    return _ResponseParser(request._statusCode).parse(response);
+    return _ResponseParser(request).parse(response);
   }
 
   /// Runs [query] on listen and again when [refreshOn] emits a signal.
@@ -768,6 +772,7 @@ final class _HttpTransport implements GraphQLTransport {
       final incoming = await client.send(post);
       request._stage = GraphQLRequestStage.response;
       request._statusCode = incoming.statusCode;
+      request._retryAfter = parseRetryAfter(incoming.headers);
       response = await http.Response.fromStream(incoming);
     } catch (error, trace) {
       // A nested request in a credential callback may itself have a status
@@ -777,6 +782,7 @@ final class _HttpTransport implements GraphQLTransport {
           'Could not complete the GraphQL request.',
           requestStage: request._stage,
           statusCode: request._statusCode,
+          retryAfter: request._retryAfter,
           cause: error,
         ),
         trace,
@@ -786,6 +792,7 @@ final class _HttpTransport implements GraphQLTransport {
       throw GraphQLTransportException(
         'The server redirected the GraphQL request. Check the endpoint URL.',
         statusCode: response.statusCode,
+        retryAfter: request._retryAfter,
         requestStage: GraphQLRequestStage.response,
       );
     }
@@ -799,11 +806,12 @@ final class _HttpTransport implements GraphQLTransport {
       throw GraphQLTransportException(
         'The server returned an unsuccessful status.',
         statusCode: response.statusCode,
+        retryAfter: request._retryAfter,
         requestStage: GraphQLRequestStage.response,
       );
     }
 
-    return _ResponseParser(response.statusCode).decodeJson(response.bodyBytes);
+    return _ResponseParser(request).decodeJson(response.bodyBytes);
   }
 }
 
@@ -816,9 +824,9 @@ GraphQLProtocolException _variableError(Object cause) =>
 
 const _streamParser = _ResponseParser(null);
 
-// Keep the status through every nested parsing step without passing it in
+// Keep HTTP metadata through every nested parsing step without passing it in
 // the GraphQL envelope or allocating a parser for each result.
-extension type const _ResponseParser(int? statusCode) {
+extension type const _ResponseParser(GraphQLRequest? _request) {
   Map<String, Object?> decodeJson(List<int> bytes) {
     final Object? decoded;
     try {
@@ -828,7 +836,8 @@ extension type const _ResponseParser(int? statusCode) {
         GraphQLProtocolException(
           'The response is not valid UTF-8 JSON.',
           requestStage: GraphQLRequestStage.response,
-          statusCode: statusCode,
+          statusCode: _request?._statusCode,
+          retryAfter: _request?._retryAfter,
           cause: error,
         ),
         stackTrace,
@@ -841,7 +850,8 @@ extension type const _ResponseParser(int? statusCode) {
       GraphQLProtocolException(
         message,
         requestStage: GraphQLRequestStage.response,
-        statusCode: statusCode,
+        statusCode: _request?._statusCode,
+        retryAfter: _request?._retryAfter,
       );
 
   GraphQLResult<Map<String, Object?>> parse(Map<String, Object?> response) {
@@ -855,7 +865,8 @@ extension type const _ResponseParser(int? statusCode) {
       throw _invalidResponse('Response errors must be a non-empty list.');
     }
     return GraphQLResult(
-      statusCode: statusCode,
+      statusCode: _request?._statusCode,
+      retryAfter: _request?._retryAfter,
       data: data == null
           ? null
           : _jsonObject(data, 'Response data must be an object or null.'),
