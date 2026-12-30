@@ -56,7 +56,7 @@ missing details as a failed check. Ignore extra fields.
 | `invalidDefault` | A default value and its declared input type |
 | `invalidEnumDefault` | An enum default, including defaults inside input objects and lists |
 | `invalidIntrospection` | The JSON snapshot and the metadata needed to convert it to SDL |
-| `invalidConfig` | The manifest, file paths and operation patterns |
+| `invalidConfig` | The manifest, cache key settings, file paths and operation patterns |
 | `invalidScalarMapping` | The scalar mapping file and codec configuration |
 | `undeclaredScalar` | A mapping names a type that the schema does not declare as a custom scalar |
 | `invalidInput` | Other invalid input. Rerun locally for details. |
@@ -88,6 +88,39 @@ scalar audit can instead produce `scalarRisk` and exit 1 when
 `--fail-on-scalar-risk` is enabled. That report has a completed summary and
 [audit results](scalars.md#json-validation-report). Help and command usage
 errors use text output. Usage errors exit with code 64.
+
+## Audit cache selections
+
+Run a [cache audit](cache.md) to review the selections a normalized store
+will receive. Use this command with the repository's example files.
+
+```sh
+dart run fetch_quest validate --json --audit-cache --schema example/schema.graphql example/cache.graphql
+```
+
+The example reports six missing selections. Add `--add-cache-keys` to
+audit the generated requests with automatic keys. With `--config`, set
+`add_cache_keys: true` in the manifest instead. Both approaches leave the
+operation source and generated Dart response fields unchanged.
+
+The optional `cacheAudit` object contains `riskCount` and `findings`. Each
+finding includes the operation name, a dot-separated response path using
+aliases, the parent type, the required field and one-based line and column.
+The file label follows the same rules as validation errors. The location
+points to the operation, containing field or conflicting selection.
+If `conflict` is true, rename the alias or remove the incompatible selection
+before enabling automatic keys. Generation refuses conflicting additions.
+
+`--audit-cache` is advisory. `--fail-on-cache-risk` runs the audit and exits
+with code 1 and status `cacheRisk` for missing selections. When both strict
+audits fail, status `scalarRisk` takes precedence and both audit results are
+available. Run the scalar-only commands when piping results into the scalar
+helper examples. An invalid document returns a null `cacheAudit` when requested.
+Without a cache audit flag, the report omits the key.
+
+For Dart integrations, pass `onCacheRisk` to `validate`, `validateSources`
+or `FetchQuestProject.validate`. Both `generate` and `generateSources` accept
+`addCacheKeys` and `cacheKeys`, just like the validation functions.
 
 ## Find an obsolete scalar mapping
 

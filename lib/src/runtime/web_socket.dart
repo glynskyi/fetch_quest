@@ -147,13 +147,47 @@ final class WebSocketSubscriptionTransport
     }
   }
 
-  // Preserve the const constructor. Only opted-in transports get a session,
-  // keyed by identity and released as soon as the last operation leaves.
-  static final _sessions = Expando<_SocketSession>();
+  // Keep the const constructor and scope ownership to the transport instance.
+  static final _sessions = Expando<Set<_SocketSession>>();
+  static final _closing = Expando<Completer<void>>();
 
-  _SocketSession _session() => shareConnection
-      ? _sessions[this] ??= _SocketSession(this)
-      : _SocketSession(this);
+  _SocketSession? _session() {
+    if (_closing[this] != null) return null;
+    final sessions = _sessions[this] ??= {};
+    if (shareConnection && sessions.isNotEmpty) return sessions.single;
+    final session = _SocketSession(this);
+    sessions.add(session);
+    return session;
+  }
+
+  /// Permanently stops all subscriptions and retries on this transport.
+  ///
+  /// Active streams finish normally. Listening after closure reports a
+  /// [GraphQLTransportException], even for a stream created before closure.
+  /// This applies with or without [shareConnection]. Calling [GraphQLClient.close]
+  /// alone only stops subscriptions belonging to that client.
+  ///
+  /// Repeated calls return the same future. Cleanup does not wait for pending
+  /// credentials, a peer handshake or paused listeners. Cancel listeners to
+  /// discard buffered events before switching accounts.
+  Future<void> close() {
+    final closing = _closing[this];
+    if (closing != null) return closing.future;
+    final done = _closing[this] = Completer<void>();
+    done.complete(_stopAll());
+    return done.future;
+  }
+
+  Future<void> _stopAll() async {
+    // Each _finish removes its operation and the last one removes its session.
+    final operations = [
+      for (final session in _sessions[this] ?? const <_SocketSession>{})
+        ...session._operations.values,
+    ];
+    await Future.wait([
+      for (final operation in operations) operation._finish(cancel: true),
+    ]);
+  }
 
   @override
   Stream<Map<String, Object?>> subscribe(GraphQLRequest request) =>
@@ -168,10 +202,18 @@ enum _Phase { connecting, awaitingAck, ready }
 final class _SocketOperation {
   _SocketOperation(WebSocketSubscriptionTransport transport, this.request) {
     _output.onListen = () {
+      final session = transport._session();
+      if (session == null) {
+        _output.addError(
+          const GraphQLTransportException('The WebSocket transport is closed.'),
+        );
+        unawaited(_output.close());
+        return;
+      }
       if (transport.onResubscribe case final notify?) {
         _onResubscribe = Zone.current.bindUnaryCallbackGuarded(notify);
       }
-      _session = transport._session();
+      _session = session;
       _output.onResume = _session._resume;
       _session._add(this);
     };
@@ -201,7 +243,7 @@ final class _SocketOperation {
       return;
     }
     _onResubscribe?.call(request);
-    request.notifyResubscribed();
+    if (!_output.isClosed) request.notifyResubscribed();
   }
 
   Future<void> _finish({bool cancel = false, int code = 1000}) async {
@@ -245,9 +287,7 @@ final class _SocketSession {
     _operations.remove(operation._id);
     final attempt = _attempt;
     if (_operations.isEmpty) {
-      if (transport.shareConnection) {
-        WebSocketSubscriptionTransport._sessions[transport] = null;
-      }
+      WebSocketSubscriptionTransport._sessions[transport]!.remove(this);
       _backoff?.cancel();
     }
     try {
@@ -316,12 +356,14 @@ final class _SocketAttempt {
       final init = _encode({'type': 'connection_init', 'payload': ?params});
       // Encoding credentials can run user code that ends the session.
       if (_closed) return;
-      final channel = _channel = _connector.connect(
+      _channel = _connector.connect(
         transport.endpoint,
         _protocol,
         headers,
         transport.pingInterval,
       );
+      final channel = _channel;
+      if (channel == null) return;
       // Connection failures can surface on both ready and the stream.
       // Keep reading control messages even while event delivery is paused.
       _incoming = channel.stream.listen(
@@ -336,6 +378,12 @@ final class _SocketAttempt {
           transient: _transientCloseCodes.contains(channel.closeCode),
         ),
       );
+      // An overridden openUrl can close the attempt before connect returns.
+      if (_closed) {
+        channel.ready.ignore();
+        await _closeChannel(channel, 1000);
+        return;
+      }
       _deadline = Timer(transport.connectTimeout, () {
         _fail(
           GraphQLTransportException(
@@ -357,6 +405,7 @@ final class _SocketAttempt {
       }
       if (_closed) return;
       _connector.close();
+      if (_closed) return;
       _deadline?.cancel();
       if (channel.protocol != _protocol) {
         throw const GraphQLProtocolException(
@@ -541,7 +590,10 @@ final class _SocketAttempt {
     _deadline?.cancel();
     _connector.close();
     final channel = _channel;
-    if (channel == null) return;
+    if (channel != null) await _closeChannel(channel, code);
+  }
+
+  Future<void> _closeChannel(WebSocketChannel channel, int code) async {
     // A close may race a peer disconnect, or precede the WebSocket handshake.
     // Avoid waiting on a pending handshake during cancellation.
     try {

@@ -1,3 +1,5 @@
+scalar Instant
+
 type Query {
   book(id: ID!): Book!
 }
@@ -10,4 +12,5 @@ type Book {
   id: ID!
   title: String!
   author: String!
+  publishedAt: Instant!
 }

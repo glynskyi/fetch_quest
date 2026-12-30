@@ -8,32 +8,49 @@ import 'catalog.g.dart';
 Future<void> main() async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   final endpoint = Uri.http('127.0.0.1:${server.port}', '/graphql');
-  server.listen(_serve);
+  var connections = 0;
+  server.listen((request) => _serve(request, disconnect: ++connections == 1));
 
-  final client = GraphQLClient.http(
+  // Both clients belong to the same account. A fresh transport per account
+  // keeps credentials and retries separate even when the endpoint is shared.
+  final transport = WebSocketSubscriptionTransport(
+    endpoint.replace(scheme: 'ws'),
+    shareConnection: true,
+    connectionParams: () => {'account': 'demo'},
+    reconnectDelays: const [Duration(milliseconds: 100)],
+  );
+  final preview = GraphQLClient.http(
     endpoint,
-    subscriptionTransport: WebSocketSubscriptionTransport(
-      endpoint.replace(scheme: 'ws'),
-      shareConnection: true,
-    ),
+    subscriptionTransport: transport,
+  );
+  final history = GraphQLClient.http(
+    endpoint,
+    subscriptionTransport: transport,
   );
   try {
-    // Listen concurrently. The preview cancels after one event, while the
-    // history keeps receiving updates over the same connection.
-    final preview = client.subscribe(const WatchCatalog()).first;
-    final history = client.subscribe(const WatchCatalog()).toList();
-    final (first, events) = await (preview, history).wait;
-    print('Preview received #${first.dataOrThrow.updated.id}');
+    final first = preview.subscribe(const WatchCatalog()).forEach((event) {
+      print('Preview received #${event.dataOrThrow.updated.id}');
+      preview.close(); // The history keeps its operation on the same socket.
+    });
+    final all = history
+        .subscribe(
+          const WatchCatalog(),
+          onResubscribe: () => print('History resubscribed'),
+        )
+        .toList();
+    final (_, events) = await (first, all).wait;
     final ids = events.map((event) => '#${event.dataOrThrow.updated.id}');
     print('History received ${ids.join(', ')}');
   } finally {
-    client.close();
+    preview.close();
+    history.close();
+    await transport.close(); // Permanently retire this account's transport.
     await server.close(force: true);
   }
 }
 
 // A loopback server for this demo. Each connection has its own operation IDs.
-Future<void> _serve(HttpRequest request) async {
+Future<void> _serve(HttpRequest request, {required bool disconnect}) async {
   final socket = await WebSocketTransformer.upgrade(
     request,
     protocolSelector: (_) => 'graphql-transport-ws',
@@ -62,12 +79,19 @@ Future<void> _serve(HttpRequest request) async {
       case 'subscribe':
         active.add(message['id'] as String);
         if (active.length == 2) {
+          if (disconnect) {
+            // Simulate a restart after both clients subscribe.
+            await socket.close(1001);
+            return;
+          }
           for (final id in active) {
             update(id, '42', 'Ada');
           }
         }
       case 'complete':
-        active.remove(message['id']);
+        final stopped = message['id'] as String;
+        active.remove(stopped);
+        update(stopped, '99', 'Late'); // Ignored by the transport.
         final remaining = active.single;
         update(remaining, '43', 'Mary');
         socket.add(jsonEncode({'type': 'complete', 'id': remaining}));

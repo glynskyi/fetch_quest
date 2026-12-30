@@ -4,6 +4,15 @@ import 'package:source_span/source_span.dart';
 
 import '../validation_failure.dart';
 
+({String file, int line, int column}) sourcePosition(NameNode name) {
+  final start = name.span!.start;
+  return (
+    file: (start.file as _Source).path,
+    line: start.line + 1,
+    column: start.column + 1,
+  );
+}
+
 DocumentNode parseSource(
   String source,
   String path, {

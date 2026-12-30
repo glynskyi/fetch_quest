@@ -23,6 +23,8 @@ One compiler iteration processes **all 32 operations** in each workload.
 | --- | --- |
 | Validate documents | `validateSources` parses the schema and documents, validates them and builds the operation models. |
 | Generate Dart source | `generateSources` performs a fresh compilation, including validation, wire document printing and Dart emission. |
+| Audit cache selections | Validate the same documents with `onCacheRisk` and count missing selections. |
+| Generate with cache keys | Run the end-to-end generator with `addCacheKeys: true` and check the emitted source length. |
 | Emit Dart source | The internal `emitDart` generates a complete library from a program compiled once outside the timer. |
 | Decode book data | One generated `GetBook` decoder converts an in-memory object with eight authors to Dart models. |
 

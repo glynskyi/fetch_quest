@@ -143,7 +143,7 @@ void main() {
         },
       );
       final result = await client.executeCached(_edit, cache: broken);
-      expect(result.dataOrThrow.editBook.id, '42');
+      expect(result.dataOrThrow.editBook.status, Status.DRAFT);
       expect(writes.keys.single.operation.operationName, 'PublishBook');
       expect(posts, hasLength(1));
       expect(failures, [CacheFailure.write]);

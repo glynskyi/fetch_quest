@@ -1,7 +1,5 @@
 query CachedBook($id: ID!) {
   book(id: $id) {
-    __typename
-    id
     label: title
     status
   }
@@ -9,8 +7,6 @@ query CachedBook($id: ID!) {
 
 mutation PublishBook($id: ID!) {
   editBook(id: $id, patch: {status: PUBLISHED}) {
-    __typename
-    id
     status
   }
 }

@@ -1,9 +1,11 @@
 import 'package:cache_interop/api.fetch_quest.dart';
+import 'package:cache_interop/original.fetch_quest.dart' as original;
 import 'package:ferry_cache/ferry_cache.dart' as ferry;
 import 'package:ferry_exec/ferry_exec.dart'
     show FetchPolicy, JsonOperationRequest;
 import 'package:fetch_quest/cache.dart';
 import 'package:fetch_quest/fetch_quest.dart';
+import 'package:gql/ast.dart' show FieldNode, OperationDefinitionNode;
 import 'package:gql/language.dart' show parseString;
 import 'package:gql_exec/gql_exec.dart' as gql;
 import 'package:graphql/client.dart' show GraphQLCache;
@@ -19,25 +21,37 @@ JsonOperationRequest ferryRequest(gql.Request request) => JsonOperationRequest(
 void main() {
   test('share normalized books with package:graphql', () async {
     final store = GraphQLCache();
+    final failures = <CacheFailure>[];
     final cache = GraphQLCacheAdapter(
       read: store.readQuery,
       write: store.writeQuery,
+      onError: failures.add,
     );
-    store.writeQuery(legacyQuery, data: seed);
-    await checkBooks(cache, () => store.readQuery(legacyQuery));
+    await checkBooks(
+      cache,
+      failures,
+      (data) => store.writeQuery(legacyQuery, data: data),
+      () => store.readQuery(legacyQuery),
+    );
   });
 
   test('share normalized books with Ferry', () async {
     final store = ferry.Cache();
     addTearDown(store.dispose);
+    final failures = <CacheFailure>[];
     final cache = GraphQLCacheAdapter(
       read: (request) => store.readQuery(ferryRequest(request)),
       write: (request, {required data}) =>
           store.writeQuery(ferryRequest(request), data),
+      onError: failures.add,
     );
     final legacy = ferryRequest(legacyQuery);
-    store.writeQuery(legacy, seed);
-    await checkBooks(cache, () => store.readQuery(legacy));
+    await checkBooks(
+      cache,
+      failures,
+      (data) => store.writeQuery(legacy, data),
+      () => store.readQuery(legacy),
+    );
   });
 }
 
@@ -48,34 +62,66 @@ final legacyQuery = gql.Request(
     document: parseString(r'''
       query LegacyBook($key: ID!) {
         __typename
-        book(id: $key) { __typename id title author }
+        book(id: $key) { __typename id title author publishedAt }
       }
     '''),
   ),
   variables: const {'key': '42'},
 );
 
-const seed = {
-  '__typename': 'Query',
-  'book': {
-    '__typename': 'Book',
-    'id': '42',
-    'title': 'First edition',
-    'author': 'Sam',
-  },
+const firstEdition = {
+  '__typename': 'Book',
+  'id': '42',
+  'title': 'First edition',
+  'author': 'Sam',
+  'publishedAt': '2025-01-01T00:00:00Z',
 };
+const secondEdition = {
+  '__typename': 'Book',
+  'id': '42',
+  'title': 'Second edition',
+  'author': 'Alex',
+  'publishedAt': '2026-01-01T00:00:00Z',
+};
+
+const seed = {'__typename': 'Query', 'book': firstEdition};
 
 Future<void> checkBooks(
   GraphQLCacheAdapter cache,
+  List<CacheFailure> failures,
+  void Function(Map<String, Object?> data) writeLegacy,
   Map<String, Object?>? Function() readLegacy,
 ) async {
   final transport = BooksTransport();
   final client = GraphQLClient(transport);
   addTearDown(client.close);
   const query = GetBook(id: '42');
+
+  // Start cold so an earlier write cannot supply a missing root __typename.
+  await client.executeCached(query, cache: cache);
+  expect(readLegacy(), {'__typename': 'Query', 'book': secondEdition});
+  expect(transport.calls, ['GetBook']);
+  transport.calls.clear();
+
+  // A write in the other direction should satisfy the generated query.
+  writeLegacy(seed);
   final existing = await client.executeCached(query, cache: cache);
   expect(existing.dataOrThrow.book.label, 'First edition');
+  expect(existing.dataOrThrow.book.publishedAt, DateTime.utc(2025));
   expect(transport.calls, isEmpty);
+
+  // The unmodified document returns the new title, but no entity key. A
+  // successful mutation leaves the original screen showing the old title.
+  final stale = await client.executeCached(
+    const original.RenameBook(id: '42', title: 'Unlinked'),
+    cache: cache,
+  );
+  expect(stale.dataOrThrow.renameBook.title, 'Unlinked');
+  expect(readLegacy(), seed);
+  expect(cache.read(query), existing.dataOrThrow);
+  expect(failures, isEmpty);
+  expect(transport.calls, ['RenameBook']);
+  transport.calls.clear();
 
   const other = GetBook(id: '7');
   expect(cache.read(other), isNull);
@@ -85,7 +131,7 @@ Future<void> checkBooks(
     cache: cache,
     policy: CachePolicy.cacheFirst,
   );
-  expect(fetched.dataOrThrow.book.id, '7');
+  expect(fetched.dataOrThrow.book.label, 'Another book');
   expect(reused.dataOrThrow, fetched.dataOrThrow);
   expect(transport.calls, ['GetBook']);
 
@@ -117,12 +163,23 @@ Future<void> checkBooks(
   );
   expect(uncached.dataOrThrow.book.label, 'Second edition');
   expect(cache.read(query), updated.dataOrThrow);
-  expect(readLegacy()?['book'], {
-    '__typename': 'Book',
-    'id': '42',
-    'title': 'Revised',
-    'author': 'Alex',
+  expect(readLegacy(), {
+    '__typename': 'Query',
+    'book': {...secondEdition, 'title': 'Revised'},
   });
+  expect(failures, isEmpty);
+
+  // A stale codec format in the shared store must trigger a single refresh.
+  writeLegacy({
+    '__typename': 'Query',
+    'book': {...firstEdition, 'publishedAt': 'invalid'},
+  });
+  transport.calls.clear();
+  final repaired = await client.executeCached(query, cache: cache);
+  expect(repaired.dataOrThrow.book.publishedAt, DateTime.utc(2026));
+  expect(cache.read(query), repaired.dataOrThrow);
+  expect(failures, [CacheFailure.read]);
+  expect(transport.calls, ['GetBook']);
 }
 
 final class BooksTransport implements GraphQLTransport {
@@ -131,18 +188,32 @@ final class BooksTransport implements GraphQLTransport {
   @override
   Future<Map<String, Object?>> send(GraphQLRequest request) async {
     calls.add(request.operationName);
-    final book = {'__typename': 'Book', 'id': request.variables['id']};
+    // Return only the fields in this operation. Supplying extra keys here
+    // would hide a missing selection in the generated document.
+    final operation =
+        parseString(request.document).definitions.single
+            as OperationDefinitionNode;
+    final root = operation.selectionSet.selections.cast<FieldNode>();
+    final field = root.singleWhere((node) => node.selectionSet != null);
+    final selections = field.selectionSet!.selections.cast<FieldNode>();
+    final rename = request.operationName == 'RenameBook';
+    final id = request.variables['id'];
+    final title = id == '42' ? 'Second edition' : 'Another book';
+    final book = {
+      '__typename': 'Book',
+      'id': id,
+      'title': rename ? request.variables['title'] : title,
+      'author': 'Alex',
+      'publishedAt': '2026-01-01T00:00:00Z',
+    };
     return {
-      'data': switch (request.operationName) {
-        'GetBook' => {
-          '__typename': 'Query',
-          'book': {...book, 'label': 'Second edition', 'author': 'Alex'},
+      'data': {
+        if (root.any((node) => node.name.value == '__typename'))
+          '__typename': rename ? 'Mutation' : 'Query',
+        field.name.value: {
+          for (final node in selections)
+            node.alias?.value ?? node.name.value: book[node.name.value],
         },
-        'RenameBook' => {
-          '__typename': 'Mutation',
-          'renameBook': {...book, 'title': request.variables['title']},
-        },
-        _ => fail('Unexpected operation ${request.operationName}'),
       },
     };
   }

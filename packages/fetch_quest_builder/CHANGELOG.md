@@ -1,3 +1,8 @@
+## 0.0.22
+
+- Use Fetch Quest 0.0.28. Set `add_cache_keys: true` to include missing type names and entity keys in generated operations. Override individual object keys with `cache_keys`.
+- Check selections with [`validate --audit-cache`](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#audit-cache-selections) using the same manifest as the builder.
+
 ## 0.0.21
 
 - Generate clients with Fetch Quest 0.0.27. Use an existing normalized cache or share a WebSocket across subscriptions.

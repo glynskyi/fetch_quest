@@ -99,6 +99,36 @@ void _measureCompiler(
     expected: source.length,
     run: () => generateSources(schema: schema, documents: documents).length,
   );
+  int audit() {
+    var count = 0;
+    validateSources(
+      schema: schema,
+      documents: documents,
+      onCacheRisk: (_) => count++,
+    );
+    return count;
+  }
+
+  final missing = audit();
+  if (missing == 0) throw StateError('Expected missing keys for $label');
+  measure(
+    'Audit cache selections',
+    iterations: 20,
+    expected: missing,
+    run: audit,
+  );
+  String keyed() =>
+      generateSources(schema: schema, documents: documents, addCacheKeys: true);
+  final augmented = keyed();
+  if (augmented == source) {
+    throw StateError('Expected additional cache keys for $label');
+  }
+  measure(
+    'Generate with cache keys',
+    iterations: 20,
+    expected: augmented.length,
+    run: () => keyed().length,
+  );
   measure(
     'Emit Dart source (precompiled)',
     iterations: 20,

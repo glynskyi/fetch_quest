@@ -1,3 +1,9 @@
+## 0.0.28
+
+- [Audit cache selections](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#audit-cache-selections) with `validate --audit-cache`. See missing type names and entity keys by operation, response path and source location. Use `--fail-on-cache-risk` in CI.
+- [Add cache keys](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md) to generated requests with `--add-cache-keys` or `add_cache_keys: true`. Choose custom keys per object type. Your Dart response fields stay the same. Use [fetch_quest_builder 0.0.22](https://pub.dev/packages/fetch_quest_builder/versions/0.0.22) for build_runner.
+- [End a WebSocket session](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#end-a-shared-session) with `await transport.close()`. Closing just one client leaves other clients subscribed.
+
 ## 0.0.27
 
 - Reuse an existing [normalized cache](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md) from graphql or Ferry. `executeCached` reads queries, sends mutations once and writes decoded data from successful responses.

@@ -9,6 +9,7 @@ import 'src/compiler/scalars.dart';
 import 'src/introspection.dart';
 import 'src/validation_failure.dart';
 
+export 'src/compiler/compiler.dart' show CacheSelectionRisk;
 export 'src/compiler/enum_policy.dart';
 export 'src/compiler/scalar_audit.dart' show ScalarEncodingRisk;
 export 'src/compiler/scalars.dart' show ScalarMapping;
@@ -27,6 +28,7 @@ typedef ValidationSummary = ({
 ///
 /// [scalars] maps custom GraphQL scalar names to Dart types and codecs.
 /// [unknownEnums] controls forward compatibility for enum response values.
+/// [addCacheKeys] and [cacheKeys] work as in [generateSources].
 /// [allowDeprecatedImplementations] permits a field to be deprecated while
 /// the corresponding interface field remains active.
 /// Throws [FormatException] for invalid definitions or scalar mappings.
@@ -35,18 +37,23 @@ String generate({
   required String document,
   Map<String, ScalarMapping> scalars = const {},
   UnknownEnumPolicy unknownEnums = UnknownEnumPolicy.reject,
+  bool addCacheKeys = false,
+  Map<String, List<String>> cacheKeys = const {},
   bool allowDeprecatedImplementations = false,
 }) => generateSources(
   schema: schema,
   documents: {'operations.graphql': document},
   scalars: scalars,
   unknownEnums: unknownEnums,
+  addCacheKeys: addCacheKeys,
+  cacheKeys: cacheKeys,
   allowDeprecatedImplementations: allowDeprecatedImplementations,
 );
 
 /// Validates a single GraphQL [document] against [schema] without emitting code.
 ///
-/// Supply [onScalarRisk] to audit nullable inputs as in [validateSources].
+/// Supply [onScalarRisk] to audit nullable inputs or [onCacheRisk] to audit
+/// wire selections as in [validateSources].
 /// [allowDeprecatedImplementations] has the same effect as in [generate].
 /// Throws [FormatException] on the first invalid or unsupported definition.
 ValidationSummary validate({
@@ -54,12 +61,18 @@ ValidationSummary validate({
   required String document,
   Map<String, ScalarMapping> scalars = const {},
   void Function(ScalarEncodingRisk risk)? onScalarRisk,
+  void Function(CacheSelectionRisk risk)? onCacheRisk,
+  bool addCacheKeys = false,
+  Map<String, List<String>> cacheKeys = const {},
   bool allowDeprecatedImplementations = false,
 }) => validateSources(
   schema: schema,
   documents: {'operations.graphql': document},
   scalars: scalars,
   onScalarRisk: onScalarRisk,
+  onCacheRisk: onCacheRisk,
+  addCacheKeys: addCacheKeys,
+  cacheKeys: cacheKeys,
   allowDeprecatedImplementations: allowDeprecatedImplementations,
 );
 
@@ -71,6 +84,15 @@ ValidationSummary validate({
 /// Keys of [documents] and [schemaName] label diagnostics. Named fragments may
 /// be shared across files. [scalars] maps custom GraphQL scalar names to Dart
 /// types and codecs. [unknownEnums] applies to every enum in this library.
+///
+/// [addCacheKeys] adds missing `__typename` and entity keys to the wire
+/// document only. Query and mutation roots receive only `__typename`, and
+/// subscription roots stay unchanged. By default, nested objects use an
+/// argument-free `id` of type ID, String or Int. [cacheKeys] overrides the
+/// fields for each named object, including members of abstract types. Each
+/// field must return a single scalar and accept a call without arguments.
+/// An empty list turns off the entity key for that type.
+///
 /// [allowDeprecatedImplementations] permits a field to be deprecated while
 /// the corresponding interface field remains active.
 /// Throws [FormatException] if validation fails.
@@ -81,6 +103,8 @@ String generateSources({
   void Function(String message)? onWarning,
   Map<String, ScalarMapping> scalars = const {},
   UnknownEnumPolicy unknownEnums = UnknownEnumPolicy.reject,
+  bool addCacheKeys = false,
+  Map<String, List<String>> cacheKeys = const {},
   bool allowDeprecatedImplementations = false,
 }) {
   final source = _loadSchema(schema, schemaName, onWarning);
@@ -91,6 +115,8 @@ String generateSources({
     documents,
     convertedSdl: source.convertedSdl,
     scalars: scalars,
+    addCacheKeys: addCacheKeys,
+    cacheKeys: cacheKeys,
     allowDeprecatedImplementations: allowDeprecatedImplementations,
   );
   return emitDart(program, scalars: scalars, unknownEnums: unknownEnums);
@@ -101,7 +127,9 @@ String generateSources({
 /// After successful validation, [onScalarRisk] receives each nullable mapped
 /// scalar input that permits a null encoder result. For each variable the
 /// audit shows one shortest path per input field, including recursive types.
-/// The callback is optional and has no effect on validation or generation.
+/// [onCacheRisk] receives missing or conflicting keys by response path after
+/// applying [addCacheKeys] and [cacheKeys] as in [generateSources]. Both
+/// callbacks are optional and receive no reports when validation fails.
 ///
 /// A [schemaName] ending in `.json` selects a local introspection snapshot.
 /// [onWarning] reports missing metadata during conversion.
@@ -114,11 +142,15 @@ ValidationSummary validateSources({
   String schemaName = 'schema.graphql',
   void Function(String message)? onWarning,
   void Function(ScalarEncodingRisk risk)? onScalarRisk,
+  void Function(CacheSelectionRisk risk)? onCacheRisk,
   Map<String, ScalarMapping> scalars = const {},
+  bool addCacheKeys = false,
+  Map<String, List<String>> cacheKeys = const {},
   bool allowDeprecatedImplementations = false,
 }) {
   final source = _loadSchema(schema, schemaName, onWarning);
   validateMappings(scalars);
+  final documentCount = documents.length;
   final program = compile(
     source.text,
     schemaName,
@@ -126,12 +158,15 @@ ValidationSummary validateSources({
     convertedSdl: source.convertedSdl,
     scalars: scalars,
     includeDocuments: false,
+    onCacheRisk: onCacheRisk,
+    addCacheKeys: addCacheKeys,
+    cacheKeys: cacheKeys,
     allowDeprecatedImplementations: allowDeprecatedImplementations,
   );
   final summary = (
     operationCount: program.operations.length,
     fragmentCount: program.fragments?.definitions.length ?? 0,
-    documentCount: documents.length,
+    documentCount: documentCount,
   );
   if (onScalarRisk != null) auditScalarInputs(program, scalars, onScalarRisk);
   return summary;

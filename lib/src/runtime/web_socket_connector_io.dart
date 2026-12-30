@@ -9,19 +9,29 @@ final class SocketConnector {
   static const supportsPingInterval = true;
 
   HttpClient? _client;
+  bool _closed = false;
 
-  IOWebSocketChannel connect(
+  IOWebSocketChannel? connect(
     Uri endpoint,
     String protocol,
     Map<String, String>? headers,
     Duration? pingInterval,
-  ) => IOWebSocketChannel.connect(
-    endpoint,
-    protocols: [protocol],
-    headers: headers,
-    pingInterval: pingInterval,
-    customClient: _client = HttpClient(),
-  );
+  ) {
+    final client = HttpClient();
+    // HttpOverrides can end the session while constructing the client.
+    if (_closed) {
+      client.close(force: true);
+      return null;
+    }
+    _client = client;
+    return IOWebSocketChannel.connect(
+      endpoint,
+      protocols: [protocol],
+      headers: headers,
+      pingInterval: pingInterval,
+      customClient: client,
+    );
+  }
 
   ({int? status, bool transient}) classify(Object error) {
     final cause = error is WebSocketChannelException ? error.inner : error;
@@ -35,7 +45,9 @@ final class SocketConnector {
 
   // Closing a channel's sink alone waits indefinitely for a stalled upgrade.
   void close() {
-    _client?.close(force: true);
+    _closed = true;
+    final client = _client;
     _client = null;
+    client?.close(force: true);
   }
 }

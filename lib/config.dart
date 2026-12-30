@@ -26,6 +26,8 @@ final class FetchQuestProject {
     this._scalars,
     this._policy,
     this._allowDeprecatedImplementations,
+    this._addCacheKeys,
+    this._cacheKeys,
   );
 
   /// The output beside the manifest, with suffix `.fetch_quest.dart`.
@@ -48,6 +50,8 @@ final class FetchQuestProject {
   final Map<String, ScalarMapping> _scalars;
   final UnknownEnumPolicy _policy;
   final bool _allowDeprecatedImplementations;
+  final bool _addCacheKeys;
+  final Map<String, List<String>> _cacheKeys;
 
   /// The number of distinct document files, including shared fragments.
   int get documentCount => _documents.length;
@@ -113,6 +117,8 @@ final class FetchQuestProject {
       'scalars',
       'unknown_enums',
       'allow_deprecated_implementations',
+      'add_cache_keys',
+      'cache_keys',
     };
     for (final key in root.keys) {
       if (!keys.contains(key)) fail('Unknown option "$key".');
@@ -131,12 +137,34 @@ final class FetchQuestProject {
       'preserve' => UnknownEnumPolicy.preserve,
       _ => fail('Use "reject" or "preserve" for "unknown_enums".'),
     };
-    final allowDeprecatedImplementations =
-        root.containsKey('allow_deprecated_implementations')
-        ? root['allow_deprecated_implementations']
-        : false;
-    if (allowDeprecatedImplementations is! bool) {
-      fail('Use true or false for "allow_deprecated_implementations".');
+    bool flag(String name) => switch (root[name]) {
+      null when !root.containsKey(name) => false,
+      final bool value => value,
+      _ => fail('Use true or false for "$name".'),
+    };
+
+    final allowDeprecatedImplementations = flag(
+      'allow_deprecated_implementations',
+    );
+    final addCacheKeys = flag('add_cache_keys');
+    final cacheKeys = <String, List<String>>{};
+    if (root.containsKey('cache_keys')) {
+      final keys = root['cache_keys'];
+      if (keys is! YamlMap) {
+        fail('Expected a map of object names to field lists in "cache_keys".');
+      }
+      for (final entry in keys.entries) {
+        final type = entry.key;
+        final fields = entry.value;
+        if (type is! String ||
+            fields is! YamlList ||
+            fields.any((field) => field is! String)) {
+          fail(
+            'Each "cache_keys" entry needs an object name and a list of field names.',
+          );
+        }
+        cacheKeys[type] = fields.cast<String>().toList(growable: false);
+      }
     }
     final operations = root['operations'];
     if (operations is! YamlList || operations.isEmpty) {
@@ -190,23 +218,30 @@ final class FetchQuestProject {
       scalars,
       policy,
       allowDeprecatedImplementations,
+      addCacheKeys,
+      cacheKeys,
     );
   }
 
   /// Validates the schema, mapped scalars and all documents without emitting Dart.
   /// [onWarning] receives diagnostics about missing introspection metadata.
   /// [onScalarRisk] audits nullable scalar inputs as in [validateSources].
+  /// [onCacheRisk] reports missing cache fields in the executable documents.
   ValidationSummary validate({
     void Function(String)? onWarning,
     void Function(ScalarEncodingRisk risk)? onScalarRisk,
+    void Function(CacheSelectionRisk risk)? onCacheRisk,
   }) => validateSources(
     onWarning: onWarning,
     onScalarRisk: onScalarRisk,
+    onCacheRisk: onCacheRisk,
     schema: _schema,
     schemaName: _schemaName,
     documents: _documents,
     scalars: _scalars,
     allowDeprecatedImplementations: _allowDeprecatedImplementations,
+    addCacheKeys: _addCacheKeys,
+    cacheKeys: _cacheKeys,
   );
 
   /// Validates the complete project and returns the generated Dart library.
@@ -218,6 +253,8 @@ final class FetchQuestProject {
     documents: _documents,
     scalars: _scalars,
     allowDeprecatedImplementations: _allowDeprecatedImplementations,
+    addCacheKeys: _addCacheKeys,
+    cacheKeys: _cacheKeys,
     unknownEnums: _policy,
   );
 }

@@ -7,27 +7,87 @@ Calls to `execute`, `watchQuery`, `subscribe` and mutation reconciliation keep
 their existing behavior. Import `package:fetch_quest/cache.dart` and call
 `executeCached` to opt in per operation.
 
-## Select the entity key
+## Share a book between two screens
 
-Use the key expected by your store. For the default Book example, include
-`__typename` and `id` in both selections. Fetch Quest sends the document as
-written. Include any extra key fields your store requires.
+An existing screen reads `book(id: "42")` with `__typename`, `id`, `title`
+and `status`. Its query also asks for the root `__typename`. A new screen uses
+the operations in [cache.graphql](../example/cache.graphql).
 
 ```graphql
 query CachedBook($id: ID!) {
-  book(id: $id) { __typename id label: title status }
+  book(id: $id) { label: title status }
 }
 
 mutation PublishBook($id: ID!) {
-  editBook(id: $id, patch: {status: PUBLISHED}) { __typename id status }
+  editBook(id: $id, patch: {status: PUBLISHED}) { status }
 }
 ```
 
-Generate both operations from [cache.graphql](../example/cache.graphql).
-From the repository root, run the [offline example](../example/cache.dart)
-with `dart run example/cache.dart`. The query returns the title and draft
-status. The mutation publishes book 42 and returns its ID and status. The
-next query reads the existing title with the new status without a third POST.
+By default, the mutation asks for just `status`. It can succeed while the
+existing screen still shows a draft. The store needs the book's type and ID
+in the **response** to associate the change with the query result. Passing
+`$id` as an argument doesn't provide those fields.
+
+Run the [offline example](../example/cache.dart) from the repository root.
+
+```sh
+dart run fetch_quest validate --audit-cache --schema example/schema.graphql example/cache.graphql
+dart run fetch_quest generate --add-cache-keys --schema example/schema.graphql --output example/cache.g.dart example/cache.graphql
+dart run example/cache.dart
+```
+
+The audit reports six missing selections. Generation adds `__typename` at
+both roots and `__typename` and `id` on both books. The generated mutation model
+still exposes just `status`. Select `id` explicitly if your Dart code needs it.
+The first request reads the draft, and the second publishes it. Both screens
+can now read `Dune` and `PUBLISHED` from the store without another request,
+even though the mutation omitted the title.
+
+## Match the store's key policy
+
+Choose explicit selections in the GraphQL source or opt in to
+`--add-cache-keys`. This generation option changes the document sent by
+every call using those operations, including uncached calls. Update any
+persisted operation hashes. It leaves the source files and typed models
+unchanged. Use the same options for `generate --check` and `validate`.
+
+- Query and mutation roots receive `__typename` only. Subscription roots
+  retain their single field.
+- Nested objects receive `__typename`. The default entity key is an
+  `id` of type `ID`, `String` or `Int` with no required arguments. A type name alone
+  cannot identify an individual book.
+- Use unconditional, unaliased selections for keys. For example, `bookId: id`
+  leaves room for the generator to add `id`. An alias like `id: title` takes
+  that response name, so generation with automatic keys fails. Rename the alias.
+- For a schema where a book is identified by ISBN and edition, use
+  `--cache-key Book=isbn,edition`. Repeat the flag for other object types.
+  Configure concrete object types, including members of interfaces and
+  unions. Supply a matching policy in the store. Each key field must return a
+  single scalar and be selectable without arguments.
+
+For the [CLI or builder manifest](build_runner.md), use the same schema and
+operations as your app. This example assumes a schema with both key fields.
+
+```yaml
+schema: lib/schema.graphql
+operations: [lib/books.graphql]
+add_cache_keys: true
+cache_keys:
+  Book: [isbn, edition]
+```
+
+Omit `cache_keys` for the defaults. An empty field list such as `Book: []`
+disables the entity key for that type. Setting a key policy alone lets you
+audit the source without adding fields. When generation is enabled the audit
+checks the resulting document. Use `--fail-on-cache-risk` in CI to fail on
+remaining risks.
+
+```sh
+dart run fetch_quest validate --add-cache-keys --fail-on-cache-risk --schema example/schema.graphql example/cache.graphql
+```
+
+The audit checks selections. It cannot verify that IDs are unique, a nullable
+key has a value, or both clients use the same store policy.
 
 ## Connect package:graphql
 
@@ -86,8 +146,9 @@ GraphQLCacheAdapter adapt(ferry.Cache store) => GraphQLCacheAdapter(
 );
 ```
 
-Run `dart run tool/check_cache.dart` in the repository to exercise both stores
-with an existing query, a different selection and a generated mutation.
+Run `dart run tool/check_cache.dart` in the repository to exercise both stores.
+It generates the same operations with and without automatic keys, checks the
+stale mutation case, and verifies that keyed writes preserve query-only fields.
 
 ## Choose a policy
 
@@ -104,8 +165,14 @@ endpoint and user. Close the client and clear or discard that store on
 sign-out. Closing prevents a late response from refilling the cache.
 
 Callbacks are synchronous. Treat inputs as read-only. Return null for
-incomplete queries. A thrown read or a failed cached decode falls back to
-the network. A write runs only after a successful decode of non-null data
+incomplete queries. Store [custom scalars](scalars.md) in their JSON form.
+For example, keep a timestamp as an ISO string when the generated decoder
+expects a string. If a cached value fails to decode, the adapter reports
+`CacheFailure.read` and `cache.read` returns null. A cache-first call then
+fetches fresh data. If the network value also fails to decode, the client
+throws `GraphQLProtocolException` and skips the write.
+
+A write runs only after a successful decode of non-null data
 without GraphQL errors or a failing HTTP status. Cache failures are
 reported through `onError` without payloads or credentials. A failed
 write leaves the server result intact and never repeats a mutation.

@@ -1,18 +1,13 @@
 query GetBook($id: ID!) {
-  __typename
   book(id: $id) {
-    __typename
-    id
     label: title
     author
+    publishedAt
   }
 }
 
 mutation RenameBook($id: ID!, $title: String!) {
-  __typename
   renameBook(id: $id, title: $title) {
-    __typename
-    id
     title
   }
 }

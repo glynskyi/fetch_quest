@@ -7,6 +7,66 @@ void main() {
   final endpoint = Uri.parse('wss://example.test/graphql');
   const document = 'subscription { value }';
 
+  for (final shared in [true, false]) {
+    test(
+      'close ends pending streams and rejects reuse (shareConnection: $shared)',
+      () async {
+        final lookups = <Completer<Map<String, Object?>>>[];
+        final transport = WebSocketSubscriptionTransport(
+          endpoint,
+          shareConnection: shared,
+          connectionParams: () {
+            final lookup = Completer<Map<String, Object?>>();
+            lookups.add(lookup);
+            return lookup.future;
+          },
+        );
+        final deferred = transport.subscribe(GraphQLRequest(document));
+        final streams = [
+          for (var i = 0; i < 2; i++)
+            transport.subscribe(GraphQLRequest(document)).toList(),
+        ];
+        expect(lookups, hasLength(shared ? 1 : 2));
+        final closing = transport.close();
+        expect(transport.close(), same(closing));
+        final rejected = emitsInOrder([
+          emitsError(isA<GraphQLTransportException>()),
+          emitsDone,
+        ]);
+        await expectLater(deferred, rejected);
+        await closing;
+        expect(await Future.wait(streams), everyElement(isEmpty));
+        for (final lookup in lookups) {
+          lookup.completeError(StateError('Previous account'));
+        }
+        await expectLater(
+          transport.subscribe(GraphQLRequest(document)),
+          rejected,
+        );
+        expect(lookups, hasLength(shared ? 1 : 2));
+      },
+    );
+  }
+
+  test('closing before first listen skips credentials', () async {
+    final transport = WebSocketSubscriptionTransport(
+      endpoint,
+      shareConnection: true,
+      connectionParams: () => fail('Unexpected credential lookup'),
+    );
+    final client = GraphQLClient.http(
+      Uri.parse('https://example.test'),
+      subscriptionTransport: transport,
+    );
+    addTearDown(client.close);
+    final deferred = client.subscribeRaw(document);
+    await transport.close();
+    await expectLater(
+      deferred,
+      emitsInOrder([emitsError(isA<GraphQLTransportException>()), emitsDone]),
+    );
+  });
+
   test(
     'only concurrent listeners on the same transport share credentials',
     () async {

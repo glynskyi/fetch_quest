@@ -19,14 +19,18 @@ Usage:
   dart run fetch_quest fetch-schema --endpoint <url> --output <schema.json> [--token-env <name>] [--header-env Name=ENV_NAME] [--timeout-seconds <seconds>]
   dart run fetch_quest import-schema --input <snapshot.json> --output <schema.graphqls> [--check]
   dart run fetch_quest generate --config <name>.fetch_quest.yaml [--check]
-  dart run fetch_quest validate --config <name>.fetch_quest.yaml [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk]
-  dart run fetch_quest generate --schema <file> --output <file> [--scalars <yaml>] [--unknown-enums reject|preserve] [--allow-deprecated-implementations] [--check] <operations...>
-  dart run fetch_quest validate --schema <file> [--scalars <yaml>] [--allow-deprecated-implementations] [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk] <operations...>
+  dart run fetch_quest validate --config <name>.fetch_quest.yaml [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk] [--audit-cache] [--fail-on-cache-risk]
+  dart run fetch_quest generate --schema <file> --output <file> [--scalars <yaml>] [--unknown-enums reject|preserve] [--allow-deprecated-implementations] [--add-cache-keys] [--cache-key Type=field,...] [--check] <operations...>
+  dart run fetch_quest validate --schema <file> [--scalars <yaml>] [--allow-deprecated-implementations] [--add-cache-keys] [--cache-key Type=field,...] [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk] [--audit-cache] [--fail-on-cache-risk] <operations...>
 
   --endpoint             HTTPS GraphQL endpoint. HTTP only on loopback.
   --token-env            Read a bearer token from this environment variable.
   --header-env           Add a header from an environment variable. Repeatable.
   --timeout-seconds      Total network timeout, 1 to 300 seconds (default 30).
+  --add-cache-keys       Select missing type names and entity keys on the wire.
+  --cache-key            Override an object key, e.g. Book=isbn,edition. Repeat per type.
+  --audit-cache          Report missing unconditional cache selections.
+  --fail-on-cache-risk   Run the cache audit and exit 1 if it finds any risks.
   --json                 Write a versioned validation report to stdout.
   --group-scalars        Audit and show counts and example paths per scalar.
   --audit-scalars        List nullable mapped inputs that accept a null encoder result.
@@ -43,6 +47,8 @@ const _generatedHeader =
 
 ArgParser _commandParser() => ArgParser()
   ..addOption('config', help: 'Fetch Quest manifest.')
+  ..addFlag('add-cache-keys', negatable: false)
+  ..addMultiOption('cache-key', splitCommas: false)
   ..addOption('schema', help: 'Local SDL or introspection JSON file.')
   ..addOption('scalars', help: 'Custom scalar mapping YAML file.')
   ..addFlag(
@@ -78,6 +84,8 @@ Future<void> main(List<String> arguments) async {
         ..addFlag('json', negatable: false)
         ..addFlag('group-scalars', negatable: false)
         ..addFlag('audit-scalars', negatable: false)
+        ..addFlag('audit-cache', negatable: false)
+        ..addFlag('fail-on-cache-risk', negatable: false)
         ..addFlag('fail-on-scalar-risk', negatable: false),
     )
     ..addCommand(
@@ -95,6 +103,7 @@ Future<void> main(List<String> arguments) async {
 
   late final ArgResults? command;
   FetchSchema? download;
+  final cacheKeys = <String, List<String>>{};
   try {
     final results = parser.parse(arguments);
     command = results.command;
@@ -129,6 +138,8 @@ Future<void> main(List<String> arguments) async {
         'json',
         'group-scalars',
         'audit-scalars',
+        'audit-cache',
+        'fail-on-cache-risk',
         'fail-on-scalar-risk',
       };
       if (manifest.isEmpty ||
@@ -150,6 +161,19 @@ Future<void> main(List<String> arguments) async {
       }
       if (command.option('scalars') == '') {
         throw const FormatException('Pass a YAML file with --scalars.');
+      }
+      for (final option in command.multiOption('cache-key')) {
+        final pair = option.split('=');
+        if (pair.length != 2 ||
+            pair.first.isEmpty ||
+            cacheKeys.containsKey(pair.first)) {
+          throw const FormatException(
+            'Use --cache-key Type=field,... once per object type.',
+          );
+        }
+        cacheKeys[pair.first] = pair.last.isEmpty
+            ? const []
+            : pair.last.split(',');
       }
       if (command.name == 'generate' &&
           (command.option('output') ?? '').isEmpty) {
@@ -238,6 +262,7 @@ Future<void> main(List<String> arguments) async {
         report.inputPaths = project.inputPaths;
         final summary = project.validate(
           onWarning: report.warning,
+          onCacheRisk: report.onCacheRisk,
           onScalarRisk: report.audit(
             project.scalarMappingPath,
             project.scalarMappingLocation,
@@ -265,7 +290,7 @@ Future<void> main(List<String> arguments) async {
         );
       }
     } else {
-      _run(command, report);
+      _run(command, report, cacheKeys);
     }
   } on ValidationFailure catch (error) {
     fail(error);
@@ -284,7 +309,11 @@ Future<void> main(List<String> arguments) async {
   }
 }
 
-void _run(ArgResults command, ValidationReport? report) {
+void _run(
+  ArgResults command,
+  ValidationReport? report,
+  Map<String, List<String>> cacheKeys,
+) {
   final schemaPath = p.normalize(command.option('schema')!);
   final schemaFile = File(schemaPath);
   final schema = schemaFile.readAsStringSync();
@@ -310,9 +339,12 @@ void _run(ArgResults command, ValidationReport? report) {
       documents: documents,
       schemaName: schemaPath,
       onWarning: report.warning,
+      onCacheRisk: report.onCacheRisk,
       onScalarRisk: report.audit(config, scalars.scalarMappingLocation),
       scalars: scalars,
       allowDeprecatedImplementations: allowDeprecatedImplementations,
+      addCacheKeys: command.flag('add-cache-keys'),
+      cacheKeys: cacheKeys,
     );
     report.finish(summary);
     return;
@@ -330,6 +362,8 @@ void _run(ArgResults command, ValidationReport? report) {
       onWarning: _warn,
       scalars: scalars,
       allowDeprecatedImplementations: allowDeprecatedImplementations,
+      addCacheKeys: command.flag('add-cache-keys'),
+      cacheKeys: cacheKeys,
       unknownEnums: UnknownEnumPolicy.values.byName(
         command.option('unknown-enums')!,
       ),

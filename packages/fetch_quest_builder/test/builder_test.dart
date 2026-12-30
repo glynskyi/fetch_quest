@@ -25,6 +25,39 @@ operations: [lib/read.graphql]
 void main() {
   final builder = fetchQuestBuilder(BuilderOptions.empty);
 
+  test('adds composite keys to wire documents without changing models', () async {
+    const schema =
+        'type Query { book: Book! } type Book { id: ID! isbn: String! edition: Int! title: String! }';
+    const query = 'query Read { book { title } }';
+    final generated = generate(
+      schema: schema,
+      document: query,
+      addCacheKeys: true,
+      cacheKeys: const {
+        'Book': ['isbn', 'edition'],
+      },
+    );
+    expect(generated, contains('__typename'));
+    expect(generated, contains('isbn'));
+    expect(generated, isNot(contains('final String isbn')));
+    await testBuilder(
+      builder,
+      {
+        'app|lib/api.fetch_quest.yaml':
+            '${_manifest}add_cache_keys: true\ncache_keys: {Book: [isbn, edition]}\n',
+        'app|lib/plain.fetch_quest.yaml': _manifest,
+        'app|lib/schema.graphql': schema,
+        'app|lib/read.graphql': query,
+      },
+      outputs: {
+        'app|lib/api.fetch_quest.dart': decodedMatches(equals(generated)),
+        'app|lib/plain.fetch_quest.dart': decodedMatches(
+          equals(generate(schema: schema, document: query)),
+        ),
+      },
+    );
+  });
+
   test('a local JSON snapshot preserves OneOf inputs', () async {
     const json = r'''
 {"__schema":{"queryType":{"name":"Query"},"directives":[],"types":[

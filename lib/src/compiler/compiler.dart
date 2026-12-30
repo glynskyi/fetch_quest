@@ -9,11 +9,16 @@ import 'scalars.dart';
 import 'schema.dart';
 import 'values.dart';
 
+part 'cache_selection.dart';
+
 Program compile(
   String sdl,
   String schemaName,
   Map<String, String> documents, {
   bool includeDocuments = true,
+  bool addCacheKeys = false,
+  Map<String, List<String>> cacheKeys = const {},
+  void Function(CacheSelectionRisk risk)? onCacheRisk,
   bool convertedSdl = false,
   Map<String, ScalarMapping> scalars = const {},
   bool allowDeprecatedImplementations = false,
@@ -36,6 +41,9 @@ Program compile(
       );
     }
   }
+  final cache = addCacheKeys || onCacheRisk != null || cacheKeys.isNotEmpty
+      ? _CachePolicy(schema, cacheKeys, addCacheKeys)
+      : null;
   final defaults = Values(schema);
   for (final (:field, :path) in schema.defaults) {
     defaults.check(
@@ -70,13 +78,23 @@ Program compile(
   final usedFragments = <String>{};
   final results = <OperationModel>[];
   for (final op in named.values) {
-    final compiler = _OperationCompiler(schema, fragmentMap, reachable);
+    final compiler = _OperationCompiler(
+      schema,
+      fragmentMap,
+      reachable,
+      addCacheKeys || onCacheRisk != null ? cache : null,
+    );
     results.add(compiler.build(op, includeDocuments));
     usedFragments.addAll(compiler.fragments.keys);
   }
   for (final fragment in fragments) {
     if (!usedFragments.contains(fragment.name.value)) {
       fail('Unused fragment "${fragment.name.value}".', at: fragment.name);
+    }
+  }
+  if (onCacheRisk != null) {
+    for (final risk in cache!.risks.values) {
+      onCacheRisk(risk);
     }
   }
   return Program(
@@ -148,7 +166,16 @@ typedef _Group = ({
 });
 
 final class _OperationCompiler {
-  _OperationCompiler(this.schema, this.allFragments, this.reachable);
+  _OperationCompiler(
+    this.schema,
+    this.allFragments,
+    this.reachable,
+    this.cache,
+  );
+
+  final _CachePolicy? cache;
+  int _cacheCost = 0;
+  late final String _operation;
 
   final _implementations = Map<List<FieldModel>, Set<String>>.identity();
 
@@ -162,6 +189,12 @@ final class _OperationCompiler {
   int _selectionCount = 0;
 
   OperationModel build(OperationDefinitionNode op, bool includeDocument) {
+    _operation = op.name!.value;
+    if (cache?.add == true) {
+      for (final key in cache!.reserved) {
+        wire.alias(key);
+      }
+    }
     final root = schema.roots[op.type];
     if (root == null) fail('Missing ${op.type.name} root.', at: op.name);
     final variables = indexByName(
@@ -201,9 +234,8 @@ final class _OperationCompiler {
     });
     final subscription = op.type == OperationType.subscription;
     _validate(root, op.selectionSet, 0, subscriptionRoot: subscription);
-    final grouped = _collect(root, [
-      (set: op.selectionSet, owner: root, conditional: false),
-    ]);
+    final rootSource = (set: op.selectionSet, owner: root, conditional: false);
+    final grouped = _collect(root, [rootSource]);
     if (subscription &&
         (grouped.fields.length != 1 ||
             grouped.fields.values.single.first.node.name.value.startsWith(
@@ -214,12 +246,33 @@ final class _OperationCompiler {
         at: op.name,
       );
     }
-    for (final shapeOnly in const [false, true]) {
-      _checkMerges([(op.selectionSet, root)], shapeOnly: shapeOnly);
+    void checkMerges() {
+      for (final shapeOnly in const [false, true]) {
+        _checkMerges([(op.selectionSet, root)], shapeOnly: shapeOnly);
+      }
+    }
+
+    checkMerges();
+    if (cache != null && !subscription) {
+      _checkCache(root, _operation, op.name!, grouped, [
+        rootSource,
+      ], root: true);
     }
     // Merging and projection have separate budgets.
     _selectionCount = 0;
-    final fields = _project(grouped, root, 0);
+    final fields = _project(
+      grouped,
+      root,
+      0,
+      path: cache == null ? null : _operation,
+    );
+    if (cache?.add == true) {
+      // Added keys can conflict across otherwise disjoint variants, or
+      // through another use of a shared fragment. Check the wire shape too.
+      _selectionCount = 0;
+      _merged.clear();
+      checkMerges();
+    }
     for (final entry in variables.entries) {
       if (!values.used.contains(entry.key)) {
         fail(
@@ -291,13 +344,7 @@ final class _OperationCompiler {
             wire.alias((node.alias ?? node.name).value);
           }
           final definition = name == '__typename'
-              ? const FieldDefinitionNode(
-                  name: NameNode(value: '__typename'),
-                  type: NamedTypeNode(
-                    name: NameNode(value: 'String'),
-                    isNonNull: true,
-                  ),
-                )
+              ? _typeNameField
               : schema.fields[parent]?[name];
           if (definition == null) {
             fail('Unknown field "$parent.$name".', at: node.name);
@@ -527,7 +574,7 @@ final class _OperationCompiler {
     final visited = <String>{};
     void visit(SelectionSetNode set, String owner, int fragmentDepth) {
       if (fragmentDepth > 128) fail('Fragment nesting exceeds 128.');
-      for (final node in set.selections) {
+      for (final node in wire.selections(set)) {
         // This also walks branches that never match. It builds no models, so
         // it can afford a higher limit.
         _charge(1, limit: 1000000);
@@ -627,6 +674,7 @@ final class _OperationCompiler {
     String concrete,
     int depth, {
     bool contract = false,
+    String? path,
   }) {
     if (depth > 128) fail('Selection nesting exceeds 128.');
     final fields = <FieldModel>[];
@@ -663,14 +711,35 @@ final class _OperationCompiler {
         continue;
       }
       final name = baseType(type);
-      final grouped = _collect(name, [
+      final sources = [
         for (final f in occurrences)
           (
             set: f.node.selectionSet!,
             owner: baseType(_definitions[f.node]!.type),
             conditional: occurrences.length > 1 && f.conditional,
           ),
-      ]);
+      ];
+      final grouped = _collect(name, sources);
+      final childPath = path == null ? null : _cachePath(path, entry.key);
+      Set<String>? possibleResults;
+      if (!contract && _abstract(name)) {
+        for (final source in sources) {
+          wire.selectType(source.set);
+        }
+      }
+      if (childPath != null) {
+        // A concrete implementation may narrow several interface return
+        // types. Only its actual return types can appear in every source.
+        final returned = schema.fields[concrete]![first.name.value]!.type;
+        possibleResults = schema.possibleTypes(baseType(returned));
+        _checkCache(
+          baseType(returned),
+          childPath,
+          first.alias ?? first.name,
+          grouped,
+          sources,
+        );
+      }
       if (contract) {
         final nested = _project(
           grouped,
@@ -682,9 +751,6 @@ final class _OperationCompiler {
           fields.add(FieldModel(entry.key, type, nested));
         }
       } else if (_abstract(name)) {
-        for (final occurrence in occurrences) {
-          wire.selectType(occurrence.node.selectionSet!);
-        }
         final possible = schema.sortedPossibleTypes(name);
         // Every variant walks the group, including fields that only apply to
         // other variants. Bound that product before allocating the models.
@@ -694,7 +760,12 @@ final class _OperationCompiler {
         );
         _charge(possible.length * width);
         final cases = possible.associateWith(
-          (member) => _project(grouped, member, depth + 1),
+          (member) => _project(
+            grouped,
+            member,
+            depth + 1,
+            path: possibleResults?.contains(member) == true ? childPath : null,
+          ),
         );
         final common = _project(grouped, '', depth + 1);
         fields.add(
@@ -710,7 +781,7 @@ final class _OperationCompiler {
           FieldModel(
             entry.key,
             type,
-            _project(grouped, name, depth + 1),
+            _project(grouped, name, depth + 1, path: childPath),
             composite: true,
           ),
         );

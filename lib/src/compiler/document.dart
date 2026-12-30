@@ -24,6 +24,21 @@ final class WireDocument {
 
   void selectType(SelectionSetNode set) => _abstractSelections.add(set);
 
+  bool selectsTypeName(SelectionSetNode set) =>
+      _abstractSelections.contains(set) && discriminator == '__typename';
+
+  // Keep the original AST intact for response models and fragment contracts.
+  // The merge checker and printer must see exactly the same extra selections.
+  final _extra = Map<SelectionSetNode, Set<SelectionNode>>.identity();
+
+  void add(SelectionSetNode set, SelectionNode node) =>
+      (_extra[set] ??= {}).add(node);
+
+  List<SelectionNode> selections(SelectionSetNode set) {
+    final extra = _extra[set];
+    return extra == null ? set.selections : [...extra, ...set.selections];
+  }
+
   String print(
     OperationDefinitionNode op,
     Iterable<FragmentDefinitionNode> fragments,
@@ -65,7 +80,7 @@ final class WireDocument {
       if (discriminator != '__typename') out.write('$discriminator: ');
       out.write('__typename ');
     }
-    for (final node in set.selections) {
+    for (final node in selections(set)) {
       switch (node) {
         case FragmentSpreadNode():
           out.write('...${node.name.value}');

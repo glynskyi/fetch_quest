@@ -95,17 +95,21 @@ final transport = WebSocketSubscriptionTransport(
   socketEndpoint,
   shareConnection: true,
   connectionParams: () async => {'Authorization': 'Bearer ${await readToken()}'},
+  reconnectDelays: const [Duration(seconds: 1), Duration(seconds: 5)],
 );
-final client = GraphQLClient.http(httpEndpoint, subscriptionTransport: transport);
+final left = GraphQLClient.http(httpEndpoint, subscriptionTransport: transport);
+final right = GraphQLClient.http(httpEndpoint, subscriptionTransport: transport);
 
 try {
-  final left = client.subscribe(const WatchBook(id: '42')).first;
-  final right = client.subscribe(const WatchBook(id: '43')).first;
-  final (a, b) = await (left, right).wait;
+  final first = left.subscribe(const WatchBook(id: '42')).first;
+  final second = right.subscribe(const WatchBook(id: '43')).first;
+  final (a, b) = await (first, second).wait;
   print(a.dataOrThrow.bookChanged?.title);
   print(b.dataOrThrow.bookChanged?.title);
 } finally {
-  client.close();
+  left.close();
+  right.close();
+  await transport.close();
 }
 ```
 
@@ -129,8 +133,27 @@ repeat sends. Pausing one listener buffers its events while others continue.
 If every listener is paused when a retry becomes due, it waits until one
 resumes or a new listener joins.
 
-The [offline example](../example/multiplex.dart) runs a local server. A
-preview stops after its first result while the history receives both updates.
+### End a shared session
+
+The code that creates the transport owns it. Close an individual client when
+its screen goes away. Keep the transport open while other screens or services
+still need it. At sign-out, cancel listeners to discard buffered events,
+close the account's clients, then call `await transport.close()`. Clear the
+account's cached data and create a fresh transport and clients for the next
+account. Keep token providers scoped to their original account.
+
+`transport.close()` permanently stops all remaining operations and retries
+on that instance, including when `shareConnection` is false. Active streams
+finish normally. Cleanup starts immediately and can be awaited repeatedly.
+It does not wait for a pending credential lookup, a peer handshake or a paused
+listener. A paused stream can still deliver buffered events when resumed.
+Listening after closure yields a `GraphQLTransportException`, even if the
+stream was created earlier.
+
+The [offline example](../example/multiplex.dart) starts two clients against
+a loopback server that disconnects once. Both resubscribe on the same socket.
+The preview client closes after update 42. A late frame for the preview is
+ignored, and the history still receives updates 42 and 43.
 
 ```sh
 dart run example/multiplex.dart

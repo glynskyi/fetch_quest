@@ -51,7 +51,7 @@ unknown_enums: preserve
   schema.writeAsStringSync('''
 scalar Timestamp
 enum Status { NEW }
-type Book { title: String!, pages: Int!, updated: Timestamp!, status: Status! }
+type Book { id: ID! code: String! title: String!, pages: Int!, updated: Timestamp!, status: Status! }
 type Query { book: Book! }
 input BookPatch { updated: Timestamp }
 type Mutation { updateBook(patch: BookPatch!): Boolean! }
@@ -244,6 +244,46 @@ scalars: lib/$config.yaml
     expectBytes(searchPath, enable ? strictSearch : search);
     expectBytes(archivePath, search);
     run(check);
+  }
+
+  // Changing only the API manifest must invalidate its wire documents.
+  final config = file(manifest).readAsStringSync();
+  final keyed = '${config}add_cache_keys: true\n';
+  var previousOutput = cold;
+  for (final (label, contents, key) in [
+    ('Enable cache keys', keyed, 'id'),
+    ('Change cache keys', '${keyed}cache_keys: {Book: [code]}\n', 'code'),
+    ('Disable cache keys', config, null),
+  ]) {
+    file(manifest).writeAsStringSync(contents);
+    checkStale(previousOutput);
+    final current = generate(timing: label);
+    if (key == null) {
+      expectBytes(outputPath, cold);
+    } else {
+      final getters = RegExp(r'String get document =>[^;]*;');
+      final requests = getters.allMatches(current).map((m) => m[0]!).join('\n');
+      if (current.replaceAll(getters, '') != cold.replaceAll(getters, '')) {
+        throw StateError('Cache selection changed generated response models');
+      }
+      if (!requests.contains('__typename') ||
+          !RegExp('\\b$key\\b').hasMatch(requests)) {
+        throw StateError('Expected wire key $key');
+      }
+      run([
+        dart,
+        'run',
+        'fetch_quest',
+        'validate',
+        '--config',
+        manifest,
+        '--fail-on-cache-risk',
+      ]);
+    }
+    expectBytes(searchPath, search);
+    expectBytes(archivePath, search);
+    run(check);
+    previousOutput = current;
   }
 
   // Watch a single operation change without touching its shared fragment.

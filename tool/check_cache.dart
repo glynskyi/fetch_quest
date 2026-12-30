@@ -45,11 +45,27 @@ dev_dependencies:
   copyFixture('schema.graphql', 'lib/schema.graphql');
   copyFixture('books.graphql', 'lib/books.graphql');
   copyFixture('cache_test.dart.in', 'test/cache_test.dart');
-  const manifest = 'lib/api.fetch_quest.yaml';
-  file(manifest).writeAsStringSync('''
+  file('lib/instant.dart').writeAsStringSync('''
+DateTime readInstant(String text) => DateTime.parse(text);
+String writeInstant(DateTime value) => value.toUtc().toIso8601String();
+''');
+  file('lib/scalars.yaml').writeAsStringSync('''
+scalars:
+  Instant:
+    type: DateTime
+    import: instant.dart
+    fromJsonFunctionName: readInstant
+    toJsonFunctionName: writeInstant
+''');
+  const project = '''
 schema: lib/schema.graphql
 operations: [lib/books.graphql]
-''');
+scalars: lib/scalars.yaml
+''';
+  const manifest = 'lib/api.fetch_quest.yaml';
+  const original = 'lib/original.fetch_quest.yaml';
+  file(original).writeAsStringSync(project);
+  file(manifest).writeAsStringSync('${project}add_cache_keys: true\n');
 
   void run(String executable, List<String> args) {
     final result = Process.runSync(
@@ -72,6 +88,7 @@ operations: [lib/books.graphql]
     'get',
   ]);
   final dart = Platform.resolvedExecutable;
+  run(dart, ['run', 'fetch_quest', 'generate', '--config', original]);
   run(dart, ['run', 'fetch_quest', 'generate', '--config', manifest]);
   run(dart, ['analyze', '--fatal-infos']);
   run(dart, ['test']);

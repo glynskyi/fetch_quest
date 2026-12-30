@@ -13,6 +13,9 @@ final class ValidationReport {
   ValidationReport(ArgResults command, this._warn)
     : json = command.flag('json'),
       _group = command.flag('group-scalars'),
+      _auditCache =
+          command.flag('audit-cache') || command.flag('fail-on-cache-risk'),
+      _strictCache = command.flag('fail-on-cache-risk'),
       _strict = command.flag('fail-on-scalar-risk'),
       _requested = command.flag('audit-scalars');
 
@@ -22,6 +25,28 @@ final class ValidationReport {
   final bool _group;
   final bool _strict;
   final bool _requested;
+  final bool _auditCache;
+  final bool _strictCache;
+  final _cacheFindings = <CacheSelectionRisk>[];
+  var _cacheRisks = 0;
+
+  void Function(CacheSelectionRisk)? get onCacheRisk =>
+      _auditCache ? _recordCache : null;
+
+  void _recordCache(CacheSelectionRisk risk) {
+    _cacheRisks++;
+    if (json) {
+      _cacheFindings.add(risk);
+      return;
+    }
+    final file = _safeFile(risk.file) ?? 'document';
+    final advice = risk.conflict
+        ? 'Rename the conflicting alias before selecting ${risk.field}.'
+        : 'Select ${risk.field} unconditionally or enable add_cache_keys.';
+    _warn(
+      '$file:${risk.line}:${risk.column}: ${risk.path} (${risk.type}) needs ${risk.field} for caching. $advice',
+    );
+  }
 
   bool get _audit => _requested || _strict || _group;
 
@@ -84,10 +109,17 @@ final class ValidationReport {
   }
 
   void finish(ValidationSummary summary) {
-    final failed = _strict && _risks > 0;
-    if (failed) exitCode = 1;
+    final status = switch ((
+      _strict && _risks > 0,
+      _strictCache && _cacheRisks > 0,
+    )) {
+      (true, _) => 'scalarRisk',
+      (false, true) => 'cacheRisk',
+      (false, false) => 'valid',
+    };
+    if (status != 'valid') exitCode = 1;
     if (json) {
-      _writeJson(failed ? 'scalarRisk' : 'valid', summary: summary);
+      _writeJson(status, summary: summary);
       return;
     }
     String count(int value, String noun) =>
@@ -104,6 +136,9 @@ final class ValidationReport {
       '${count(summary.fragmentCount, 'fragment')} in '
       '${count(summary.documentCount, 'file')}.',
     );
+    if (_auditCache) {
+      stdout.writeln('Cache audit: ${count(_cacheRisks, 'risk')}.');
+    }
     if (_audit) stdout.writeln('Scalar audit: ${count(_risks, 'risk')}.');
   }
 
@@ -142,6 +177,18 @@ final class ValidationReport {
     // Keep the compact records until validation succeeds. Convert each one
     // on demand, without building a second list or a report-sized String.
     Object encodeRisk(Object? value) {
+      if (value is CacheSelectionRisk) {
+        return {
+          'operation': value.operation,
+          'path': value.path,
+          'type': value.type,
+          'field': value.field,
+          'conflict': value.conflict,
+          'file': ?_safeFile(value.file),
+          'line': value.line,
+          'column': value.column,
+        };
+      }
       final risk = value as ScalarEncodingRisk;
       return {...mapping(risk.scalar), ..._position(risk.path)};
     }
@@ -168,6 +215,10 @@ final class ValidationReport {
               'documentCount': summary.documentCount,
             },
       'metadataWarnings': _warnings,
+      if (_auditCache)
+        'cacheAudit': summary == null
+            ? null
+            : {'riskCount': _cacheRisks, 'findings': _cacheFindings},
       'scalarAudit': !_audit || summary == null
           ? null
           : {
