@@ -381,7 +381,7 @@ subscription Watch { changed { title } }
       const args = [..._config, '--cache-operations', '--group-cache'];
       final text = await cli(dir, ['validate', ...args]);
       expect(text.exitCode, 0);
-      expect(text.stderr, contains('query Read (×2)'));
+      expect(text.stderr, contains('query Read (2 paths)'));
       expect(text.stderr, contains('mutation Write'));
       expect(text.stderr, contains('subscription Watch'));
       final result = await report(args);

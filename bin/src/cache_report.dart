@@ -48,7 +48,7 @@ final class _KeySummary(this.info) {
   String get description {
     final names = operations.entries.map((entry) {
       final (name, kind) = entry.key;
-      return '$kind $name${entry.value == 1 ? '' : ' (×${entry.value})'}';
+      return '$kind $name${entry.value == 1 ? '' : ' (${entry.value} paths)'}';
     });
     final warning = info.deprecated ? ', deprecated' : '';
     return '${info.type}.${info.field} (${info.scalar}, ${info.policy}$warning) '
