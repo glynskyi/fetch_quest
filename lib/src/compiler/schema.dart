@@ -291,7 +291,7 @@ final class Schema {
           path: inputObject ? '$context.$name' : '$context($name:)',
         ));
       } else if (parameter.type.isNonNull) {
-        if (_deprecated(parameter.directives)) {
+        if (isDeprecated(parameter.directives)) {
           fail(
             'Required input "${parameter.name.value}" in $context cannot be deprecated.',
             at: parameter.name,
@@ -458,7 +458,7 @@ final class Schema {
     );
   }
 
-  bool _deprecated(List<DirectiveNode> directives) =>
+  bool isDeprecated(List<DirectiveNode> directives) =>
       directives.any((directive) => directive.name.value == 'deprecated');
 
   // All types must be indexed first. Return types may narrow to a union
@@ -491,8 +491,8 @@ final class Schema {
         );
       }
       if (!allowDeprecatedImplementations &&
-          _deprecated(field.directives) &&
-          !_deprecated(required.directives)) {
+          isDeprecated(field.directives) &&
+          !isDeprecated(required.directives)) {
         fail(
           'Cannot deprecate "$name.$key" while "$parent.$key" is active. '
           'Deprecate the interface field too or set '

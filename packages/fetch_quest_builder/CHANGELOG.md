@@ -1,3 +1,8 @@
+## 0.0.24
+
+- Generate with Fetch Quest 0.0.30. Check the same manifest with `validate --cache-operations` to review affected readers, writers and deprecated cache keys.
+- Use [`--fail-on-cache-advice`](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#enforce-cache-policy-in-ci) in CI to flag unresolved custom ID advice independently of missing required selections.
+
 ## 0.0.23
 
 - Generate with Fetch Quest 0.0.29. Run `validate --group-cache` against the builder manifest to review custom scalar IDs, missing selections and alias conflicts before rebuilding.

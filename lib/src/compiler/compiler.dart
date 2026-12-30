@@ -20,6 +20,7 @@ Program compile(
   Map<String, List<String>> cacheKeys = const {},
   void Function(CacheSelectionRisk risk)? onCacheRisk,
   void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
+  void Function(CacheKeyUsage usage)? onCacheKeyUsage,
   bool convertedSdl = false,
   Map<String, ScalarMapping> scalars = const {},
   bool allowDeprecatedImplementations = false,
@@ -42,7 +43,8 @@ Program compile(
     }
   }
   final checkKeys = addCacheKeys || onCacheRisk != null;
-  final inspectCache = checkKeys || onCacheKeyAdvice != null;
+  final inspectCache =
+      checkKeys || onCacheKeyAdvice != null || onCacheKeyUsage != null;
   final cache = inspectCache || cacheKeys.isNotEmpty
       ? _CachePolicy(
           schema,
@@ -50,6 +52,7 @@ Program compile(
           add: addCacheKeys,
           checkKeys: checkKeys,
           advise: onCacheKeyAdvice != null,
+          trackUsage: onCacheKeyUsage != null,
         )
       : null;
   final defaults = Values(schema);
@@ -98,6 +101,11 @@ Program compile(
   for (final fragment in fragments) {
     if (!usedFragments.contains(fragment.name.value)) {
       fail('Unused fragment "${fragment.name.value}".', at: fragment.name);
+    }
+  }
+  if (onCacheKeyUsage != null) {
+    for (final usage in cache!.usage.values) {
+      onCacheKeyUsage(usage);
     }
   }
   if (onCacheRisk != null) {
@@ -194,6 +202,7 @@ final class _OperationCompiler {
   final _CachePolicy? cache;
   int _cacheCost = 0;
   late final String _operation;
+  late final String _kind;
 
   final _implementations = Map<List<FieldModel>, Set<String>>.identity();
 
@@ -208,6 +217,7 @@ final class _OperationCompiler {
 
   OperationModel build(OperationDefinitionNode op, bool includeDocument) {
     _operation = op.name!.value;
+    _kind = op.type.name;
     if (cache?.add == true) {
       for (final key in cache!.reserved) {
         wire.alias(key);

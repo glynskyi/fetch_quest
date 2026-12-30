@@ -100,6 +100,11 @@ void main() {
         ..writeAsStringSync(snapshot.replaceFirst('"isOneOf": true,', ''));
       File('example/lookup/lookup.graphql').copySync(file('read.graphql').path);
       final args = ['--schema', schema.absolute.path, 'read.graphql'];
+      final plain = await cli(dir, ['validate', '--cache-operations', ...args]);
+      expect(plain.exitCode, 0);
+      expect(plain.stderr, contains('isOneOf'));
+      expect(plain.stderr, isNot(contains('private-token')));
+      expect(plain.stderr, isNot(contains(dir.path)));
       final valid = await report(args);
       expect(valid['metadataWarnings'], [startsWith('schema: ')]);
       final strict = await report([
@@ -162,6 +167,8 @@ void main() {
         'type': 'Book',
         'field': 'id',
         'scalar': 'Barcode',
+        'deprecated': false,
+        'schema': {'file': 'schema.graphql', 'line': 3, 'column': 13},
         'conflict': false,
         'file': 'read.graphql',
         'line': 2,
@@ -268,6 +275,195 @@ query Last { copy: book { id: title } }
       final invalid = await report([..._config, '--group-cache'], 1);
       expect(invalid['status'], 'invalid');
       expect(invalid['cacheAudit'], isNull);
+    },
+  );
+
+  test(
+    'advice gate is independent, with stable precedence and no reason leaks',
+    () async {
+      file('schema.graphql').writeAsStringSync('''
+scalar Barcode
+type Query { book(tag: String): Book }
+type Book {
+  id: Barcode! @deprecated(reason: "private-token")
+  title: String!
+}
+''');
+      const strict = [..._config, '--fail-on-cache-advice'];
+      final result = await report(strict, 1);
+      expect(result['status'], 'cacheAdvice');
+      final details = result['cacheAudit'] as Map<String, Object?>;
+      expect(details['riskCount'], 2);
+      expect(details, isNot(contains('keys')));
+      expect(details, isNot(contains('deprecatedKeys')));
+      final item =
+          (details['advice'] as List<Object?>).single as Map<String, Object?>;
+      expect(item['deprecated'], true);
+      expect(item['schema'], {
+        'file': 'schema.graphql',
+        'line': 4,
+        'column': 3,
+      });
+      final both = await report([...strict, '--fail-on-cache-risk'], 1);
+      expect(both['status'], 'cacheRisk');
+      final args = [
+        ..._schemaArgs,
+        '--add-cache-keys',
+        '--fail-on-cache-advice',
+      ];
+      final text = await cli(dir, ['validate', ...args, 'read.graphql']);
+      expect(text.exitCode, 1);
+      expect(text.stderr, contains('deprecated'));
+      expect(text.stderr, contains('schema.graphql:4:3'));
+      expect(text.stderr, isNot(contains('private-token')));
+      expect(text.stderr, isNot(contains('Book: [id]')));
+      final strictGrouped = await report([
+        ...args,
+        '--group-cache',
+        'read.graphql',
+      ], 1);
+      final grouped = strictGrouped['cacheAudit'] as Map<String, Object?>;
+      expect(grouped['riskCount'], 0);
+      final group =
+          (grouped['adviceGroups'] as List<Object?>).single
+              as Map<String, Object?>;
+      expect(group['schema'], item['schema']);
+      expect(group['deprecated'], true);
+      final configured = await report([
+        ...args,
+        '--cache-key',
+        'Book=id',
+        'read.graphql',
+      ]);
+      final keyed = configured['cacheAudit'] as Map<String, Object?>;
+      expect(keyed['adviceCount'], 0);
+      expect(keyed['deprecatedKeys'], [
+        {
+          'type': 'Book',
+          'field': 'id',
+          'policy': 'configured',
+          'scalar': 'Barcode',
+          'deprecated': true,
+          'schema': item['schema'],
+        },
+      ]);
+      final opted = await report([
+        ...args,
+        '--cache-key',
+        'Book=',
+        'read.graphql',
+      ]);
+      expect(opted['cacheAudit'], isNot(contains('deprecatedKeys')));
+      file('schema.graphql').writeAsStringSync(_schema);
+      final risksOnly = await report(strict);
+      expect(risksOnly['status'], 'valid');
+      expect((risksOnly['cacheAudit'] as Map<String, Object?>)['riskCount'], 3);
+    },
+  );
+
+  test(
+    'operation report counts paths once, keeps every reader, writer and stream',
+    () async {
+      file('schema.graphql').writeAsStringSync('''
+scalar Barcode
+type Query { book: Book }
+type Mutation { edit: Book }
+type Subscription { changed: Book }
+type Book { id: Barcode isbn: String title: String }
+''');
+      file('read.graphql').writeAsStringSync('''
+query Read { a: book { title } a: book { title } b: book { title } }
+query Selected { book { id } }
+query Again { book { title } }
+mutation Write { edit { title } }
+subscription Watch { changed { title } }
+''');
+      const args = [..._config, '--cache-operations', '--group-cache'];
+      final text = await cli(dir, ['validate', ...args]);
+      expect(text.exitCode, 0);
+      expect(text.stderr, contains('query Read (×2)'));
+      expect(text.stderr, contains('mutation Write'));
+      expect(text.stderr, contains('subscription Watch'));
+      final result = await report(args);
+      final audit = result['cacheAudit'] as Map<String, Object?>;
+      expect(audit['adviceCount'], 5);
+      final key =
+          (audit['keys'] as List<Object?>).single as Map<String, Object?>;
+      expect(key['policy'], 'candidate');
+      expect(
+        key['operations'],
+        unorderedEquals([
+          {'operation': 'Read', 'kind': 'query', 'count': 2},
+          {'operation': 'Selected', 'kind': 'query', 'count': 1},
+          {'operation': 'Again', 'kind': 'query', 'count': 1},
+          {'operation': 'Write', 'kind': 'mutation', 'count': 1},
+          {'operation': 'Watch', 'kind': 'subscription', 'count': 1},
+        ]),
+      );
+      for (final (policy, field, expected) in [
+        ('[isbn]', 'isbn', 'configured'),
+        ('[]', 'id', 'disabled'),
+      ]) {
+        file('api.fetch_quest.yaml').writeAsStringSync(
+          '${_manifest}cache_keys: {Book: $policy}\nadd_cache_keys: true\n',
+        );
+        final configured = await report([
+          ...args,
+          '--fail-on-cache-risk',
+          '--fail-on-cache-advice',
+        ]);
+        final keyed = configured['cacheAudit'] as Map<String, Object?>;
+        final row =
+            (keyed['keys'] as List<Object?>).single as Map<String, Object?>;
+        expect(row['policy'], expected);
+        expect(row['field'], field);
+        expect(row['operations'], key['operations']);
+      }
+      file('read.graphql').writeAsStringSync('query Broken { missing }');
+      final failure = await report(args, 1);
+      expect(failure['status'], 'invalid');
+      expect(failure['cacheAudit'], isNull);
+      for (final flag in ['--cache-operations', '--fail-on-cache-advice']) {
+        expect((await cli(dir, ['generate', ..._config, flag])).exitCode, 64);
+      }
+    },
+  );
+
+  test(
+    'deprecated default key reports safe converted SDL coordinates',
+    () async {
+      final snapshot = file('token=private-token.json')
+        ..writeAsStringSync('''
+{"__schema":{"queryType":{"name":"Query"},"directives":[],"types":[
+ {"kind":"OBJECT","name":"Query","interfaces":[],"fields":[{"name":"book","args":[],"type":{"name":"Book"},"isDeprecated":false}]},
+ {"kind":"OBJECT","name":"Book","interfaces":[],"fields":[
+   {"name":"id","args":[],"type":{"name":"ID"},"isDeprecated":true,"deprecationReason":"private-token"},
+   {"name":"title","args":[],"type":{"name":"String"},"isDeprecated":false}
+ ]}
+]}}
+''');
+      file('read.graphql').writeAsStringSync('query Read { book { title } }');
+      final args = [
+        '--schema',
+        snapshot.absolute.path,
+        '--add-cache-keys',
+        '--cache-operations',
+        'read.graphql',
+      ];
+      final result = await report(args);
+      final audit = result['cacheAudit'] as Map<String, Object?>;
+      final key =
+          (audit['deprecatedKeys'] as List<Object?>).single
+              as Map<String, Object?>;
+      expect(key['policy'], 'default');
+      expect(key['schema'], {
+        'convertedSdl': true,
+        'line': greaterThan(0),
+        'column': greaterThan(0),
+      });
+      final text = await cli(dir, ['validate', ...args]);
+      expect(text.stderr, contains('(converted SDL)'));
+      expect(text.stderr, contains('deprecated cache key'));
     },
   );
 

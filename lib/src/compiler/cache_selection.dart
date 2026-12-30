@@ -35,6 +35,34 @@ typedef CacheKeyAdvice = ({
   bool conflict,
 });
 
+/// One key declaration per response path, concrete object type and field.
+///
+/// `kind` is query, mutation or subscription. The response `path` follows
+/// [CacheSelectionRisk]. A `default` policy uses an ID, Int or String `id`.
+/// A `configured` field comes from an explicit key list. A `candidate` is
+/// an unconfigured custom scalar `id`. An empty list marks either kind of
+/// eligible `id` as `disabled`. A key can already be present in the response.
+/// An additional `shared` row identifies a deprecated interface ID selected
+/// directly through an interface, including one added by the generator.
+///
+/// Positions are one-based and point to the schema field name. When
+/// `convertedSdl` is true, `file` names the introspection snapshot and the
+/// position refers to the converted SDL. Deprecation reasons are omitted.
+typedef CacheKeyUsage = ({
+  String operation,
+  String kind,
+  String path,
+  String type,
+  String field,
+  String scalar,
+  String policy,
+  bool deprecated,
+  String file,
+  int line,
+  int column,
+  bool convertedSdl,
+});
+
 const _typeNameField = FieldDefinitionNode(
   name: NameNode(value: '__typename'),
   type: NamedTypeNode(name: NameNode(value: 'String'), isNonNull: true),
@@ -47,6 +75,7 @@ final class _CachePolicy {
     required this.add,
     required this.checkKeys,
     required this.advise,
+    required this.trackUsage,
   }) {
     for (final MapEntry(key: type, value: fields) in overrides.entries) {
       if (!scalarName.hasMatch(type) ||
@@ -78,9 +107,24 @@ final class _CachePolicy {
   final bool add;
   final bool checkKeys;
   final bool advise;
+  final bool trackUsage;
   final reserved = <String>{};
   final risks = <(String, String, String), CacheSelectionRisk>{};
   final advice = <(String, String, String), CacheKeyAdvice>{};
+  final usage = <(String, String, String), CacheKeyUsage>{};
+  // One definition can be reached from thousands of response paths. Keep
+  // schema metadata and directive scans proportional to declarations.
+  final declarations =
+      Map<
+        FieldDefinitionNode,
+        ({
+          bool deprecated,
+          String file,
+          int line,
+          int column,
+          bool convertedSdl,
+        })
+      >.identity();
   int _expandedLength = 0;
 
   // A single alias can be repeated in every descendant's path. Likewise,
@@ -103,18 +147,28 @@ final class _CachePolicy {
     return schema.isScalar(name) ? name : null;
   }
 
+  // Classify the declaration before applying a configured key or opt-out.
+  ({String scalar, bool custom})? _id(String type) {
+    final scalar = _keyScalar(type, 'id');
+    if (scalar == null) return null;
+    if (const {'ID', 'Int', 'String'}.contains(scalar)) {
+      return (scalar: scalar, custom: false);
+    }
+    if (schema.isCustomScalar(scalar)) {
+      return (scalar: scalar, custom: true);
+    }
+    return null;
+  }
+
   List<String> keys(String type) {
     if (overrides[type] case final fields?) return fields;
-    if (const {'ID', 'Int', 'String'}.contains(_keyScalar(type, 'id'))) {
-      return const ['id'];
-    }
-    return const [];
+    return _id(type)?.custom == false ? const ['id'] : const [];
   }
 
   String? customId(String type) {
     if (overrides.containsKey(type)) return null;
-    final scalar = _keyScalar(type, 'id');
-    return scalar != null && schema.isCustomScalar(scalar) ? scalar : null;
+    final id = _id(type);
+    return id != null && id.custom ? id.scalar : null;
   }
 }
 
@@ -130,6 +184,69 @@ extension on _OperationCompiler {
     _cacheCost += count;
     if (_cacheCost > 1000000) {
       fail('Operation exceeds 1000000 expanded cache selections.');
+    }
+  }
+
+  void _recordKeyUsage(String type, String path, {bool shared = false}) {
+    final cache = this.cache!;
+    void record(String key, String scalar, String policy) {
+      final id = (path, type, key);
+      if (cache.usage.containsKey(id)) return;
+      final field = schema.fields[type]![key]!;
+      final declaration = cache.declarations.putIfAbsent(field, () {
+        final position = sourcePosition(field.name);
+        cache.chargeText(
+          type.length +
+              key.length +
+              scalar.length +
+              policy.length +
+              position.file.length,
+        );
+        return (
+          deprecated: schema.isDeprecated(field.directives),
+          file: position.file,
+          line: position.line,
+          column: position.column,
+          convertedSdl: position.convertedSdl,
+        );
+      });
+      if (shared && !declaration.deprecated) return;
+      cache.chargeText(_operation.length + _kind.length + path.length);
+      cache.usage[id] = (
+        operation: _operation,
+        kind: _kind,
+        path: path,
+        type: type,
+        field: key,
+        scalar: scalar,
+        policy: policy,
+        deprecated: declaration.deprecated,
+        file: declaration.file,
+        line: declaration.line,
+        column: declaration.column,
+        convertedSdl: declaration.convertedSdl,
+      );
+    }
+
+    final fields = cache.overrides[type];
+    if (fields != null && fields.isNotEmpty) {
+      _chargeCache(fields.length);
+      for (final key in fields) {
+        record(key, cache._keyScalar(type, key)!, 'configured');
+      }
+      return;
+    }
+    if (cache._id(type) case final id?) {
+      final policy = id.custom ? 'candidate' : 'default';
+      record(
+        'id',
+        id.scalar,
+        shared
+            ? 'shared'
+            : fields == null
+            ? policy
+            : 'disabled',
+      );
     }
   }
 
@@ -263,10 +380,27 @@ extension on _OperationCompiler {
 
     final members = schema.sortedPossibleTypes(type);
     _chargeCache(members.length);
+    if (policy.trackUsage) {
+      for (final member in members) {
+        _recordKeyUsage(member, path);
+      }
+    }
     if (policy.advise) {
       for (final member in members) {
         if (policy.customId(member) case final scalar?) {
           checkKey(member, 'id', suggestedScalar: scalar);
+        }
+      }
+    }
+    // Interface fields can be deprecated independently of their concrete
+    // implementations. Include the declaration used by an explicit selection.
+    if (policy.trackUsage) {
+      for (final field in grouped.fields['id'] ?? const <_Occurrence>[]) {
+        if (field.node.name.value == 'id' &&
+            field.node.alias == null &&
+            field.node.arguments.isEmpty &&
+            _abstract(field.owner)) {
+          _recordKeyUsage(field.owner, path, shared: true);
         }
       }
     }
@@ -278,7 +412,12 @@ extension on _OperationCompiler {
         policy.keys(type).isNotEmpty &&
         !grouped.fields.containsKey('id') &&
         members.every((member) => policy.keys(member).contains('id'));
-    if (commonId) checkKey(type, 'id');
+    if (commonId) {
+      if (policy.trackUsage && policy.add) {
+        _recordKeyUsage(type, path, shared: true);
+      }
+      checkKey(type, 'id');
+    }
     for (final member in members) {
       for (final key in policy.keys(member)) {
         if (commonId && key == 'id') continue;

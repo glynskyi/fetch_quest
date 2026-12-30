@@ -75,7 +75,8 @@ jobs:
           test/adapter_test.dart test/readings_test.dart test/watch_query_test.dart
           test/recovery_test.dart test/temporal_test.dart test/temporal_adapter_test.dart
           test/mutation_outcome_test.dart test/delayed_reconciliation_test.dart
-          test/cache_test.dart test/cache_selection_test.dart test/multiplex_test.dart
+          test/cache_test.dart test/cache_key_usage_test.dart
+          test/cache_selection_test.dart test/multiplex_test.dart
           test/delayed_read_example_test.dart test/reconciliation_close_test.dart
           test/retry_after_test.dart test/equality_test.dart
           test/migration_test.dart test/http_options_test.dart test/partial_data_test.dart
@@ -120,6 +121,8 @@ jobs:
       - run: dart run example/authenticated.dart
       - run: dart run example/session_switch.dart
       - run: dart run fetch_quest validate --schema example/schema.graphql --add-cache-keys --group-cache --fail-on-cache-risk example/cache.graphql
+      - run: dart run fetch_quest validate --cache-operations --json --add-cache-keys --schema example/cache_union/schema.graphql example/cache_union/shelf.graphql
+      - run: dart run fetch_quest validate --cache-operations --json --add-cache-keys --cache-key Book=isbn --cache-key Preview= --fail-on-cache-risk --fail-on-cache-advice --schema example/cache_union/schema.graphql example/cache_union/shelf.graphql
       - run: dart run example/cache.dart
       - run: dart run example/multiplex.dart
       - run: dart run example/mutation_outcome.dart

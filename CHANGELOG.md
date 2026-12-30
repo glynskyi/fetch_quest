@@ -1,3 +1,10 @@
+## 0.0.30
+
+- [Find every operation affected by a cache key](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#find-operations-by-cache-key) with `validate --cache-operations` or the Dart `onCacheKeyUsage` callback. Review queries, mutations and subscriptions together, including keys already selected and explicit opt-outs.
+- Cache advice now points to the schema field and identifies deprecated IDs. The audit also reports deprecated keys in the active policy, even when automatic insertion clears the missing selections. Validation metadata warnings shorten unsafe paths in text and JSON.
+- Add `--fail-on-cache-advice` to CI to require review of missing custom scalar IDs. The existing `--fail-on-cache-risk` check keeps its behavior.
+- [Try the union example](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md#review-both-sides-of-a-union-update) and use [fetch_quest_builder 0.0.24](https://pub.dev/packages/fetch_quest_builder/versions/0.0.24) for build_runner.
+
 ## 0.0.29
 
 - Point cache findings at the selection that needs the field when operations merge conditional branches. Redact unsafe schema paths in successful JSON metadata warnings as well as errors.

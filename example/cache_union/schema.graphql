@@ -1,0 +1,24 @@
+scalar Barcode
+
+type Book {
+  id: Barcode! @deprecated(reason: "Use isbn instead")
+  isbn: String!
+  title: String!
+  pinned: Boolean!
+}
+
+type Preview {
+  "Unique only within this response."
+  id: ID!
+  excerpt: String!
+}
+
+union ShelfEntry = Book | Preview
+
+type Query {
+  shelf: [ShelfEntry!]!
+}
+
+type Mutation {
+  clearPins: [ShelfEntry!]!
+}

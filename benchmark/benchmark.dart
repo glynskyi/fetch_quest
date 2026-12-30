@@ -106,6 +106,7 @@ void _measureCompiler(
       documents: documents,
       onCacheRisk: (_) => count++,
       onCacheKeyAdvice: (_) => count++,
+      onCacheKeyUsage: (_) => count++,
     );
     return count;
   }

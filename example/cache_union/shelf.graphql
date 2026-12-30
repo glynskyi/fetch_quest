@@ -1,0 +1,12 @@
+fragment ShelfCard on ShelfEntry {
+  ... on Book { title pinned }
+  ... on Preview { excerpt }
+}
+
+query ReadShelf {
+  shelf { ...ShelfCard }
+}
+
+mutation ClearPins {
+  clearPins { ...ShelfCard }
+}

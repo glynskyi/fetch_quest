@@ -307,8 +307,20 @@ cache_keys:
               Stream.fromIterable(assets.keys.where(pattern.matches)),
         );
         final advice = <CacheKeyAdvice>[];
-        project.validate(onCacheKeyAdvice: advice.add);
+        final usage = <CacheKeyUsage>[];
+        project.validate(
+          onCacheKeyAdvice: advice.add,
+          onCacheKeyUsage: usage.add,
+        );
         expect(advice.single.type, 'Author');
+        expect(usage.map((u) => (u.type, u.field, u.policy)), [
+          ('Author', 'id', 'candidate'),
+          (
+            'Book',
+            keys == '[title]' ? 'title' : 'id',
+            keys == '[]' ? 'disabled' : 'configured',
+          ),
+        ]);
       }
     },
   );
@@ -423,6 +435,9 @@ fragment Keys on Book { id }''';
     final wire = _wire(document, schema: schema);
     expect(wire, contains('... on A { id }'));
     expect(wire, isNot(contains('... on B')));
+    final usage = <CacheKeyUsage>[];
+    validate(schema: schema, document: document, onCacheKeyUsage: usage.add);
+    expect((usage.single.path, usage.single.type), ('Read.parent.child', 'A'));
   });
 
   test('reports conflicts through fragments without argument values', () {
@@ -512,31 +527,35 @@ fragment Keys on Book { id }''';
     ]) {
       final risks = <CacheSelectionRisk>[];
       final advice = <CacheKeyAdvice>[];
+      final usage = <CacheKeyUsage>[];
       expect(
         () => validate(
           schema: _customIds,
           document: 'query Read { book { title } } $invalid',
           onCacheRisk: risks.add,
           onCacheKeyAdvice: advice.add,
+          onCacheKeyUsage: usage.add,
         ),
         throwsFormatException,
       );
       expect(risks, isEmpty);
       expect(advice, isEmpty);
+      expect(usage, isEmpty);
     }
   });
 
-  test('bounds repeated scalar names before returning advice', () {
+  test('bounds repeated scalar names before returning detailed advice', () {
     final scalar = 'T' * 32768;
     final fields = List.generate(513, (i) => 'x$i: book { title }');
-    final advice = <CacheKeyAdvice>[];
+
+    final reports = <Object>[];
     expect(
       () => validate(
         schema:
             'scalar $scalar type Query { book: Book } '
             'type Book { id: $scalar title: String }',
         document: 'query Read { ${fields.join(' ')} }',
-        onCacheKeyAdvice: advice.add,
+        onCacheKeyAdvice: reports.add,
       ),
       throwsA(
         isA<FormatException>().having(
@@ -546,7 +565,7 @@ fragment Keys on Book { id }''';
         ),
       ),
     );
-    expect(advice, isEmpty);
+    expect(reports, isEmpty);
   });
 
   test('bounds alias expansion before returning any findings', () {
@@ -554,8 +573,14 @@ fragment Keys on Book { id }''';
     final nested = List.generate(520, (i) => 'x$i: author { title }');
     final query = 'query Read { $alias: book { ${nested.join(' ')} } }';
     final risks = <CacheSelectionRisk>[];
+    final usage = <CacheKeyUsage>[];
     expect(
-      () => validate(schema: _schema, document: query, onCacheRisk: risks.add),
+      () => validate(
+        schema: _schema,
+        document: query,
+        onCacheRisk: risks.add,
+        onCacheKeyUsage: usage.add,
+      ),
       throwsA(
         isA<FormatException>().having(
           (error) => error.message,
@@ -565,6 +590,7 @@ fragment Keys on Book { id }''';
       ),
     );
     expect(risks, isEmpty);
+    expect(usage, isEmpty);
     expect(
       () => generate(schema: _schema, document: query, addCacheKeys: true),
       throwsFormatException,

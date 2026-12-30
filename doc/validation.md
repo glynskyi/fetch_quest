@@ -112,9 +112,8 @@ If `conflict` is true, rename the alias or remove the incompatible selection
 before enabling automatic keys. Generation refuses conflicting additions.
 
 `--audit-cache` is advisory. `--fail-on-cache-risk` runs the audit and exits
-with code 1 and status `cacheRisk` for missing selections. When both strict
-audits fail, status `scalarRisk` takes precedence and both audit results are
-available. Run the scalar-only commands when piping results into the scalar
+with code 1 and status `cacheRisk` for missing required selections. The
+[advice check](#enforce-cache-policy-in-ci) is independent. Run the scalar-only commands when piping results into the scalar
 helper examples. An invalid document returns a null `cacheAudit` when requested.
 Without a cache audit flag, the report omits the key.
 
@@ -144,7 +143,9 @@ Adding the field can still conflict with another member's response shape.
 In that case, choose compatible keys or explicitly opt out for that type.
 
 In detailed JSON, `cacheAudit` includes `adviceCount` and `advice` when there
-are suggestions. Each item has the finding fields plus `scalar`. In Dart,
+are suggestions. Each item has the finding fields plus `scalar`, `deprecated`
+and `schema`. The top-level position identifies the operation selection.
+The nested position points to the field name in the schema. In Dart,
 pass `onCacheKeyAdvice` to the same validation functions as `onCacheRisk`.
 Suggestions alone never trigger `--fail-on-cache-risk`. A project with zero
 risks can still need a store policy. See the [mixed-client example](cache.md#roll-out-a-custom-scalar-id).
@@ -162,9 +163,73 @@ an audit. It works with `--config`, `--fail-on-cache-risk` and scalar audits.
 Grouped JSON always includes `riskCount`, `groups`, `adviceCount` and
 `adviceGroups` inside `cacheAudit`. Each group contains `type`, `field`,
 `count`, `conflictCount` and up to three detailed `examples` with source
-positions. Advice groups also include `scalar`. When the first conflict
+positions. Advice groups also include `scalar`, `deprecated` and `schema`. When the first conflict
 occurs after the third example, its location replaces the last sample.
 Omit `--group-cache` and use `--audit-cache` to see every path.
+
+### Find operations by cache key
+
+```sh
+dart run fetch_quest validate --cache-operations --group-cache --json --add-cache-keys --schema example/cache_union/schema.graphql example/cache_union/shelf.graphql
+```
+
+This [union example](cache.md#review-both-sides-of-a-union-update) lists
+`ReadShelf` and `ClearPins` for both `Book.id` and `Preview.id`.
+The deprecated `Book.id` returns a custom scalar. The query and mutation
+need a replacement policy even though automatic selection leaves zero
+required fields missing.
+
+`--cache-operations` enables the cache audit and adds `cacheAudit.keys`.
+Each entry identifies a `type`, `field`, `scalar` and `policy`. Its
+`operations` list names every affected `operation`, its `kind` (query,
+mutation or subscription) and the `count` of distinct response paths.
+Two aliases count twice. Merged selections at the same path count once.
+The three-example limit on grouped findings doesn't limit this list.
+
+| Policy | Meaning |
+| --- | --- |
+| `default` | Selectable `id` of type `ID`, `Int` or `String` |
+| `configured` | Field listed in an explicit key policy |
+| `candidate` | Custom scalar `id` without an explicit policy, even if already selected |
+| `disabled` | Eligible `id` with an explicit empty key list |
+| `shared` | Deprecated ID selected directly through an interface, including one inserted automatically |
+
+The list describes the schema fields available on nested objects. An entry
+doesn't guarantee that the server returned a value or the store used it.
+The report excludes root fields and `__typename`. Use `findings` or `groups`
+to check for missing required selections.
+
+Each key includes a `deprecated` boolean and a `schema` object containing a
+safe file label when available, plus one-based `line` and `column`. For an
+introspection snapshot, `schema.convertedSdl: true` means the coordinates
+refer to the converted SDL. The audit omits the deprecation reason.
+When an active default, configured or shared key is deprecated, even a
+regular `--audit-cache` includes its definition in `cacheAudit.deprecatedKeys`.
+An unconfigured candidate or an opt-out alone does not count as an active key.
+
+In Dart, pass `onCacheKeyUsage` to `validate`, `validateSources` or
+`FetchQuestProject.validate` for a `CacheKeyUsage` record per path and key.
+These records arrive before the cache risk and advice callbacks. Combine
+them by type and field to attach the schema declaration to a finding.
+
+### Enforce cache policy in CI
+
+```sh
+dart run fetch_quest validate --config lib/api.fetch_quest.yaml --group-cache --fail-on-cache-risk --fail-on-cache-advice --json
+```
+
+Use either check independently or enable both. Each implies a cache audit.
+
+| Flag | Exit 1 when | Status |
+| --- | --- | --- |
+| `--fail-on-cache-risk` | Required selections are missing or conflict | `cacheRisk` |
+| `--fail-on-cache-advice` | A custom ID suggestion still needs review | `cacheAdvice` |
+
+Deprecation alone leaves both checks successful. Review the store policy
+before accepting an ID. If an object should stay embedded, configure an
+empty list for its concrete type. When several checks fail, the status order
+is `scalarRisk`, `cacheRisk`, then `cacheAdvice`. All requested audits are
+available in the JSON report. These flags never modify generated output.
 
 ## Find an obsolete scalar mapping
 

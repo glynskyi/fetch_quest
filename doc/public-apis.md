@@ -223,8 +223,8 @@ including introspection. Prefer replay for repeat runs.
 bash tool/public_apis/run.sh
 ```
 
-The runner creates a new temporary consumer with `fetch_quest` 0.0.29 and
-`fetch_quest_builder` 0.0.23 and prints its path. Review
+The runner creates a new temporary consumer with `fetch_quest` 0.0.30 and
+`fetch_quest_builder` 0.0.24 and prints its path. Review
 `tool/public_apis/cases.json` for the endpoints, exact operations, variables,
 probe paths and service-specific headers. Public services can change data,
 schemas and availability. Run sparingly. The registry permits only named

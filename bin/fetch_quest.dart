@@ -19,9 +19,9 @@ Usage:
   dart run fetch_quest fetch-schema --endpoint <url> --output <schema.json> [--token-env <name>] [--header-env Name=ENV_NAME] [--timeout-seconds <seconds>]
   dart run fetch_quest import-schema --input <snapshot.json> --output <schema.graphqls> [--check]
   dart run fetch_quest generate --config <name>.fetch_quest.yaml [--check]
-  dart run fetch_quest validate --config <name>.fetch_quest.yaml [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk] [--audit-cache] [--group-cache] [--fail-on-cache-risk]
+  dart run fetch_quest validate --config <name>.fetch_quest.yaml [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk] [--audit-cache] [--group-cache] [--cache-operations] [--fail-on-cache-risk] [--fail-on-cache-advice]
   dart run fetch_quest generate --schema <file> --output <file> [--scalars <yaml>] [--unknown-enums reject|preserve] [--allow-deprecated-implementations] [--add-cache-keys] [--cache-key Type=field,...] [--check] <operations...>
-  dart run fetch_quest validate --schema <file> [--scalars <yaml>] [--allow-deprecated-implementations] [--add-cache-keys] [--cache-key Type=field,...] [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk] [--audit-cache] [--group-cache] [--fail-on-cache-risk] <operations...>
+  dart run fetch_quest validate --schema <file> [--scalars <yaml>] [--allow-deprecated-implementations] [--add-cache-keys] [--cache-key Type=field,...] [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk] [--audit-cache] [--group-cache] [--cache-operations] [--fail-on-cache-risk] [--fail-on-cache-advice] <operations...>
 
   --endpoint             HTTPS GraphQL endpoint. HTTP only on loopback.
   --token-env            Read a bearer token from this environment variable.
@@ -31,7 +31,9 @@ Usage:
   --cache-key            Override an object key, e.g. Book=isbn,edition. Repeat per type.
   --audit-cache          Report missing cache selections and custom ID advice.
   --group-cache          Audit by type and field, with counts and examples.
+  --cache-operations     List operations by cache key, including opt-outs.
   --fail-on-cache-risk   Run the cache audit and exit 1 if it finds any risks.
+  --fail-on-cache-advice Exit 1 for unresolved custom ID advice.
   --json                 Write a versioned validation report to stdout.
   --group-scalars        Audit and show counts and example paths per scalar.
   --audit-scalars        List nullable mapped inputs that accept a null encoder result.
@@ -87,6 +89,8 @@ Future<void> main(List<String> arguments) async {
         ..addFlag('audit-scalars', negatable: false)
         ..addFlag('audit-cache', negatable: false)
         ..addFlag('group-cache', negatable: false)
+        ..addFlag('cache-operations', negatable: false)
+        ..addFlag('fail-on-cache-advice', negatable: false)
         ..addFlag('fail-on-cache-risk', negatable: false)
         ..addFlag('fail-on-scalar-risk', negatable: false),
     )
@@ -142,6 +146,8 @@ Future<void> main(List<String> arguments) async {
         'audit-scalars',
         'audit-cache',
         'group-cache',
+        'cache-operations',
+        'fail-on-cache-advice',
         'fail-on-cache-risk',
         'fail-on-scalar-risk',
       };
@@ -265,6 +271,7 @@ Future<void> main(List<String> arguments) async {
         report.inputPaths = project.inputPaths;
         final summary = project.validate(
           onWarning: report.warning,
+          onCacheKeyUsage: report.onCacheKeyUsage,
           onCacheRisk: report.onCacheRisk,
           onCacheKeyAdvice: report.onCacheKeyAdvice,
           onScalarRisk: report.audit(
@@ -343,6 +350,7 @@ void _run(
       documents: documents,
       schemaName: schemaPath,
       onWarning: report.warning,
+      onCacheKeyUsage: report.onCacheKeyUsage,
       onCacheRisk: report.onCacheRisk,
       onCacheKeyAdvice: report.onCacheKeyAdvice,
       onScalarRisk: report.audit(config, scalars.scalarMappingLocation),

@@ -37,6 +37,34 @@ _Json _snapshot(List<_Json> types, [List<_Json> directives = const []]) => {
 };
 
 void main() {
+  test('cache key positions refer to the field name in converted SDL', () {
+    final source = jsonEncode(
+      _snapshot([
+        _object('Read', [_field('book', _ref('Book'))]),
+        _object('Book', [
+          _field('id', _ref('ID'))
+            ..['description'] = 'Private description'
+            ..['isDeprecated'] = true
+            ..['deprecationReason'] = 'Private reason',
+        ]),
+      ]),
+    );
+    final usage = <CacheKeyUsage>[];
+    validateSources(
+      schemaName: 'books.json',
+      schema: source,
+      documents: {'read.graphql': 'query Read { book { id } }'},
+      onCacheKeyUsage: usage.add,
+    );
+    final key = usage.single;
+    expect(key.convertedSdl, isTrue);
+    expect(key.file, 'books.json');
+    expect(key.deprecated, isTrue);
+    expect(key.toString(), isNot(contains('Private')));
+    final lines = importIntrospection(source).sdl.split('\n');
+    expect(lines[key.line - 1].substring(key.column - 1), startsWith('id: ID'));
+  });
+
   test(
     'imports both response shapes, preserves roots and sorts definitions',
     () {

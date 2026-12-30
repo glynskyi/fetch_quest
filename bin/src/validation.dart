@@ -6,6 +6,8 @@ import 'package:fetch_quest/generator.dart';
 import 'package:fetch_quest/src/validation_failure.dart';
 import 'package:path/path.dart' as p;
 
+part 'cache_report.dart';
+
 typedef ScalarLocation = ({int line, int column})? Function(String name);
 
 /// Collects only the diagnostics needed by the selected output format.
@@ -13,9 +15,7 @@ final class ValidationReport {
   ValidationReport(ArgResults command, this._warn)
     : json = command.flag('json'),
       _group = command.flag('group-scalars'),
-      _auditCache = command.flag('audit-cache'),
-      _groupCache = command.flag('group-cache'),
-      _strictCache = command.flag('fail-on-cache-risk'),
+      _cache = _CacheReport.from(command, _warn),
       _strict = command.flag('fail-on-scalar-risk'),
       _requested = command.flag('audit-scalars');
 
@@ -25,55 +25,11 @@ final class ValidationReport {
   final bool _group;
   final bool _strict;
   final bool _requested;
-  final bool _auditCache;
-  final bool _groupCache;
-  final bool _strictCache;
-  bool get _checkCache => _auditCache || _groupCache || _strictCache;
-  final _cacheFindings = <CacheSelectionRisk>[];
-  final _advice = <CacheKeyAdvice>[];
-  final _cacheGroups = <(String, String), _CacheGroup>{};
-  final _adviceGroups = <(String, String), _CacheGroup>{};
-  var _cacheRisks = 0;
-  var _adviceCount = 0;
+  final _CacheReport? _cache;
 
-  void Function(CacheSelectionRisk)? get onCacheRisk =>
-      _checkCache ? _recordCache : null;
-
-  void Function(CacheKeyAdvice)? get onCacheKeyAdvice =>
-      _checkCache ? _recordAdvice : null;
-
-  void _recordAdvice(CacheKeyAdvice item) {
-    _adviceCount++;
-    if (_groupCache) {
-      (_adviceGroups[(item.type, item.field)] ??= _CacheGroup(
-        item.scalar,
-      )).add(_selection(item));
-    } else if (json) {
-      _advice.add(item);
-    } else {
-      _warn(
-        '${_location(_selection(item))} ${_review(item.type, item.scalar, item.conflict)}',
-      );
-    }
-  }
-
-  void _recordCache(CacheSelectionRisk risk) {
-    _cacheRisks++;
-    if (_groupCache) {
-      (_cacheGroups[(risk.type, risk.field)] ??= _CacheGroup()).add(risk);
-      return;
-    }
-    if (json) {
-      _cacheFindings.add(risk);
-      return;
-    }
-    final advice = risk.conflict
-        ? 'Rename the conflicting alias or remove incompatible arguments.'
-        : 'Select ${risk.field} unconditionally or enable add_cache_keys.';
-    _warn(
-      '${_location(risk)} (${risk.type}) needs ${risk.field} for caching. $advice',
-    );
-  }
+  void Function(CacheSelectionRisk)? get onCacheRisk => _cache?.risk;
+  void Function(CacheKeyAdvice)? get onCacheKeyAdvice => _cache?.advice;
+  void Function(CacheKeyUsage)? get onCacheKeyUsage => _cache?.usage;
 
   bool get _audit => _requested || _strict || _group;
 
@@ -83,20 +39,20 @@ final class ValidationReport {
   var _risks = 0;
 
   void warning(String message) {
+    // Strip the schema path on every validation outcome. A path containing
+    // ": " can itself start with another input's name.
+    String? prefix;
+    for (final path in inputPaths) {
+      if (message.startsWith('$path: ') &&
+          (prefix == null || path.length > prefix.length)) {
+        prefix = path;
+      }
+    }
+    if (prefix != null) {
+      message =
+          '${_safeFile(prefix) ?? 'schema'}${message.substring(prefix.length)}';
+    }
     if (json) {
-      // Strip the schema path on every JSON outcome. A path containing
-      // ": " can itself start with another input's name.
-      String? prefix;
-      for (final path in inputPaths) {
-        if (message.startsWith('$path: ') &&
-            (prefix == null || path.length > prefix.length)) {
-          prefix = path;
-        }
-      }
-      if (prefix != null) {
-        message =
-            '${_safeFile(prefix) ?? 'schema'}${message.substring(prefix.length)}';
-      }
       _warnings.add(message);
     } else {
       _warn(message);
@@ -149,14 +105,9 @@ final class ValidationReport {
   }
 
   void finish(ValidationSummary summary) {
-    final status = switch ((
-      _strict && _risks > 0,
-      _strictCache && _cacheRisks > 0,
-    )) {
-      (true, _) => 'scalarRisk',
-      (false, true) => 'cacheRisk',
-      (false, false) => 'valid',
-    };
+    final status = _strict && _risks > 0
+        ? 'scalarRisk'
+        : _cache?.status ?? 'valid';
     if (status != 'valid') exitCode = 1;
     if (json) {
       _writeJson(status, summary: summary);
@@ -171,35 +122,13 @@ final class ValidationReport {
         'Consider rejectNullEncoding: true for $scalar.',
       );
     }
-    for (final group in _cacheGroups.values.followedBy(_adviceGroups.values)) {
-      final risk = group.examples.first;
-      final conflicts = group.conflicts == 0
-          ? ''
-          : ', ${count(group.conflicts, 'conflict')}';
-      final label = group.scalar == null
-          ? '${risk.type}.${risk.field} missing'
-          : '${risk.type}.${risk.field} needs review';
-      final hint = group.scalar != null
-          ? _review(risk.type, group.scalar!, group.conflicts > 0)
-          : group.conflicts > 0
-          ? 'Resolve conflicting selections before adding keys.'
-          : 'Select ${risk.field} unconditionally or enable add_cache_keys.';
-      _warn(
-        '$label at ${count(group.count, 'path')}$conflicts. $hint '
-        'Examples: ${group.examples.map(_location).join(', ')}.',
-      );
-    }
+    _cache?.printWarnings();
     stdout.writeln(
       'Validated ${count(summary.operationCount, 'operation')} and '
       '${count(summary.fragmentCount, 'fragment')} in '
       '${count(summary.documentCount, 'file')}.',
     );
-    if (_checkCache) {
-      final review = _adviceCount == 0
-          ? ''
-          : ', ${count(_adviceCount, 'custom ID')} to review';
-      stdout.writeln('Cache audit: ${count(_cacheRisks, 'risk')}$review.');
-    }
+    if (_cache case final cache?) stdout.writeln(cache.summary);
     if (_audit) stdout.writeln('Scalar audit: ${count(_risks, 'risk')}.');
   }
 
@@ -228,12 +157,8 @@ final class ValidationReport {
     // Keep the compact records until validation succeeds. Convert each one
     // on demand, without building a second list or a report-sized String.
     Object encodeRisk(Object? value) {
-      if (value is CacheSelectionRisk) return _detail(value);
-      if (value is CacheKeyAdvice) {
-        return {..._detail(_selection(value)), 'scalar': value.scalar};
-      }
-      if (value is _CacheGroup) return value.toJson();
-      final risk = value as ScalarEncodingRisk;
+      if (value is! ScalarEncodingRisk) return _cache!.encode(value);
+      final risk = value;
       return {...mapping(risk.scalar), ..._position(risk.path)};
     }
 
@@ -259,23 +184,8 @@ final class ValidationReport {
               'documentCount': summary.documentCount,
             },
       'metadataWarnings': _warnings,
-      if (_checkCache)
-        'cacheAudit': summary == null
-            ? null
-            : {
-                'riskCount': _cacheRisks,
-                if (_groupCache)
-                  'groups': _cacheGroups.values.toList()
-                else
-                  'findings': _cacheFindings,
-                if (_adviceCount > 0 || _groupCache) ...{
-                  'adviceCount': _adviceCount,
-                  if (_groupCache)
-                    'adviceGroups': _adviceGroups.values.toList()
-                  else
-                    'advice': _advice,
-                },
-              },
+      if (_cache case final cache?)
+        'cacheAudit': summary == null ? null : cache.toJson(),
       'scalarAudit': !_audit || summary == null
           ? null
           : {
@@ -356,68 +266,4 @@ final class _Group {
     count++;
     if (paths.length < 3) paths.add(path);
   }
-}
-
-CacheSelectionRisk _selection(CacheKeyAdvice item) => (
-  type: item.type,
-  field: item.field,
-  operation: item.operation,
-  path: item.path,
-  file: item.file,
-  line: item.line,
-  column: item.column,
-  conflict: item.conflict,
-);
-
-String _location(CacheSelectionRisk risk) =>
-    '${_safeFile(risk.file) ?? 'document'}:${risk.line}:${risk.column}: ${risk.path}';
-
-String _review(String type, String scalar, bool conflict) {
-  // A GraphQL name can be a YAML boolean or null.
-  final key = switch (type.toLowerCase()) {
-    'true' || 'false' || 'null' => '"$type"',
-    _ => type,
-  };
-  return '$type.id uses the custom scalar $scalar. '
-      '${conflict ? 'Resolve the conflicting selection first. ' : ''}'
-      'If the store uses this ID, set cache_keys: {$key: [id]}. '
-      'Use $key: [] to opt out.';
-}
-
-Map<String, Object> _detail(CacheSelectionRisk risk) => {
-  'operation': risk.operation,
-  'path': risk.path,
-  'type': risk.type,
-  'field': risk.field,
-  'conflict': risk.conflict,
-  'file': ?_safeFile(risk.file),
-  'line': risk.line,
-  'column': risk.column,
-};
-
-final class _CacheGroup([this.scalar]) {
-  final String? scalar;
-  int count = 0;
-  int conflicts = 0;
-  final examples = <CacheSelectionRisk>[];
-
-  void add(CacheSelectionRisk risk) {
-    count++;
-    if (risk.conflict) conflicts++;
-    if (examples.length < 3) {
-      examples.add(risk);
-    } else if (risk.conflict && conflicts == 1) {
-      // A late conflict can prevent automatic insertion. Keep its location.
-      examples.last = risk;
-    }
-  }
-
-  Map<String, Object> toJson() => {
-    'type': examples.first.type,
-    'field': examples.first.field,
-    'scalar': ?scalar,
-    'count': count,
-    'conflictCount': conflicts,
-    'examples': examples,
-  };
 }

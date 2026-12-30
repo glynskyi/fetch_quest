@@ -278,6 +278,8 @@ scalars: lib/$config.yaml
         '--config',
         manifest,
         '--group-cache',
+        '--cache-operations',
+        '--fail-on-cache-advice',
         '--fail-on-cache-risk',
       ]);
     }

@@ -4,12 +4,16 @@ import 'package:source_span/source_span.dart';
 
 import '../validation_failure.dart';
 
-({String file, int line, int column}) sourcePosition(NameNode name) {
+({String file, int line, int column, bool convertedSdl}) sourcePosition(
+  NameNode name,
+) {
   final start = name.span!.start;
+  final source = start.file as _Source;
   return (
-    file: (start.file as _Source).path,
+    file: source.path,
     line: start.line + 1,
     column: start.column + 1,
+    convertedSdl: source.convertedSdl,
   );
 }
 

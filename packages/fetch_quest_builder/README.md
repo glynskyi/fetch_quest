@@ -11,7 +11,7 @@ For a remote API, [fetch an introspection snapshot](https://github.com/glynskyi/
 From the app directory containing `pubspec.yaml`, run the following command with Flutter 3.50.0 or later and Dart 3.14 or later. If the app already has a compatible `build_runner`, omit `dev:build_runner` to keep its constraint.
 
 ```sh
-flutter pub add 'fetch_quest:^0.0.29' 'dev:fetch_quest_builder:^0.0.23' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'fetch_quest:^0.0.30' 'dev:fetch_quest_builder:^0.0.24' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the schema as `lib/books/schema.graphql`.
@@ -56,7 +56,7 @@ If you already use `graphql_codegen`, [run both generators in one build](https:/
 - Set `schema: lib/books/schema.json` to use a local [introspection snapshot](https://github.com/glynskyi/fetch_quest/blob/main/README.md#import-a-schema). The builder tracks the file, reports missing metadata and generates named constructors for `@oneOf` inputs. No network requests are needed.
 - Put shared fragments in files matched by the same `operations` list as their operations. For an independent API, add a second configuration with its own schema and globs. Keep the two sets of operations separate.
 - Add `scalars: lib/books/scalars.yaml` to point to a [scalar mapping file](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md). Dart imports inside the mapping resolve from the generated library. Use `package:` imports when sharing mappings across directories.
-- To share a normalized cache, set `add_cache_keys: true`. The builder adds missing type names and entity keys to the request while keeping your Dart response fields unchanged. Run `dart run fetch_quest validate --group-cache --config lib/books/api.fetch_quest.yaml` with your manifest to review custom scalar IDs on both reads and writes. See [custom keys and audit options](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md#match-the-stores-key-policy).
+- To share a normalized cache, set `add_cache_keys: true`. The builder adds missing type names and entity keys to the request while keeping your Dart response fields unchanged. Run `dart run fetch_quest validate --group-cache --cache-operations --config lib/books/api.fetch_quest.yaml` to see which operations use each key. Add `--fail-on-cache-advice` in CI to require review of missing custom scalar IDs. See [custom keys and audit options](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md#match-the-stores-key-policy).
 - Set `unknown_enums: preserve` to retain unfamiliar response values. The default is `reject`.
 - If an implementation deprecates a field that remains active on its interface, set `allow_deprecated_implementations: true` in that manifest. See the [GitHub schema example](https://github.com/glynskyi/fetch_quest/blob/main/doc/github.md). The default is `false`.
 - No application `build.yaml` is needed for the layout above. For other source directories, merge them into [the target's sources](https://pub.dev/packages/build_config#how-can-i-include-additional-sources-in-my-build). Keep existing entries, including `lib/**`, `pubspec.*` and `$package$`. If you restrict `generate_for`, match the `*.fetch_quest.yaml` files.

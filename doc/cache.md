@@ -154,6 +154,45 @@ edit until both responses supply the key. To switch back to the old writer,
 keep `__typename` and `id` in its selection. The test verifies that returning
 the copy through that writer updates both readers without another fetch.
 
+## Review both sides of a union update
+
+The [shelf query and mutation](../example/cache_union/shelf.graphql) share a
+fragment on `ShelfEntry`. The [schema](../example/cache_union/schema.graphql)
+deprecates `Book.id: Barcode!` in favor of `isbn`. A preview's `id: ID!` is
+unique only within one response. Audit both operations from the repository root.
+
+```sh
+dart run fetch_quest validate --cache-operations --json --add-cache-keys \
+  --schema example/cache_union/schema.graphql example/cache_union/shelf.graphql
+```
+
+In `cacheAudit.keys`, look for both `ReadShelf` and `ClearPins` under each key.
+Automatic selection adds `Preview.id` (`default`) and skips `Book.id`
+(`candidate`) because `Barcode` is a custom scalar. Expect zero risks and two
+advisories for `Book.id`. The audit can't detect that reusing a preview ID
+across requests could merge unrelated excerpts.
+
+Configure the store to match books by ISBN and keep previews embedded in
+their parent. Check the same policy in CI, then generate both operations.
+
+```sh
+dart run fetch_quest validate --cache-operations --json --add-cache-keys \
+  --cache-key Book=isbn --cache-key Preview= \
+  --fail-on-cache-risk --fail-on-cache-advice \
+  --schema example/cache_union/schema.graphql example/cache_union/shelf.graphql
+dart run fetch_quest generate --add-cache-keys --output .dart_tool/shelf.g.dart \
+  --cache-key Book=isbn --cache-key Preview= \
+  --schema example/cache_union/schema.graphql example/cache_union/shelf.graphql
+```
+
+Confirm that `Book.isbn` is `configured` and `Preview.id` is `disabled` for
+both operations. Each wire document now requests `... on Book { isbn }`.
+The typed book models still expose `title` and `pinned` without an `isbn` field.
+
+`--fail-on-cache-advice` fails on unresolved custom ID advice. Deprecation
+alone doesn't fail this check. With `add_cache_keys: true`, setting
+`cache_keys: {Book: [id]}` can still add the deprecated field to both requests.
+
 ## Connect package:graphql
 
 Add `graphql` to your app if needed. Reuse your existing `GraphQLCache` or
