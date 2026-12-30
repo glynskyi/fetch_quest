@@ -105,6 +105,7 @@ void _measureCompiler(
       schema: schema,
       documents: documents,
       onCacheRisk: (_) => count++,
+      onCacheKeyAdvice: (_) => count++,
     );
     return count;
   }

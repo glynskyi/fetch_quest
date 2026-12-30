@@ -11,3 +11,20 @@ mutation RenameBook($id: ID!, $title: String!) {
     title
   }
 }
+
+fragment Availability on Copy {
+  available
+}
+
+query GetCopy {
+  copy {
+    title
+    ...Availability
+  }
+}
+
+mutation BorrowCopy {
+  borrowCopy {
+    ...Availability
+  }
+}

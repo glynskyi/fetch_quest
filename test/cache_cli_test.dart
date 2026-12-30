@@ -92,6 +92,185 @@ void main() {
     },
   );
 
+  test(
+    'JSON hides schema paths on valid and strict metadata warnings',
+    () async {
+      final snapshot = File('example/lookup/schema.json').readAsStringSync();
+      final schema = file('token=private-token.json')
+        ..writeAsStringSync(snapshot.replaceFirst('"isOneOf": true,', ''));
+      File('example/lookup/lookup.graphql').copySync(file('read.graphql').path);
+      final args = ['--schema', schema.absolute.path, 'read.graphql'];
+      final valid = await report(args);
+      expect(valid['metadataWarnings'], [startsWith('schema: ')]);
+      final strict = await report([
+        ...args,
+        '--group-cache',
+        '--fail-on-cache-risk',
+      ], 1);
+      expect(strict['status'], 'cacheRisk');
+      expect(strict['metadataWarnings'], valid['metadataWarnings']);
+    },
+  );
+
+  test('advice quotes type names with special YAML meanings', () async {
+    file('schema.graphql').writeAsStringSync(
+      'scalar Serial type Query { book(tag: String): Null } type Null { id: Serial title: String }',
+    );
+    final result = await cli(dir, ['validate', ..._config, '--group-cache']);
+    expect(result.exitCode, 0);
+    expect(result.stderr, contains('cache_keys: {"Null": [id]}'));
+    expect(result.stderr, contains('"Null": []'));
+    file('api.fetch_quest.yaml').writeAsStringSync(
+      '${_manifest}cache_keys: {"Null": [id]}\nadd_cache_keys: true\n',
+    );
+    final configured = await report([
+      ..._config,
+      '--group-cache',
+      '--fail-on-cache-risk',
+    ]);
+    expect(
+      (configured['cacheAudit'] as Map<String, Object?>)['adviceCount'],
+      0,
+    );
+  });
+
+  test(
+    'custom ID advice stays visible after automatic keys without failing CI',
+    () async {
+      file('schema.graphql').writeAsStringSync(
+        'scalar Barcode\n${_schema.replaceAll("id: ID!", "id: Barcode!")}',
+      );
+      final manifest = file('api.fetch_quest.yaml');
+      const config = '${_manifest}add_cache_keys: true\n';
+      manifest.writeAsStringSync(config);
+      final direct = await report([
+        ..._schemaArgs,
+        '--add-cache-keys',
+        '--audit-cache',
+        file('read.graphql').absolute.path,
+      ]);
+      final strict = await report([..._config, '--fail-on-cache-risk']);
+      expect(strict, direct);
+      expect(strict['status'], 'valid');
+      final details = strict['cacheAudit'] as Map<String, Object?>;
+      expect(details['riskCount'], 0);
+      expect(details['findings'], isEmpty);
+      expect(details['adviceCount'], 1);
+      expect((details['advice'] as List<Object?>).single, {
+        'operation': 'Read',
+        'path': 'Read.copy',
+        'type': 'Book',
+        'field': 'id',
+        'scalar': 'Barcode',
+        'conflict': false,
+        'file': 'read.graphql',
+        'line': 2,
+        'column': greaterThan(0),
+      });
+      final result = await cli(dir, ['validate', ..._config, '--audit-cache']);
+      expect(result.exitCode, 0);
+      expect(result.stdout, contains('0 risks, 1 custom ID to review'));
+      expect(result.stderr, contains('cache_keys: {Book: [id]}'));
+      expect(result.stderr, contains('Book: []'));
+      expect(result.stderr, isNot(contains('private-token')));
+      for (final fields in ['[id]', '[isbn, edition]', '[]']) {
+        manifest.writeAsStringSync('${config}cache_keys: {Book: $fields}\n');
+        final configured = await report([..._config, '--group-cache']);
+        expect(configured['cacheAudit'], {
+          'riskCount': 0,
+          'adviceCount': 0,
+          'groups': <Object?>[],
+          'adviceGroups': <Object?>[],
+        });
+      }
+    },
+  );
+
+  test(
+    'grouped reports keep exact counts and a bounded conflict sample',
+    () async {
+      file('schema.graphql').writeAsStringSync(
+        'scalar Barcode\n${_schema.replaceAll("id: ID!", "id: Barcode!")}',
+      );
+      file('read.graphql').writeAsStringSync('''
+query Read {
+  one: book(tag: "private-token") { title }
+  two: book { title }
+  three: book { title }
+}
+query Last { copy: book { id: title } }
+''');
+      final result = await report([
+        ..._config,
+        '--group-cache',
+        '--fail-on-cache-risk',
+      ], 1);
+      expect(result['status'], 'cacheRisk');
+      final audit = result['cacheAudit'] as Map<String, Object?>;
+      expect(audit, isNot(contains('findings')));
+      expect(audit, isNot(contains('advice')));
+      expect(audit['riskCount'], 6);
+      expect(audit['adviceCount'], 4);
+      final groups = (audit['groups'] as List<Object?>)
+          .cast<Map<String, Object?>>();
+      expect(
+        groups.map((g) => (g['type'], g['field'], g['count'])),
+        unorderedEquals([
+          ('Query', '__typename', 2),
+          ('Book', '__typename', 4),
+        ]),
+      );
+      final advice =
+          (audit['adviceGroups'] as List<Object?>).single
+              as Map<String, Object?>;
+      expect(advice['scalar'], 'Barcode');
+      expect(advice['count'], 4);
+      expect(advice['conflictCount'], 1);
+      final examples = (advice['examples'] as List<Object?>)
+          .cast<Map<String, Object?>>();
+      expect(examples, hasLength(3));
+      final conflict = examples.singleWhere((e) => e['conflict'] == true);
+      expect(conflict['file'], 'read.graphql');
+      expect(conflict['path'], 'Last.copy');
+      expect(conflict['line'], 6);
+      expect(conflict['column'], greaterThan(0));
+      final text = await cli(dir, [
+        'validate',
+        ..._config,
+        '--group-cache',
+        '--audit-cache',
+      ]);
+      expect(text.exitCode, 0);
+      expect(
+        text.stderr,
+        contains('Book.id needs review at 4 paths, 1 conflict'),
+      );
+      expect(text.stderr, contains('read.graphql:6:'));
+      expect(text.stderr, contains('Last.copy'));
+      expect(text.stderr, isNot(contains('private-token')));
+      final explicit = await report([
+        ..._schemaArgs,
+        '--group-cache',
+        '--cache-key',
+        'Book=id',
+        'read.graphql',
+      ]);
+      final changed = explicit['cacheAudit'] as Map<String, Object?>;
+      expect(changed['riskCount'], 10);
+      expect(changed['adviceGroups'], isEmpty);
+      final regular = (changed['groups'] as List<Object?>)
+          .cast<Map<String, Object?>>();
+      final ids = regular.singleWhere((g) => g['field'] == 'id');
+      expect(ids['count'], 4);
+      expect(ids['conflictCount'], 1);
+      expect(ids['examples'], examples);
+      file('read.graphql').writeAsStringSync('query Invalid { missing }');
+      final invalid = await report([..._config, '--group-cache'], 1);
+      expect(invalid['status'], 'invalid');
+      expect(invalid['cacheAudit'], isNull);
+    },
+  );
+
   test('manifest and direct generation add the same composite key, with freshness checks', () async {
     const direct = [
       'generate',

@@ -17,13 +17,37 @@ typedef CacheSelectionRisk = ({
   bool conflict,
 });
 
+/// A nested object with an unconfigured custom scalar `id` that the response
+/// does not guarantee. Check whether the store can use this `scalar` as a
+/// key before opting in. Automatic key selection skips these IDs.
+///
+/// The response path, one-based source position and conflict flag follow
+/// [CacheSelectionRisk]. Only names and positions are retained.
+typedef CacheKeyAdvice = ({
+  String operation,
+  String path,
+  String type,
+  String field,
+  String scalar,
+  String file,
+  int line,
+  int column,
+  bool conflict,
+});
+
 const _typeNameField = FieldDefinitionNode(
   name: NameNode(value: '__typename'),
   type: NamedTypeNode(name: NameNode(value: 'String'), isNonNull: true),
 );
 
 final class _CachePolicy {
-  _CachePolicy(this.schema, this.overrides, this.add) {
+  _CachePolicy(
+    this.schema,
+    this.overrides, {
+    required this.add,
+    required this.checkKeys,
+    required this.advise,
+  }) {
     for (final MapEntry(key: type, value: fields) in overrides.entries) {
       if (!scalarName.hasMatch(type) ||
           schema.types[type] is! ObjectTypeDefinitionNode) {
@@ -35,7 +59,7 @@ final class _CachePolicy {
       }
       final seen = <String>{};
       for (final key in fields) {
-        if (!seen.add(key) || !_eligible(type, key)) {
+        if (!seen.add(key) || _keyScalar(type, key) == null) {
           fail(
             'Expected distinct scalar fields without required arguments '
             'for cache_keys on "$type"'
@@ -52,8 +76,11 @@ final class _CachePolicy {
   final Schema schema;
   final Map<String, List<String>> overrides;
   final bool add;
+  final bool checkKeys;
+  final bool advise;
   final reserved = <String>{};
   final risks = <(String, String, String), CacheSelectionRisk>{};
+  final advice = <(String, String, String), CacheKeyAdvice>{};
   int _expandedLength = 0;
 
   // A single alias can be repeated in every descendant's path. Likewise,
@@ -65,25 +92,29 @@ final class _CachePolicy {
     }
   }
 
-  bool _eligible(String type, String key) {
+  String? _keyScalar(String type, String key) {
     final field = schema.fields[type]?[key];
-    return field != null &&
-        field.type is NamedTypeNode &&
-        schema.isScalar(baseType(field.type)) &&
-        schema.argumentsOf(field).requiredNames.isEmpty;
+    if (field == null ||
+        field.type is! NamedTypeNode ||
+        schema.argumentsOf(field).requiredNames.isNotEmpty) {
+      return null;
+    }
+    final name = baseType(field.type);
+    return schema.isScalar(name) ? name : null;
   }
 
   List<String> keys(String type) {
     if (overrides[type] case final fields?) return fields;
-    if (_eligible(type, 'id') &&
-        const {
-          'ID',
-          'Int',
-          'String',
-        }.contains(baseType(schema.fields[type]!['id']!.type))) {
+    if (const {'ID', 'Int', 'String'}.contains(_keyScalar(type, 'id'))) {
       return const ['id'];
     }
     return const [];
+  }
+
+  String? customId(String type) {
+    if (overrides.containsKey(type)) return null;
+    final scalar = _keyScalar(type, 'id');
+    return scalar != null && schema.isCustomScalar(scalar) ? scalar : null;
   }
 }
 
@@ -105,7 +136,6 @@ extension on _OperationCompiler {
   void _checkCache(
     String type,
     String path,
-    NameNode at,
     _Group grouped,
     List<_Source> sources, {
     bool root = false,
@@ -116,13 +146,18 @@ extension on _OperationCompiler {
     final target = sources.where((s) => !s.conditional).firstOrNull;
     if (target == null) {
       for (final source in sources) {
-        final one = (set: source.set, owner: source.owner, conditional: false);
-        _checkCache(type, path, at, _collect(type, [one]), [one]);
+        final one = (
+          set: source.set,
+          owner: source.owner,
+          conditional: false,
+          at: source.at,
+        );
+        _checkCache(type, path, _collect(type, [one]), [one]);
       }
       return;
     }
 
-    void requireKey(String owner, String key) {
+    void checkKey(String owner, String key, {String? suggestedScalar}) {
       final fields = grouped.fields[key] ?? const <_Occurrence>[];
       _chargeCache(1 + fields.length);
       NameNode? conflict;
@@ -144,17 +179,35 @@ extension on _OperationCompiler {
         }
       }
       if (present && conflict == null) return;
-      if (!policy.add) {
+      if (suggestedScalar != null || !policy.add) {
         final id = (path, owner, key);
-        if (policy.risks[id]?.conflict == true) return;
-        final position = sourcePosition(conflict ?? at);
+        if (policy.risks[id]?.conflict == true ||
+            policy.advice[id]?.conflict == true) {
+          return;
+        }
+        final position = sourcePosition(conflict ?? target.at);
         policy.chargeText(
           _operation.length +
               path.length +
               owner.length +
               key.length +
+              (suggestedScalar?.length ?? 0) +
               position.file.length,
         );
+        if (suggestedScalar != null) {
+          policy.advice[id] = (
+            operation: _operation,
+            path: path,
+            type: owner,
+            field: key,
+            scalar: suggestedScalar,
+            file: position.file,
+            line: position.line,
+            column: position.column,
+            conflict: conflict != null,
+          );
+          return;
+        }
         policy.risks[id] = (
           operation: _operation,
           path: path,
@@ -176,7 +229,7 @@ extension on _OperationCompiler {
       }
       policy.chargeText(key.length);
       final field = FieldNode(
-        name: NameNode(value: key, span: at.span),
+        name: NameNode(value: key, span: target.at.span),
       );
       _definitions[field] = key == '__typename'
           ? _typeNameField
@@ -190,7 +243,7 @@ extension on _OperationCompiler {
         );
         if (_abstract(owner) ||
             !schema.possibleTypes(target.owner).contains(owner)) {
-          _scope(target.owner, condition, spread: at);
+          _scope(target.owner, condition, spread: target.at);
         }
         wire.add(
           target.set,
@@ -202,13 +255,22 @@ extension on _OperationCompiler {
       }
     }
 
-    if (!sources.any((s) => !s.conditional && wire.selectsTypeName(s.set))) {
-      requireKey(type, '__typename');
+    if (policy.checkKeys &&
+        !sources.any((s) => !s.conditional && wire.selectsTypeName(s.set))) {
+      checkKey(type, '__typename');
     }
     if (root) return;
 
     final members = schema.sortedPossibleTypes(type);
     _chargeCache(members.length);
+    if (policy.advise) {
+      for (final member in members) {
+        if (policy.customId(member) case final scalar?) {
+          checkKey(member, 'id', suggestedScalar: scalar);
+        }
+      }
+    }
+    if (!policy.checkKeys) return;
     // Select a shared interface id directly when no implementation has
     // opted out and no fragment already provides it for a subset of members.
     final commonId =
@@ -216,11 +278,11 @@ extension on _OperationCompiler {
         policy.keys(type).isNotEmpty &&
         !grouped.fields.containsKey('id') &&
         members.every((member) => policy.keys(member).contains('id'));
-    if (commonId) requireKey(type, 'id');
+    if (commonId) checkKey(type, 'id');
     for (final member in members) {
       for (final key in policy.keys(member)) {
         if (commonId && key == 'id') continue;
-        requireKey(member, key);
+        checkKey(member, key);
       }
     }
   }

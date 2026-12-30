@@ -19,6 +19,7 @@ Program compile(
   bool addCacheKeys = false,
   Map<String, List<String>> cacheKeys = const {},
   void Function(CacheSelectionRisk risk)? onCacheRisk,
+  void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
   bool convertedSdl = false,
   Map<String, ScalarMapping> scalars = const {},
   bool allowDeprecatedImplementations = false,
@@ -28,8 +29,7 @@ Program compile(
     allowDeprecatedImplementations: allowDeprecatedImplementations,
   );
   for (final name in scalars.keys) {
-    if (schema.types[name] is! ScalarTypeDefinitionNode ||
-        const {'Int', 'Float', 'String', 'ID', 'Boolean'}.contains(name)) {
+    if (!schema.isCustomScalar(name)) {
       final yaml = scalars.yamlMapping(name);
       fail(
         'Expected a custom scalar declaration for "$name".',
@@ -41,8 +41,16 @@ Program compile(
       );
     }
   }
-  final cache = addCacheKeys || onCacheRisk != null || cacheKeys.isNotEmpty
-      ? _CachePolicy(schema, cacheKeys, addCacheKeys)
+  final checkKeys = addCacheKeys || onCacheRisk != null;
+  final inspectCache = checkKeys || onCacheKeyAdvice != null;
+  final cache = inspectCache || cacheKeys.isNotEmpty
+      ? _CachePolicy(
+          schema,
+          cacheKeys,
+          add: addCacheKeys,
+          checkKeys: checkKeys,
+          advise: onCacheKeyAdvice != null,
+        )
       : null;
   final defaults = Values(schema);
   for (final (:field, :path) in schema.defaults) {
@@ -82,7 +90,7 @@ Program compile(
       schema,
       fragmentMap,
       reachable,
-      addCacheKeys || onCacheRisk != null ? cache : null,
+      inspectCache ? cache : null,
     );
     results.add(compiler.build(op, includeDocuments));
     usedFragments.addAll(compiler.fragments.keys);
@@ -95,6 +103,11 @@ Program compile(
   if (onCacheRisk != null) {
     for (final risk in cache!.risks.values) {
       onCacheRisk(risk);
+    }
+  }
+  if (onCacheKeyAdvice != null) {
+    for (final advice in cache!.advice.values) {
+      onCacheKeyAdvice(advice);
     }
   }
   return Program(
@@ -152,7 +165,12 @@ final class _Reachable {
 }
 
 typedef _Field = ({FieldNode node, String owner});
-typedef _Source = ({SelectionSetNode set, String owner, bool conditional});
+typedef _Source = ({
+  SelectionSetNode set,
+  String owner,
+  bool conditional,
+  NameNode at,
+});
 typedef _Occurrence = ({
   FieldNode node,
   String owner,
@@ -234,7 +252,12 @@ final class _OperationCompiler {
     });
     final subscription = op.type == OperationType.subscription;
     _validate(root, op.selectionSet, 0, subscriptionRoot: subscription);
-    final rootSource = (set: op.selectionSet, owner: root, conditional: false);
+    final rootSource = (
+      set: op.selectionSet,
+      owner: root,
+      conditional: false,
+      at: op.name!,
+    );
     final grouped = _collect(root, [rootSource]);
     if (subscription &&
         (grouped.fields.length != 1 ||
@@ -254,9 +277,7 @@ final class _OperationCompiler {
 
     checkMerges();
     if (cache != null && !subscription) {
-      _checkCache(root, _operation, op.name!, grouped, [
-        rootSource,
-      ], root: true);
+      _checkCache(root, _operation, grouped, [rootSource], root: true);
     }
     // Merging and projection have separate budgets.
     _selectionCount = 0;
@@ -542,6 +563,7 @@ final class _OperationCompiler {
             set: spread?.selectionSet ?? inline!.selectionSet,
             owner: owner,
             conditional: conditional,
+            at: source.at,
           ),
           depth + 1,
           narrowed,
@@ -717,6 +739,7 @@ final class _OperationCompiler {
             set: f.node.selectionSet!,
             owner: baseType(_definitions[f.node]!.type),
             conditional: occurrences.length > 1 && f.conditional,
+            at: f.node.alias ?? f.node.name,
           ),
       ];
       final grouped = _collect(name, sources);
@@ -732,13 +755,7 @@ final class _OperationCompiler {
         // types. Only its actual return types can appear in every source.
         final returned = schema.fields[concrete]![first.name.value]!.type;
         possibleResults = schema.possibleTypes(baseType(returned));
-        _checkCache(
-          baseType(returned),
-          childPath,
-          first.alias ?? first.name,
-          grouped,
-          sources,
-        );
+        _checkCache(baseType(returned), childPath, grouped, sources);
       }
       if (contract) {
         final nested = _project(
@@ -805,7 +822,12 @@ final class _OperationCompiler {
       final fragment = entry.value;
       final owner = fragment.typeCondition.on.name.value;
       final group = _collect(owner, [
-        (set: fragment.selectionSet, owner: owner, conditional: false),
+        (
+          set: fragment.selectionSet,
+          owner: owner,
+          conditional: false,
+          at: fragment.name,
+        ),
       ]);
       contracts.definitions[entry.key] = _project(
         group,

@@ -103,7 +103,7 @@ audit the generated requests with automatic keys. With `--config`, set
 `add_cache_keys: true` in the manifest instead. Both approaches leave the
 operation source and generated Dart response fields unchanged.
 
-The optional `cacheAudit` object contains `riskCount` and `findings`. Each
+The detailed `cacheAudit` object contains `riskCount` and `findings`. Each
 finding includes the operation name, a dot-separated response path using
 aliases, the parent type, the required field and one-based line and column.
 The file label follows the same rules as validation errors. The location
@@ -121,6 +121,50 @@ Without a cache audit flag, the report omits the key.
 For Dart integrations, pass `onCacheRisk` to `validate`, `validateSources`
 or `FetchQuestProject.validate`. Both `generate` and `generateSources` accept
 `addCacheKeys` and `cacheKeys`, just like the validation functions.
+
+### Review custom scalar IDs
+
+A field named `id` can return a custom scalar such as `Barcode`. The generator
+cannot tell whether your store treats that value as a stable entity key.
+The cache audit reports a separate suggestion for each nested response path
+where this field could be selected without arguments and is missing, aliased,
+conditional or in conflict. It checks concrete types, including members of
+unions and interfaces. An unconditional, unaliased `id` needs no suggestion.
+
+If the store uses that ID, set `cache_keys: {Copy: [id]}` in the manifest or
+pass `--cache-key Copy=id` with `--schema`. Audit both reads and writes.
+Missing configured fields then count as risks until selected explicitly or
+added with `add_cache_keys: true`. To document that a type has no key, use
+`cache_keys: {Copy: []}` or `--cache-key Copy=`. Any explicit policy for a
+type suppresses the custom ID suggestion for that type.
+
+Revalidate after choosing keys. For a union or interface, two members can
+return different scalar types for `id`. A suggestion checks the named type.
+Adding the field can still conflict with another member's response shape.
+In that case, choose compatible keys or explicitly opt out for that type.
+
+In detailed JSON, `cacheAudit` includes `adviceCount` and `advice` when there
+are suggestions. Each item has the finding fields plus `scalar`. In Dart,
+pass `onCacheKeyAdvice` to the same validation functions as `onCacheRisk`.
+Suggestions alone never trigger `--fail-on-cache-risk`. A project with zero
+risks can still need a store policy. See the [mixed-client example](cache.md#roll-out-a-custom-scalar-id).
+
+### Group cache findings
+
+```sh
+dart run fetch_quest validate --group-cache --json --schema example/schema.graphql example/cache.graphql
+```
+
+This reports the same six missing selections in four groups. For example,
+the two missing `Book.id` selections share one group. `--group-cache` implies
+an audit. It works with `--config`, `--fail-on-cache-risk` and scalar audits.
+
+Grouped JSON always includes `riskCount`, `groups`, `adviceCount` and
+`adviceGroups` inside `cacheAudit`. Each group contains `type`, `field`,
+`count`, `conflictCount` and up to three detailed `examples` with source
+positions. Advice groups also include `scalar`. When the first conflict
+occurs after the third example, its location replaces the last sample.
+Omit `--group-cache` and use `--audit-cache` to see every path.
 
 ## Find an obsolete scalar mapping
 

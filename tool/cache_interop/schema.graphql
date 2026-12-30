@@ -1,11 +1,15 @@
 scalar Instant
+scalar Barcode
 
 type Query {
   book(id: ID!): Book!
+  copy: Copy!
 }
 
 type Mutation {
   renameBook(id: ID!, title: String!): Book!
+  borrowCopy: Copy!
+  returnCopy: Copy!
 }
 
 type Book {
@@ -13,4 +17,10 @@ type Book {
   title: String!
   author: String!
   publishedAt: Instant!
+}
+
+type Copy {
+  id: Barcode!
+  title: String!
+  available: Boolean!
 }

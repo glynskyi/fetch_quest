@@ -26,7 +26,7 @@ Run codegen without build_runner using the standalone CLI, or add the optional [
 - **Choose one input.** Generate a sealed Dart class for each [OneOf input](#oneof-inputs) you use. Pass a book ID or ISBN with a named constructor.
 - **Model API types.** Map [custom scalars](#custom-scalars) to Dart types such as `DateTime` with a scalar codec. Switch over [unions and interfaces](#interfaces-unions-and-conditional-fields) with sealed classes. Opt in to [preserving unknown enum values](https://github.com/glynskyi/fetch_quest/blob/main/doc/enums.md) when the server adds new cases.
 - **Run queries and mutations.** Set [HTTP headers and timeouts](#http-errors-and-raw-documents) for authenticated requests. Read [partial data and errors](#partial-data) together. For a patch mutation, [omit an input or send an explicit null](#mutations-and-optional-inputs).
-- **Reuse a normalized cache.** [Connect an existing store](#reuse-a-normalized-cache) from `graphql` or Ferry and read updated entities after a mutation. Audit missing fields or add cache keys automatically during code generation.
+- **Reuse a normalized cache.** [Connect an existing store](#reuse-a-normalized-cache) from `graphql` or Ferry and read updated entities after a mutation. Review custom scalar IDs, group missing selections by field and add cache keys during code generation.
 - **Refresh a query on demand.** Pass a Dart stream to [`watchQuery`](#refresh-a-query-on-events) to refetch after a notification, a button tap or a [GitHub Server-Sent Event](https://github.com/glynskyi/fetch_quest/blob/main/doc/github.md#refresh-a-pull-request-when-an-event-arrives). A burst of signals during a request queues one more read. Add `.distinct()` to skip results that have not changed.
 - **Receive real-time updates.** Listen to [WebSocket subscriptions](#subscriptions) as typed Dart streams. The transport uses `graphql-transport-ws` and can [reconnect and resubscribe](https://github.com/glynskyi/fetch_quest/blob/main/doc/subscriptions.md#reconcile-after-reconnecting) after a disconnect. You can also [adapt an existing streaming client](https://github.com/glynskyi/fetch_quest/blob/main/example/adapter.dart) with a callback.
 
@@ -237,7 +237,7 @@ A field variable inside a literal, such as `{id: $id}`, needs a non-null type su
 To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
 
 ```sh
-flutter pub add 'dev:fetch_quest_builder:^0.0.22' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'dev:fetch_quest_builder:^0.0.23' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
@@ -386,11 +386,13 @@ Import `package:fetch_quest/cache.dart` and connect an existing `GraphQLCache` f
 A mutation can succeed while the query still shows an old value if the store cannot identify the updated object. Run the audit to find missing `__typename` and key fields. With this repository's Book example, the first command reports six missing selections and the second adds them to the generated requests.
 
 ```sh
-dart run fetch_quest validate --audit-cache --schema example/schema.graphql example/cache.graphql
+dart run fetch_quest validate --group-cache --schema example/schema.graphql example/cache.graphql
 dart run fetch_quest generate --add-cache-keys --schema example/schema.graphql --output example/cache.g.dart example/cache.graphql
 ```
 
 For build_runner, set `add_cache_keys: true` in the manifest. The default looks for a selectable `id` of type `ID`, `Int` or `String`. [Configure custom keys](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md#match-the-stores-key-policy) to match the store. Automatic fields change the request document and its persisted hash. The generated Dart models keep only the fields you requested.
+
+**Check both sides of a cache update.** If the mutation or query omits a custom scalar ID, a cache-first read can return the old value after a successful write. `--group-cache` flags these IDs for review even with automatic keys enabled. [See how to configure both operations and refresh a stale entry](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md#roll-out-a-custom-scalar-id).
 
 ```dart
 final cache = GraphQLCacheAdapter(
@@ -572,7 +574,7 @@ Operations also work as map keys, for example to share one request between two s
 
 ## Supported features
 
-| Area | Available in 0.0.28 | Limits |
+| Area | Available in 0.0.29 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
 | Schema | Local SDL or introspection JSON, type extensions, interfaces, unions, enums, OneOf inputs and scalars | One local schema per library. Run `fetch-schema` separately. Snapshot metadata depends on server support. |

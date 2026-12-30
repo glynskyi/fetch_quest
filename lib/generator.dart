@@ -9,7 +9,7 @@ import 'src/compiler/scalars.dart';
 import 'src/introspection.dart';
 import 'src/validation_failure.dart';
 
-export 'src/compiler/compiler.dart' show CacheSelectionRisk;
+export 'src/compiler/compiler.dart' show CacheKeyAdvice, CacheSelectionRisk;
 export 'src/compiler/enum_policy.dart';
 export 'src/compiler/scalar_audit.dart' show ScalarEncodingRisk;
 export 'src/compiler/scalars.dart' show ScalarMapping;
@@ -52,8 +52,9 @@ String generate({
 
 /// Validates a single GraphQL [document] against [schema] without emitting code.
 ///
-/// Supply [onScalarRisk] to audit nullable inputs or [onCacheRisk] to audit
-/// wire selections as in [validateSources].
+/// Supply [onScalarRisk] to audit nullable inputs, [onCacheRisk] to audit wire
+/// selections or [onCacheKeyAdvice] to review custom scalar IDs as in
+/// [validateSources].
 /// [allowDeprecatedImplementations] has the same effect as in [generate].
 /// Throws [FormatException] on the first invalid or unsupported definition.
 ValidationSummary validate({
@@ -62,6 +63,7 @@ ValidationSummary validate({
   Map<String, ScalarMapping> scalars = const {},
   void Function(ScalarEncodingRisk risk)? onScalarRisk,
   void Function(CacheSelectionRisk risk)? onCacheRisk,
+  void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
   bool addCacheKeys = false,
   Map<String, List<String>> cacheKeys = const {},
   bool allowDeprecatedImplementations = false,
@@ -71,6 +73,7 @@ ValidationSummary validate({
   scalars: scalars,
   onScalarRisk: onScalarRisk,
   onCacheRisk: onCacheRisk,
+  onCacheKeyAdvice: onCacheKeyAdvice,
   addCacheKeys: addCacheKeys,
   cacheKeys: cacheKeys,
   allowDeprecatedImplementations: allowDeprecatedImplementations,
@@ -128,8 +131,10 @@ String generateSources({
 /// scalar input that permits a null encoder result. For each variable the
 /// audit shows one shortest path per input field, including recursive types.
 /// [onCacheRisk] receives missing or conflicting keys by response path after
-/// applying [addCacheKeys] and [cacheKeys] as in [generateSources]. Both
-/// callbacks are optional and receive no reports when validation fails.
+/// applying [addCacheKeys] and [cacheKeys] as in [generateSources].
+/// [onCacheKeyAdvice] reports missing custom scalar IDs on nested objects
+/// without an explicit key policy, even when [addCacheKeys] is enabled.
+/// These callbacks are independent and receive no reports if validation fails.
 ///
 /// A [schemaName] ending in `.json` selects a local introspection snapshot.
 /// [onWarning] reports missing metadata during conversion.
@@ -143,6 +148,7 @@ ValidationSummary validateSources({
   void Function(String message)? onWarning,
   void Function(ScalarEncodingRisk risk)? onScalarRisk,
   void Function(CacheSelectionRisk risk)? onCacheRisk,
+  void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
   Map<String, ScalarMapping> scalars = const {},
   bool addCacheKeys = false,
   Map<String, List<String>> cacheKeys = const {},
@@ -159,6 +165,7 @@ ValidationSummary validateSources({
     scalars: scalars,
     includeDocuments: false,
     onCacheRisk: onCacheRisk,
+    onCacheKeyAdvice: onCacheKeyAdvice,
     addCacheKeys: addCacheKeys,
     cacheKeys: cacheKeys,
     allowDeprecatedImplementations: allowDeprecatedImplementations,

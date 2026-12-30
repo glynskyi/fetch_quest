@@ -10,8 +10,8 @@ Use Flutter 3.50.0 or later with Dart 3.14 or later. Run these commands
 from the package root.
 
 ```sh
-flutter pub add 'fetch_quest:^0.0.28'
-flutter pub add 'dev:fetch_quest_builder:^0.0.22' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'fetch_quest:^0.0.29'
+flutter pub add 'dev:fetch_quest_builder:^0.0.23' 'dev:build_runner:^2.16.2+1'
 ```
 
 Create `lib/graphql/schema.graphql` with `type Query { title: String! }` and
@@ -45,8 +45,8 @@ code because the runner can replace manual edits.
 - Set `add_cache_keys: true` to include unaliased type names and entity keys
   in generated requests. The default is `false`. Use `cache_keys` for
   [custom key fields](cache.md#match-the-stores-key-policy). Run
-  `dart run fetch_quest validate --config lib/api.fetch_quest.yaml --audit-cache`
-  to review missing selections. Keep the generation settings in the
+  `dart run fetch_quest validate --config lib/api.fetch_quest.yaml --group-cache`
+  to review [missing selections and custom IDs](validation.md#review-custom-scalar-ids). Keep the generation settings in the
   manifest so watch builds and CLI checks use the same policy.
 - `unknown_enums` defaults to `reject`. Choose [`preserve`](enums.md) to keep
   unfamiliar values. Add `scalars: lib/scalars.yaml` for [custom codecs](scalars.md).

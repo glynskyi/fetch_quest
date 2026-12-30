@@ -119,7 +119,7 @@ jobs:
       - run: dart run example/watch_query.dart
       - run: dart run example/authenticated.dart
       - run: dart run example/session_switch.dart
-      - run: dart run fetch_quest validate --schema example/schema.graphql --add-cache-keys --fail-on-cache-risk example/cache.graphql
+      - run: dart run fetch_quest validate --schema example/schema.graphql --add-cache-keys --group-cache --fail-on-cache-risk example/cache.graphql
       - run: dart run example/cache.dart
       - run: dart run example/multiplex.dart
       - run: dart run example/mutation_outcome.dart

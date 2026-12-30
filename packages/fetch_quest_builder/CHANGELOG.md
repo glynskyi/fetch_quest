@@ -1,3 +1,8 @@
+## 0.0.23
+
+- Generate with Fetch Quest 0.0.29. Run `validate --group-cache` against the builder manifest to review custom scalar IDs, missing selections and alias conflicts before rebuilding.
+- [Check the same key policy on both reads and writes](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md#roll-out-a-custom-scalar-id) when sharing a normalized cache.
+
 ## 0.0.22
 
 - Use Fetch Quest 0.0.28. Set `add_cache_keys: true` to include missing type names and entity keys in generated operations. Override individual object keys with `cache_keys`.

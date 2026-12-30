@@ -277,6 +277,7 @@ scalars: lib/$config.yaml
         'validate',
         '--config',
         manifest,
+        '--group-cache',
         '--fail-on-cache-risk',
       ]);
     }

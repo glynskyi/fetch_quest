@@ -1,3 +1,4 @@
+import 'package:fetch_quest/config.dart';
 import 'package:fetch_quest/generator.dart';
 import 'package:fetch_quest/src/compiler/compiler.dart' show compile;
 import 'package:fetch_quest/src/validation_failure.dart';
@@ -18,6 +19,16 @@ type Query {
   id: ID book(tag: String): Book node: Node results: [Result!]!
 }
 type Mutation { save: Book }
+type Subscription { changed: Book }
+''';
+
+const _customIds = '''
+scalar Token
+interface Node { id: Token! title: String }
+type Book implements Node { id(format: String! = "iso"): Token! title: String }
+type Author implements Node { id: Token! title: String }
+union Result = Author | Book
+type Query { id: Token book: Book node: Node results: [Result!]! }
 type Subscription { changed: Book }
 ''';
 
@@ -155,6 +166,182 @@ void main() {
       expect(wire.contains(' id '), eligible, reason: declaration);
     }
   });
+
+  test('custom IDs are advisory even with automatic keys enabled', () {
+    const source = 'query Read { item: book { title } }';
+    for (final add in [false, true]) {
+      final advice = <CacheKeyAdvice>[];
+      final risks = <CacheSelectionRisk>[];
+      validate(
+        schema: _customIds,
+        document: source,
+        addCacheKeys: add,
+        onCacheRisk: risks.add,
+        onCacheKeyAdvice: advice.add,
+      );
+      expect(risks, _risks(source, schema: _customIds, add: add));
+      expect(risks.every((r) => r.field == '__typename'), isTrue);
+      expect(advice.single, (
+        operation: 'Read',
+        path: 'Read.item',
+        type: 'Book',
+        field: 'id',
+        scalar: 'Token',
+        file: 'operations.graphql',
+        line: 1,
+        column: 14,
+        conflict: false,
+      ));
+    }
+    expect(
+      _wire(source, schema: _customIds),
+      'query Read { __typename item: book { __typename title } }',
+    );
+  });
+
+  test('advice alone respects concrete variants, guards and merged IDs', () {
+    final advice = <CacheKeyAdvice>[];
+    validate(
+      schema: _customIds,
+      document: r'''
+        query Read($skip: Boolean!) {
+          node { title ... on Author { id @include(if: true) } }
+          results { ... on Book { token: id } ... on Author { id @skip(if: $skip) } }
+          book { title } book { ...Keys }
+          keyed: node { id }
+        }
+        fragment Keys on Book { id }
+        subscription Watch { changed { title } }
+      ''',
+      onCacheKeyAdvice: advice.add,
+    );
+    expect(advice.map((a) => (a.path, a.type, a.conflict)), [
+      ('Read.node', 'Book', false),
+      ('Read.results', 'Author', false),
+      ('Read.results', 'Book', false),
+      ('Watch.changed', 'Book', false),
+    ]);
+  });
+
+  test('merged fields point to the occurrence that needs a key', () {
+    const source = r'''query Read($show: Boolean!) {
+  book @include(if: $show) { id }
+  book { title }
+}''';
+    final missing = _risks(source).singleWhere((r) => r.field == 'id');
+    expect((missing.line, missing.column), (3, 3));
+    expect(
+      _wire(source),
+      contains(r'book @include(if: $show) { id } book { __typename id title }'),
+    );
+  });
+
+  test('missing keys use the target alias across files and guards', () {
+    for (final guard in ['', r' @skip(if: $show)']) {
+      final risks = <CacheSelectionRisk>[];
+      final advice = <CacheKeyAdvice>[];
+      validateSources(
+        schema: _customIds,
+        documents: {
+          'read.graphql': r'''query Read($show: Boolean!) {
+            __typename
+            item: book @include(if: $show) { __typename id }
+            ...More
+          }''',
+          'more.graphql':
+              'fragment More on Query {\n  item: book$guard { title }\n}',
+        },
+        onCacheRisk: risks.add,
+        onCacheKeyAdvice: advice.add,
+      );
+      final risk = risks.single;
+      final hint = advice.single;
+      expect((risk.file, risk.line, risk.column), ('more.graphql', 2, 3));
+      expect((hint.file, hint.line, hint.column), ('more.graphql', 2, 3));
+    }
+  });
+
+  test('deduplicates guarded paths and points to conflicts privately', () {
+    for (final selection in ['id: title', 'id(format: "secret")']) {
+      final advice = <CacheKeyAdvice>[];
+      validateSources(
+        schema: _customIds,
+        documents: {
+          'read.graphql': r'''query Read($skip: Boolean!) {
+            book @skip(if: $skip) { title }
+            book @include(if: $skip) { ...Conflict }
+            book @include(if: $skip) { title }
+          }''',
+          'keys.graphql': 'fragment Conflict on Book {\n  $selection\n}',
+        },
+        addCacheKeys: true,
+        onCacheKeyAdvice: advice.add,
+      );
+      final item = advice.single;
+      expect(item.conflict, isTrue);
+      expect((item.file, item.line, item.column), ('keys.graphql', 2, 3));
+      expect(item.toString(), isNot(contains('secret')));
+    }
+  });
+
+  test(
+    'explicit manifest keys and opt-outs suppress advice per type',
+    () async {
+      for (final keys in ['[id]', '[title]', '[]']) {
+        final assets = {
+          'api.fetch_quest.yaml':
+              '''
+schema: schema.graphql
+operations: [read.graphql]
+add_cache_keys: true
+cache_keys:
+  Book: $keys
+''',
+          'schema.graphql': _customIds,
+          'read.graphql': 'query Read { node { title } }',
+        };
+        final project = await FetchQuestProject.load(
+          'api.fetch_quest.yaml',
+          read: (path) async => assets[path]!,
+          find: (pattern) =>
+              Stream.fromIterable(assets.keys.where(pattern.matches)),
+        );
+        final advice = <CacheKeyAdvice>[];
+        project.validate(onCacheKeyAdvice: advice.add);
+        expect(advice.single.type, 'Author');
+      }
+    },
+  );
+
+  test(
+    'only single custom scalar IDs selectable without arguments qualify',
+    () {
+      for (final declaration in [
+        'id: ID',
+        'id: Int',
+        'id: String',
+        'id: Float!',
+        'id: Boolean',
+        'id: [Token]',
+        'id: Kind',
+        'id(lang: String!): Token',
+        'other: Token',
+      ]) {
+        final advice = <CacheKeyAdvice>[];
+        validate(
+          schema:
+              '''
+          scalar Token scalar Float enum Kind { SHORT LONG }
+          type Query { book: Book }
+          type Book { title: String $declaration }
+        ''',
+          document: 'query Read { book { title } }',
+          onCacheKeyAdvice: advice.add,
+        );
+        expect(advice, isEmpty, reason: declaration);
+      }
+    },
+  );
 
   test('uses guaranteed fields through merged, inline and named fragments', () {
     const source = '''query Read { __typename book { title } book { ...Keys } }
@@ -324,16 +511,42 @@ fragment Keys on Book { id }''';
       'query Bad { book { title } book { title: id } }',
     ]) {
       final risks = <CacheSelectionRisk>[];
+      final advice = <CacheKeyAdvice>[];
       expect(
         () => validate(
-          schema: _schema,
+          schema: _customIds,
           document: 'query Read { book { title } } $invalid',
           onCacheRisk: risks.add,
+          onCacheKeyAdvice: advice.add,
         ),
         throwsFormatException,
       );
       expect(risks, isEmpty);
+      expect(advice, isEmpty);
     }
+  });
+
+  test('bounds repeated scalar names before returning advice', () {
+    final scalar = 'T' * 32768;
+    final fields = List.generate(513, (i) => 'x$i: book { title }');
+    final advice = <CacheKeyAdvice>[];
+    expect(
+      () => validate(
+        schema:
+            'scalar $scalar type Query { book: Book } '
+            'type Book { id: $scalar title: String }',
+        document: 'query Read { ${fields.join(' ')} }',
+        onCacheKeyAdvice: advice.add,
+      ),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('Expanded cache'),
+        ),
+      ),
+    );
+    expect(advice, isEmpty);
   });
 
   test('bounds alias expansion before returning any findings', () {

@@ -1,3 +1,10 @@
+## 0.0.29
+
+- Point cache findings at the selection that needs the field when operations merge conditional branches. Redact unsafe schema paths in successful JSON metadata warnings as well as errors.
+- [Review custom scalar IDs](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#review-custom-scalar-ids) with `validate --audit-cache` or the Dart `onCacheKeyAdvice` callback. Advice is separate from required keys and leaves generated requests and existing CI exit codes unchanged.
+- Use `validate --group-cache` to see counts, conflicts and up to three source locations per type and field, in text or JSON.
+- [Roll out a key policy](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md#roll-out-a-custom-scalar-id) across readers and writers. The graphql and Ferry examples cover stale reads, a network refresh and a legacy writer. Use [fetch_quest_builder 0.0.23](https://pub.dev/packages/fetch_quest_builder/versions/0.0.23) for build_runner.
+
 ## 0.0.28
 
 - [Audit cache selections](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#audit-cache-selections) with `validate --audit-cache`. See missing type names and entity keys by operation, response path and source location. Use `--fail-on-cache-risk` in CI.

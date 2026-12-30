@@ -1,11 +1,17 @@
 import 'package:cache_interop/api.fetch_quest.dart';
+import 'package:cache_interop/keyed.fetch_quest.dart' as keyed;
 import 'package:cache_interop/original.fetch_quest.dart' as original;
 import 'package:ferry_cache/ferry_cache.dart' as ferry;
 import 'package:ferry_exec/ferry_exec.dart'
     show FetchPolicy, JsonOperationRequest;
 import 'package:fetch_quest/cache.dart';
 import 'package:fetch_quest/fetch_quest.dart';
-import 'package:gql/ast.dart' show FieldNode, OperationDefinitionNode;
+import 'package:gql/ast.dart'
+    show
+        FieldNode,
+        FragmentDefinitionNode,
+        FragmentSpreadNode,
+        OperationDefinitionNode;
 import 'package:gql/language.dart' show parseString;
 import 'package:gql_exec/gql_exec.dart' as gql;
 import 'package:graphql/client.dart' show GraphQLCache;
@@ -18,41 +24,162 @@ JsonOperationRequest ferryRequest(gql.Request request) => JsonOperationRequest(
   fetchPolicy: FetchPolicy.CacheOnly,
 );
 
-void main() {
-  test('share normalized books with package:graphql', () async {
-    final store = GraphQLCache();
-    final failures = <CacheFailure>[];
-    final cache = GraphQLCacheAdapter(
-      read: store.readQuery,
-      write: store.writeQuery,
-      onError: failures.add,
-    );
-    await checkBooks(
-      cache,
-      failures,
-      (data) => store.writeQuery(legacyQuery, data: data),
-      () => store.readQuery(legacyQuery),
-    );
-  });
+typedef Store = ({
+  Map<String, Object?>? Function(CacheRequest request) read,
+  void Function(CacheRequest request, {required Map<String, Object?> data})
+  write,
+});
 
-  test('share normalized books with Ferry', () async {
+void main() {
+  checkStore('package:graphql', () {
+    final store = GraphQLCache();
+    return (read: store.readQuery, write: store.writeQuery);
+  });
+  checkStore('Ferry', () {
     final store = ferry.Cache();
     addTearDown(store.dispose);
-    final failures = <CacheFailure>[];
-    final cache = GraphQLCacheAdapter(
+    return (
       read: (request) => store.readQuery(ferryRequest(request)),
       write: (request, {required data}) =>
           store.writeQuery(ferryRequest(request), data),
-      onError: failures.add,
-    );
-    final legacy = ferryRequest(legacyQuery);
-    await checkBooks(
-      cache,
-      failures,
-      (data) => store.writeQuery(legacy, data),
-      () => store.readQuery(legacy),
     );
   });
+}
+
+void checkStore(String name, Store Function() connect) {
+  group(name, () {
+    late Store store;
+    late GraphQLCacheAdapter cache;
+    late List<CacheFailure> failures;
+    setUp(() {
+      store = connect();
+      failures = [];
+      cache = GraphQLCacheAdapter(
+        read: store.read,
+        write: store.write,
+        onError: failures.add,
+      );
+    });
+
+    test('share normalized books', () async {
+      await checkBooks(
+        cache,
+        failures,
+        (data) => store.write(legacyQuery, data: data),
+        () => store.read(legacyQuery),
+      );
+    });
+
+    for (final queryHasId in [false, true]) {
+      for (final mutationHasId in [false, true]) {
+        test(
+          'Copy.id on query: $queryHasId, on mutation: $mutationHasId',
+          () async {
+            await checkCopies(
+              store,
+              cache,
+              queryHasId: queryHasId,
+              mutationHasId: mutationHasId,
+            );
+            expect(failures, isEmpty);
+          },
+        );
+      }
+    }
+  });
+}
+
+// The old screen asks for type names but has no Barcode selection.
+final legacyCopy = gql.Request(
+  operation: gql.Operation(
+    operationName: 'LegacyCopy',
+    document: parseString('''
+      query LegacyCopy { __typename copy { __typename title available } }
+    '''),
+  ),
+);
+
+final returnCopy = gql.Request(
+  operation: gql.Operation(
+    operationName: 'ReturnCopy',
+    document: parseString('''
+      mutation ReturnCopy { __typename returnCopy { __typename id available } }
+    '''),
+  ),
+);
+
+Future<void> checkCopies(
+  Store store,
+  GraphQLCacheAdapter cache, {
+  required bool queryHasId,
+  required bool mutationHasId,
+}) async {
+  final transport = BooksTransport();
+  final client = GraphQLClient(transport);
+  addTearDown(client.close);
+
+  void expectLegacy(bool available) {
+    expect(store.read(legacyCopy), {
+      '__typename': 'Query',
+      'copy': {'__typename': 'Copy', 'title': 'Dune', 'available': available},
+    });
+  }
+
+  Future<bool> read([CachePolicy policy = CachePolicy.cacheFirst]) async {
+    if (queryHasId) {
+      final result = await client.executeCached(
+        const keyed.GetCopy(),
+        cache: cache,
+        policy: policy,
+      );
+      expect(result.dataOrThrow.copy.title, 'Dune');
+      return result.dataOrThrow.copy.available;
+    }
+    final result = await client.executeCached(
+      const GetCopy(),
+      cache: cache,
+      policy: policy,
+    );
+    expect(result.dataOrThrow.copy.title, 'Dune');
+    return result.dataOrThrow.copy.available;
+  }
+
+  expect(await read(), isTrue);
+  if (mutationHasId) {
+    final result = await client.executeCached(
+      const keyed.BorrowCopy(),
+      cache: cache,
+    );
+    expect(result.dataOrThrow.borrowCopy.available, isFalse);
+  } else {
+    final result = await client.executeCached(const BorrowCopy(), cache: cache);
+    expect(result.dataOrThrow.borrowCopy.available, isFalse);
+  }
+
+  // The mutation succeeded in every case. Only matching IDs update the query.
+  final stale = !queryHasId || !mutationHasId;
+  expect(await read(), stale);
+  expectLegacy(stale);
+  expect(transport.calls, ['GetCopy', 'BorrowCopy']);
+
+  if (stale) {
+    expect(await read(CachePolicy.networkOnly), isFalse);
+    expect(await read(), isFalse);
+    expectLegacy(false);
+    expect(transport.calls, ['GetCopy', 'BorrowCopy', 'GetCopy']);
+  } else {
+    // Roll the writer back to the existing client, which selects keys by hand.
+    store.write(
+      returnCopy,
+      data: {
+        '__typename': 'Mutation',
+        'returnCopy': {'__typename': 'Copy', 'id': 'BK-42', 'available': true},
+      },
+    );
+    expect(await read(), isTrue);
+    expectLegacy(true);
+    expect(transport.calls, ['GetCopy', 'BorrowCopy']);
+  }
 }
 
 // The existing client uses a different operation name, variable and selection.
@@ -184,35 +311,51 @@ Future<void> checkBooks(
 
 final class BooksTransport implements GraphQLTransport {
   final calls = <String?>[];
+  bool available = true;
 
   @override
   Future<Map<String, Object?>> send(GraphQLRequest request) async {
     calls.add(request.operationName);
     // Return only the fields in this operation. Supplying extra keys here
     // would hide a missing selection in the generated document.
-    final operation =
-        parseString(request.document).definitions.single
-            as OperationDefinitionNode;
+    final definitions = parseString(request.document).definitions;
+    final operation = definitions.whereType<OperationDefinitionNode>().single;
     final root = operation.selectionSet.selections.cast<FieldNode>();
     final field = root.singleWhere((node) => node.selectionSet != null);
-    final selections = field.selectionSet!.selections.cast<FieldNode>();
+    final selections = field.selectionSet!.selections.expand<FieldNode>((node) {
+      if (node is FieldNode) return [node];
+      final spread = node as FragmentSpreadNode;
+      final fragment = definitions
+          .whereType<FragmentDefinitionNode>()
+          .singleWhere((fragment) => fragment.name == spread.name);
+      return fragment.selectionSet.selections.cast<FieldNode>();
+    });
+    final borrow = request.operationName == 'BorrowCopy';
+    if (borrow) available = false;
     final rename = request.operationName == 'RenameBook';
     final id = request.variables['id'];
     final title = id == '42' ? 'Second edition' : 'Another book';
-    final book = {
-      '__typename': 'Book',
-      'id': id,
-      'title': rename ? request.variables['title'] : title,
-      'author': 'Alex',
-      'publishedAt': '2026-01-01T00:00:00Z',
-    };
+    final entity = borrow || request.operationName == 'GetCopy'
+        ? {
+            '__typename': 'Copy',
+            'id': 'BK-42',
+            'title': 'Dune',
+            'available': available,
+          }
+        : {
+            '__typename': 'Book',
+            'id': id,
+            'title': rename ? request.variables['title'] : title,
+            'author': 'Alex',
+            'publishedAt': '2026-01-01T00:00:00Z',
+          };
     return {
       'data': {
         if (root.any((node) => node.name.value == '__typename'))
-          '__typename': rename ? 'Mutation' : 'Query',
+          '__typename': rename || borrow ? 'Mutation' : 'Query',
         field.name.value: {
           for (final node in selections)
-            node.alias?.value ?? node.name.value: book[node.name.value],
+            node.alias?.value ?? node.name.value: entity[node.name.value],
         },
       },
     };

@@ -64,8 +64,11 @@ scalars: lib/scalars.yaml
 ''';
   const manifest = 'lib/api.fetch_quest.yaml';
   const original = 'lib/original.fetch_quest.yaml';
+  const keyed = 'lib/keyed.fetch_quest.yaml';
+  const automatic = '${project}add_cache_keys: true\n';
   file(original).writeAsStringSync(project);
-  file(manifest).writeAsStringSync('${project}add_cache_keys: true\n');
+  file(manifest).writeAsStringSync(automatic);
+  file(keyed).writeAsStringSync('${automatic}cache_keys: {Copy: [id]}\n');
 
   void run(String executable, List<String> args) {
     final result = Process.runSync(
@@ -88,8 +91,9 @@ scalars: lib/scalars.yaml
     'get',
   ]);
   final dart = Platform.resolvedExecutable;
-  run(dart, ['run', 'fetch_quest', 'generate', '--config', original]);
-  run(dart, ['run', 'fetch_quest', 'generate', '--config', manifest]);
+  for (final config in [original, manifest, keyed]) {
+    run(dart, ['run', 'fetch_quest', 'generate', '--config', config]);
+  }
   run(dart, ['analyze', '--fatal-infos']);
   run(dart, ['test']);
   stdout.writeln('GraphQL and Ferry cache interoperability checks passed.');

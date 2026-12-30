@@ -89,6 +89,71 @@ dart run fetch_quest validate --add-cache-keys --fail-on-cache-risk --schema exa
 The audit checks selections. It cannot verify that IDs are unique, a nullable
 key has a value, or both clients use the same store policy.
 
+## Roll out a custom scalar ID
+
+A library identifies each copy by a barcode. The schema declares
+`Copy.id: Barcode!`, where `Barcode` is a custom scalar. The query and mutation
+share a fragment.
+
+```graphql
+fragment Availability on Copy { available }
+query GetCopy { copy { title ...Availability } }
+mutation BorrowCopy { borrowCopy { ...Availability } }
+```
+
+Run these checks from the repository root. The first command groups findings
+by type and field, with counts and example paths. Use `--audit-cache` instead
+to see each path separately.
+
+```sh
+dart run fetch_quest validate --group-cache --add-cache-keys --schema tool/cache_interop/schema.graphql tool/cache_interop/books.graphql
+dart run fetch_quest validate --fail-on-cache-risk --add-cache-keys --cache-key Copy=id --schema tool/cache_interop/schema.graphql tool/cache_interop/books.graphql
+dart run tool/check_cache.dart
+```
+
+The first audit reports **zero risks** and flags `Copy.id` for review at
+`GetCopy.copy` and `BorrowCopy.borrowCopy`. Automatic keys add `__typename`
+but skip custom scalar IDs by default. This advice alone never fails
+`--fail-on-cache-risk`. The second command confirms that the following policy
+adds the ID in both places. Use it when the store identifies a copy by its
+type and barcode.
+
+```yaml
+add_cache_keys: true
+cache_keys:
+  Copy: [id]
+```
+
+The last command runs the pair against both stores with a mock server.
+`GetCopy` starts with `available: true`. Borrowing succeeds and returns
+`available: false` in every case. The next cache-first read and the existing
+screen's direct store read agree.
+
+| Query selects `id` | Mutation selects `id` | Both screens after borrowing |
+| --- | --- | --- |
+| No | No | Still available |
+| Yes | No | Still available |
+| No | Yes | Still available |
+| Yes | Yes | Borrowed, with the original title |
+
+Regenerate both operations together. While reviewing the key policy, you can
+use `CachePolicy.noCache` to bypass the store. This leaves existing entries
+untouched. If either operation still omits the ID, refresh the query after
+the mutation to repair the cached result.
+
+```dart
+await client.executeCached(
+  const GetCopy(),
+  cache: cache,
+  policy: CachePolicy.networkOnly,
+);
+```
+
+One refresh updates both screens on their next read. Repeat it after each
+edit until both responses supply the key. To switch back to the old writer,
+keep `__typename` and `id` in its selection. The test verifies that returning
+the copy through that writer updates both readers without another fetch.
+
 ## Connect package:graphql
 
 Add `graphql` to your app if needed. Reuse your existing `GraphQLCache` or
@@ -145,10 +210,6 @@ GraphQLCacheAdapter adapt(ferry.Cache store) => GraphQLCacheAdapter(
   write: (request, {required data}) => store.writeQuery(asFerry(request), data),
 );
 ```
-
-Run `dart run tool/check_cache.dart` in the repository to exercise both stores.
-It generates the same operations with and without automatic keys, checks the
-stale mutation case, and verifies that keyed writes preserve query-only fields.
 
 ## Choose a policy
 

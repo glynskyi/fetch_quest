@@ -261,6 +261,9 @@ final class Schema {
   bool isScalar(String name) =>
       _builtins.contains(name) || types[name] is ScalarTypeDefinitionNode;
 
+  bool isCustomScalar(String name) =>
+      !_builtins.contains(name) && types[name] is ScalarTypeDefinitionNode;
+
   void checkInput(TypeNode type, NameNode at) {
     final name = baseType(type);
     final definition = types[name];

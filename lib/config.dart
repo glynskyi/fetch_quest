@@ -227,14 +227,17 @@ final class FetchQuestProject {
   /// [onWarning] receives diagnostics about missing introspection metadata.
   /// [onScalarRisk] audits nullable scalar inputs as in [validateSources].
   /// [onCacheRisk] reports missing cache fields in the executable documents.
+  /// [onCacheKeyAdvice] reports missing custom scalar IDs as in [validateSources].
   ValidationSummary validate({
     void Function(String)? onWarning,
     void Function(ScalarEncodingRisk risk)? onScalarRisk,
     void Function(CacheSelectionRisk risk)? onCacheRisk,
+    void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
   }) => validateSources(
     onWarning: onWarning,
     onScalarRisk: onScalarRisk,
     onCacheRisk: onCacheRisk,
+    onCacheKeyAdvice: onCacheKeyAdvice,
     schema: _schema,
     schemaName: _schemaName,
     documents: _documents,
