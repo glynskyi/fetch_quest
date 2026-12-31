@@ -229,18 +229,21 @@ final class FetchQuestProject {
   /// [onCacheRisk] reports missing cache fields in the executable documents.
   /// [onCacheKeyAdvice] reports missing custom scalar IDs as in [validateSources].
   /// [onCacheKeyUsage] reports key declarations and policies as in [validateSources].
+  /// [onCacheKeyCoverage] reports their selection at each response path.
   ValidationSummary validate({
     void Function(String)? onWarning,
     void Function(ScalarEncodingRisk risk)? onScalarRisk,
     void Function(CacheSelectionRisk risk)? onCacheRisk,
     void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
     void Function(CacheKeyUsage usage)? onCacheKeyUsage,
+    void Function(CacheKeyCoverage coverage)? onCacheKeyCoverage,
   }) => validateSources(
     onWarning: onWarning,
     onScalarRisk: onScalarRisk,
     onCacheRisk: onCacheRisk,
     onCacheKeyAdvice: onCacheKeyAdvice,
     onCacheKeyUsage: onCacheKeyUsage,
+    onCacheKeyCoverage: onCacheKeyCoverage,
     schema: _schema,
     schemaName: _schemaName,
     documents: _documents,

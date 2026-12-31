@@ -122,7 +122,8 @@ jobs:
       - run: dart run example/session_switch.dart
       - run: dart run fetch_quest validate --schema example/schema.graphql --add-cache-keys --group-cache --fail-on-cache-risk example/cache.graphql
       - run: dart run fetch_quest validate --cache-operations --json --add-cache-keys --schema example/cache_union/schema.graphql example/cache_union/shelf.graphql
-      - run: dart run fetch_quest validate --cache-operations --json --add-cache-keys --cache-key Book=isbn --cache-key Preview= --fail-on-cache-risk --fail-on-cache-advice --schema example/cache_union/schema.graphql example/cache_union/shelf.graphql
+      - run: dart run fetch_quest validate --cache-operations --json --add-cache-keys --cache-key Book=isbn --cache-key Preview= --fail-on-cache-risk --fail-on-cache-advice --fail-on-deprecated-cache-key --schema example/cache_union/schema.graphql example/cache_union/shelf.graphql
+      - run: dart run fetch_quest validate --cache-operations --json --add-cache-keys --cache-key Book=uid --cache-key Album=uid --fail-on-cache-risk --fail-on-cache-advice --fail-on-deprecated-cache-key --schema example/cache_interface/schema.graphql example/cache_interface/catalog.graphql
       - run: dart run example/cache.dart
       - run: dart run example/multiplex.dart
       - run: dart run example/mutation_outcome.dart

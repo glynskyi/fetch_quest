@@ -44,6 +44,15 @@ dev_dependencies:
 
   copyFixture('schema.graphql', 'lib/schema.graphql');
   copyFixture('books.graphql', 'lib/books.graphql');
+  copyFixture('holdings.graphql', 'lib/holdings.graphql');
+  const policies = [
+    'defaults.fetch_quest.yaml',
+    'mixed.fetch_quest.yaml',
+    'complete.fetch_quest.yaml',
+  ];
+  for (final policy in policies) {
+    copyFixture(policy, 'lib/$policy');
+  }
   copyFixture('cache_test.dart.in', 'test/cache_test.dart');
   file('lib/instant.dart').writeAsStringSync('''
 DateTime readInstant(String text) => DateTime.parse(text);
@@ -91,7 +100,12 @@ scalars: lib/scalars.yaml
     'get',
   ]);
   final dart = Platform.resolvedExecutable;
-  for (final config in [original, manifest, keyed]) {
+  for (final config in [
+    original,
+    manifest,
+    keyed,
+    for (final policy in policies) 'lib/$policy',
+  ]) {
     run(dart, ['run', 'fetch_quest', 'generate', '--config', config]);
   }
   run(dart, ['analyze', '--fatal-infos']);

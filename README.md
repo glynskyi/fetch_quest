@@ -237,7 +237,7 @@ A field variable inside a literal, such as `{id: $id}`, needs a non-null type su
 To generate alongside other builders, put the quickstart schema and operation in `lib/graphql/`. Add the optional development dependencies.
 
 ```sh
-flutter pub add 'dev:fetch_quest_builder:^0.0.24' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'dev:fetch_quest_builder:^0.0.25' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the following as `lib/books.fetch_quest.yaml`. All paths start at the package root. The schema is excluded from operation matches. Shared fragments can live in any matched file.
@@ -392,7 +392,9 @@ dart run fetch_quest generate --add-cache-keys --schema example/schema.graphql -
 
 For build_runner, set `add_cache_keys: true` in the manifest. The default looks for a selectable `id` of type `ID`, `Int` or `String`. [Configure custom keys](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md#match-the-stores-key-policy) to match the store. Automatic fields change the request document and its persisted hash. The generated Dart models keep only the fields you requested.
 
-**Check both sides of a cache update.** If the mutation or query omits a custom scalar ID, a cache-first read can return the old value after a successful write. `--group-cache` flags these IDs for review even with automatic keys enabled. Use `validate --cache-operations` to list all readers and writers for each key. The report shows its schema location and marks deprecated fields. Add `--fail-on-cache-advice` in CI to catch unresolved custom IDs. [Try a union with a deprecated ID and an explicit opt-out](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md#review-both-sides-of-a-union-update).
+**Check both sides of a cache update.** If the mutation or query omits a custom scalar ID, a cache-first read can return the old value after a successful write. `--group-cache` flags these IDs for review even with automatic keys enabled. Use `validate --cache-operations` to see how many paths need each key and how many have a conflict. For example, a query can fetch the same type under two aliases but select its ID under only one.
+
+Run `--fail-on-cache-advice` in CI to flag unresolved custom IDs. Add [`--fail-on-deprecated-cache-key`](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#replace-a-deprecated-interface-key) to catch active deprecated keys even when automatic selection fills every path. [Try a union with a deprecated ID and an explicit opt-out](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md#review-both-sides-of-a-union-update).
 
 [See how to configure both operations and refresh a stale entry](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md#roll-out-a-custom-scalar-id).
 
@@ -576,7 +578,7 @@ Operations also work as map keys, for example to share one request between two s
 
 ## Supported features
 
-| Area | Available in 0.0.30 | Limits |
+| Area | Available in 0.0.31 | Limits |
 | --- | --- | --- |
 | Generation | Standalone CLI, optional build_runner builds and watch mode, read-only CI checks | One schema and one generated library per manifest. The runner sees only files in its target sources. |
 | Schema | Local SDL or introspection JSON, type extensions, interfaces, unions, enums, OneOf inputs and scalars | One local schema per library. Run `fetch-schema` separately. Snapshot metadata depends on server support. |

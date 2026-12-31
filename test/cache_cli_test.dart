@@ -381,7 +381,10 @@ subscription Watch { changed { title } }
       const args = [..._config, '--cache-operations', '--group-cache'];
       final text = await cli(dir, ['validate', ...args]);
       expect(text.exitCode, 0);
-      expect(text.stderr, contains('query Read (2 paths)'));
+      expect(
+        text.stderr,
+        contains('query Read (2 paths, 2 missing, 0 conflicts)'),
+      );
       expect(text.stderr, contains('mutation Write'));
       expect(text.stderr, contains('subscription Watch'));
       final result = await report(args);
@@ -393,11 +396,11 @@ subscription Watch { changed { title } }
       expect(
         key['operations'],
         unorderedEquals([
-          {'operation': 'Read', 'kind': 'query', 'count': 2},
-          {'operation': 'Selected', 'kind': 'query', 'count': 1},
-          {'operation': 'Again', 'kind': 'query', 'count': 1},
-          {'operation': 'Write', 'kind': 'mutation', 'count': 1},
-          {'operation': 'Watch', 'kind': 'subscription', 'count': 1},
+          _operation('Read', 'query', 2, 2),
+          _operation('Selected', 'query', 1, 0),
+          _operation('Again', 'query', 1, 1),
+          _operation('Write', 'mutation', 1, 1),
+          _operation('Watch', 'subscription', 1, 1),
         ]),
       );
       for (final (policy, field, expected) in [
@@ -417,15 +420,212 @@ subscription Watch { changed { title } }
             (keyed['keys'] as List<Object?>).single as Map<String, Object?>;
         expect(row['policy'], expected);
         expect(row['field'], field);
-        expect(row['operations'], key['operations']);
+        expect(row['operations'], [
+          for (final op
+              in (key['operations'] as List<Object?>)
+                  .cast<Map<String, Object?>>())
+            {...op, 'missingCount': 0},
+        ]);
       }
       file('read.graphql').writeAsStringSync('query Broken { missing }');
       final failure = await report(args, 1);
       expect(failure['status'], 'invalid');
       expect(failure['cacheAudit'], isNull);
-      for (final flag in ['--cache-operations', '--fail-on-cache-advice']) {
+      for (final flag in [
+        '--cache-operations',
+        '--fail-on-cache-advice',
+        '--fail-on-deprecated-cache-key',
+      ]) {
         expect((await cli(dir, ['generate', ..._config, flag])).exitCode, 64);
       }
+    },
+  );
+
+  test(
+    'coverage counts conflicts once across queried aliases, writes and streams',
+    () async {
+      file('schema.graphql').writeAsStringSync('''
+scalar Serial
+type Query { book: Book }
+type Mutation { edit: Book }
+type Subscription { changed: Book }
+type Book { id: Serial title: String }
+''');
+      file('read.graphql').writeAsStringSync('''
+query Read {
+  one: book { id }
+  two: book { title }
+  three: book { id: title }
+  one: book { title }
+}
+mutation Save { edit { id: title } }
+subscription Watch { changed { id } }
+''');
+      for (final candidate in [true, false]) {
+        final args = [
+          ..._schemaArgs,
+          '--cache-operations',
+          if (!candidate) ...['--cache-key', 'Book=id'],
+          'read.graphql',
+        ];
+        final result = await report(args);
+        final audit = result['cacheAudit'] as Map<String, Object?>;
+        final rows = (audit['keys'] as List<Object?>)
+            .cast<Map<String, Object?>>();
+        final operations = (rows.single['operations'] as List<Object?>)
+            .cast<Map<String, Object?>>();
+        final findings =
+            (audit[candidate ? 'advice' : 'findings'] as List<Object?>)
+                .cast<Map<String, Object?>>()
+                .where((r) => r['field'] == 'id');
+        expect(findings, hasLength(3));
+        expect(
+          operations,
+          unorderedEquals([
+            _operation('Read', 'query', 3, 2, 1),
+            _operation('Save', 'mutation', 1, 1, 1),
+            _operation('Watch', 'subscription', 1, 0),
+          ]),
+        );
+        for (final op in operations) {
+          final hits = findings.where((f) => f['operation'] == op['operation']);
+          expect(op['missingCount'], hits.length);
+          expect(
+            op['conflictCount'],
+            hits.where((f) => f['conflict'] == true).length,
+          );
+        }
+        final grouped = await report(['--group-cache', ...args]);
+        expect((grouped['cacheAudit'] as Map<String, Object?>)['keys'], rows);
+        final text = await cli(dir, ['validate', ...args]);
+        expect(text.stderr, contains('Read (3 paths, 2 missing, 1 conflict)'));
+      }
+    },
+  );
+
+  test(
+    'deprecated gate only checks active policies and follows existing gates',
+    () async {
+      file('schema.graphql').writeAsStringSync('''
+scalar Serial
+type Query { product: Product copy: Copy }
+type Product { id: ID @deprecated(reason: "private-token") uid: ID name: String }
+type Copy { id: Serial @deprecated(reason: "private-token") title: String }
+''');
+      file('read.graphql')
+          .writeAsStringSync('query Read { product { name } copy { title } }');
+      const gate = '--fail-on-deprecated-cache-key';
+      const args = [..._schemaArgs, gate];
+      final plain = await report([..._config, '--audit-cache']);
+      final strict = await report([..._config, gate], 1);
+      expect(strict, {...plain, 'status': 'deprecatedCacheKey'});
+      final audit = strict['cacheAudit'] as Map<String, Object?>;
+      expect(audit, isNot(contains('keys')));
+      expect(audit['deprecatedKeys'], [containsPair('type', 'Product')]);
+      final text = await cli(dir, ['validate', ..._config, gate]);
+      expect(text.exitCode, 1);
+      expect(text.stderr, contains('Product.id is a deprecated cache key'));
+      expect(text.stderr, isNot(contains('private-token')));
+      expect(text.stdout, contains('1 deprecated key'));
+      for (final (flags, status) in [
+        (['--fail-on-cache-risk', '--fail-on-cache-advice'], 'cacheRisk'),
+        (['--fail-on-cache-advice'], 'cacheAdvice'),
+        (['--add-cache-keys', '--fail-on-cache-risk'], 'deprecatedCacheKey'),
+      ]) {
+        final checked = await report([
+          ...args,
+          '--group-cache',
+          ...flags,
+          'read.graphql',
+        ], 1);
+        expect(checked['status'], status);
+        expect(
+          (checked['cacheAudit'] as Map<String, Object?>)['deprecatedKeys'],
+          hasLength(1),
+        );
+      }
+      for (final override in [null, 'Copy=', 'Copy=id']) {
+        final configured = override == 'Copy=id';
+        final checked = await report([
+          ...args,
+          '--cache-key',
+          'Product=uid',
+          '--add-cache-keys',
+          if (override != null) ...['--cache-key', override],
+          'read.graphql',
+        ], configured ? 1 : 0);
+        expect(checked['status'], configured ? 'deprecatedCacheKey' : 'valid');
+      }
+      file('read.graphql').writeAsStringSync('query Invalid { missing }');
+      final invalid = await report([..._config, gate], 1);
+      expect(invalid['status'], 'invalid');
+      expect(invalid, containsPair('cacheAudit', isNull));
+    },
+  );
+
+  test(
+    'interface key warnings and replacement coverage follow the wire',
+    () async {
+      for (final name in ['schema', 'catalog']) {
+        File('example/cache_interface/$name.graphql')
+            .copySync(file('$name.graphql').path);
+      }
+      const args = [
+        ..._schemaArgs,
+        '--cache-operations',
+        '--fail-on-deprecated-cache-key',
+      ];
+      const replace = ['--cache-key', 'Book=uid', '--cache-key', 'Album=uid'];
+      Future<Map<String, Object?>> audit(List<String> flags, int code) async {
+        final result = await report([
+          ...args,
+          ...flags,
+          'catalog.graphql',
+        ], code);
+        expect(result['status'], code == 1 ? 'deprecatedCacheKey' : 'valid');
+        return result['cacheAudit'] as Map<String, Object?>;
+      }
+
+      final defaults = await audit(['--add-cache-keys'], 1);
+      final deprecated = (defaults['deprecatedKeys'] as List<Object?>)
+          .cast<Map<String, Object?>>();
+      expect(
+        deprecated.map((row) => row['policy']),
+        unorderedEquals(['default', 'shared']),
+      );
+      expect(defaults['riskCount'], 0);
+      for (final auto in [false, true]) {
+        final next = await audit([...replace, if (auto) '--add-cache-keys'], 0);
+        expect(next, isNot(contains('deprecatedKeys')));
+        final keys = (next['keys'] as List<Object?>)
+            .cast<Map<String, Object?>>();
+        expect(keys, hasLength(2));
+        for (final key in keys) {
+          expect(key['field'], 'uid');
+          expect(
+            key['operations'],
+            unorderedEquals([
+              _operation('Browse', 'query', 2, auto ? 0 : 1),
+              _operation('Rename', 'mutation', 1, auto ? 0 : 1),
+            ]),
+          );
+        }
+      }
+      file('schema.graphql').writeAsStringSync('''
+interface Product { id: ID @deprecated(reason: "private-token") name: String }
+type Book implements Product { id: ID name: String }
+type Query { product: Product }
+''');
+      file('catalog.graphql')
+          .writeAsStringSync('query Read { product { id name } }');
+      final shared = await audit([], 1);
+      expect(shared['deprecatedKeys'], [containsPair('policy', 'shared')]);
+      const disabled = ['--cache-key', 'Book='];
+      final explicit = await audit(disabled, 1);
+      expect(explicit['deprecatedKeys'], shared['deprecatedKeys']);
+      file('catalog.graphql')
+          .writeAsStringSync('query Read { product { name } }');
+      expect(await audit(disabled, 0), isNot(contains('deprecatedKeys')));
     },
   );
 
@@ -451,6 +651,10 @@ subscription Watch { changed { title } }
         'read.graphql',
       ];
       final result = await report(args);
+      expect(await report(['--fail-on-deprecated-cache-key', ...args], 1), {
+        ...result,
+        'status': 'deprecatedCacheKey',
+      });
       final audit = result['cacheAudit'] as Map<String, Object?>;
       final key =
           (audit['deprecatedKeys'] as List<Object?>).single
@@ -636,3 +840,17 @@ scalars:
     },
   );
 }
+
+Map<String, Object> _operation(
+  String name,
+  String kind,
+  int count,
+  int missing, [
+  int conflicts = 0,
+]) => {
+  'operation': name,
+  'kind': kind,
+  'count': count,
+  'missingCount': missing,
+  'conflictCount': conflicts,
+};

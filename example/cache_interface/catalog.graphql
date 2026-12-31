@@ -1,0 +1,8 @@
+query Browse {
+  first: product(slug: "first") { uid name }
+  second: product(slug: "second") { name }
+}
+
+mutation Rename($uid: ID!, $name: String!) {
+  renameProduct(uid: $uid, name: $name) { name }
+}

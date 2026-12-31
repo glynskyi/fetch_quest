@@ -1,3 +1,10 @@
+## 0.0.31
+
+- [See which requests still need a cache key](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#find-operations-by-cache-key). `validate --cache-operations` now counts missing paths and conflicting selections per query, mutation and subscription. In Dart, `onCacheKeyCoverage` exposes the result for each path.
+- Use `--fail-on-deprecated-cache-key` in CI to reject deprecated keys independently of selection errors and custom ID advice. [Try the product interface example](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#replace-a-deprecated-interface-key).
+- [Check partial union reads with graphql and Ferry](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md#check-what-each-union-reader-needs). The new example covers stale values, direct store misses and refreshing after a key change.
+- Use [fetch_quest_builder 0.0.25](https://pub.dev/packages/fetch_quest_builder/versions/0.0.25) for build_runner.
+
 ## 0.0.30
 
 - [Find every operation affected by a cache key](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#find-operations-by-cache-key) with `validate --cache-operations` or the Dart `onCacheKeyUsage` callback. Review queries, mutations and subscriptions together, including keys already selected and explicit opt-outs.

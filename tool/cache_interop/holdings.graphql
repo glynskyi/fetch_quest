@@ -1,0 +1,19 @@
+query ListHoldings {
+  holdings { __typename }
+}
+
+query ReadHoldings {
+  holdings {
+    __typename
+    ... on Copy { available }
+    ... on Disc { available }
+  }
+}
+
+mutation SetAvailability($value: Boolean!) {
+  setAvailability(value: $value) {
+    __typename
+    ... on Copy { available }
+    ... on Disc { available }
+  }
+}

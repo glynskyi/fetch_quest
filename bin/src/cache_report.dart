@@ -1,10 +1,29 @@
 part of 'validation.dart';
 
-/// One entry per concrete schema field, independent of how many paths or
+/// A conflict is one of the missing paths, not an additional path.
+final class _OperationCounts {
+  int count = 0;
+  int missing = 0;
+  int conflicts = 0;
+
+  void add(CacheKeyCoverage item) {
+    count++;
+    if (item.missing) missing++;
+    if (item.conflict) conflicts++;
+  }
+
+  String get description {
+    final paths = count == 1 ? '1 path' : '$count paths';
+    final blocked = conflicts == 1 ? '1 conflict' : '$conflicts conflicts';
+    return '$paths, $missing missing, $blocked';
+  }
+}
+
+/// One entry per schema field, independent of how many paths or
 /// operations select the object. Only --cache-operations needs the full list.
 final class _KeySummary(this.info) {
   final CacheKeyUsage info;
-  final operations = <(String, String), int>{};
+  final operations = <(String, String), _OperationCounts>{};
 
   bool get deprecatedKey =>
       info.deprecated &&
@@ -39,16 +58,22 @@ final class _KeySummary(this.info) {
   Map<String, Object> toJson() => {
     ...definition,
     'operations': [
-      for (final MapEntry(key: (name, kind), value: count)
+      for (final MapEntry(key: (name, kind), value: counts)
           in operations.entries)
-        {'operation': name, 'kind': kind, 'count': count},
+        {
+          'operation': name,
+          'kind': kind,
+          'count': counts.count,
+          'missingCount': counts.missing,
+          'conflictCount': counts.conflicts,
+        },
     ],
   };
 
   String get description {
     final names = operations.entries.map((entry) {
       final (name, kind) = entry.key;
-      return '$kind $name${entry.value == 1 ? '' : ' (${entry.value} paths)'}';
+      return '$kind $name (${entry.value.description})';
     });
     final warning = info.deprecated ? ', deprecated' : '';
     return '${info.type}.${info.field} (${info.scalar}, ${info.policy}$warning) '
@@ -64,6 +89,7 @@ final class _CacheReport(ArgResults command, this._warn) {
         'cache-operations',
         'fail-on-cache-risk',
         'fail-on-cache-advice',
+        'fail-on-deprecated-cache-key',
       ].any(command.flag)
       ? _CacheReport(command, warn)
       : null;
@@ -74,6 +100,7 @@ final class _CacheReport(ArgResults command, this._warn) {
   final bool _operations = command.flag('cache-operations');
   final bool _strict = command.flag('fail-on-cache-risk');
   final bool _strictAdvice = command.flag('fail-on-cache-advice');
+  final bool _strictDeprecated = command.flag('fail-on-deprecated-cache-key');
   final _keys = <(String, String), _KeySummary>{};
   final _findings = <CacheSelectionRisk>[];
   final _advice = <CacheKeyAdvice>[];
@@ -85,6 +112,9 @@ final class _CacheReport(ArgResults command, this._warn) {
   String get status {
     if (_strict && _riskCount > 0) return 'cacheRisk';
     if (_strictAdvice && _adviceCount > 0) return 'cacheAdvice';
+    if (_strictDeprecated && _keys.values.any((key) => key.deprecatedKey)) {
+      return 'deprecatedCacheKey';
+    }
     return 'valid';
   }
 
@@ -92,22 +122,27 @@ final class _CacheReport(ArgResults command, this._warn) {
     final review = _adviceCount == 0
         ? ''
         : ', ${_count(_adviceCount, 'custom ID')} to review';
-    return 'Cache audit: ${_count(_riskCount, 'risk')}$review.';
+    final deprecated = _keys.values.where((key) => key.deprecatedKey).length;
+    final legacy = deprecated == 0
+        ? ''
+        : ', ${_count(deprecated, 'deprecated key')}';
+    return 'Cache audit: ${_count(_riskCount, 'risk')}$review$legacy.';
   }
 
   static String _count(int value, String noun) =>
       '$value $noun${value == 1 ? '' : 's'}';
 
   void usage(CacheKeyUsage item) {
-    if (!_operations && item.policy != 'candidate' && !item.deprecated) return;
-    final key = _keys[(item.type, item.field)] ??= _KeySummary(item);
-    if (_operations) {
-      key.operations.update(
-        (item.operation, item.kind),
-        (n) => n + 1,
-        ifAbsent: () => 1,
-      );
+    if (item.policy == 'candidate' || item.deprecated) {
+      _keys[(item.type, item.field)] ??= _KeySummary(item);
     }
+  }
+
+  void coverage(CacheKeyCoverage item) {
+    final usage = item.usage;
+    final key = _keys[(usage.type, usage.field)] ??= _KeySummary(usage);
+    final operation = (usage.operation, usage.kind);
+    (key.operations[operation] ??= _OperationCounts()).add(item);
   }
 
   void advice(CacheKeyAdvice item) {

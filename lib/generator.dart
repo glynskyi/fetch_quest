@@ -10,7 +10,7 @@ import 'src/introspection.dart';
 import 'src/validation_failure.dart';
 
 export 'src/compiler/compiler.dart'
-    show CacheKeyAdvice, CacheKeyUsage, CacheSelectionRisk;
+    show CacheKeyAdvice, CacheKeyCoverage, CacheKeyUsage, CacheSelectionRisk;
 export 'src/compiler/enum_policy.dart';
 export 'src/compiler/scalar_audit.dart' show ScalarEncodingRisk;
 export 'src/compiler/scalars.dart' show ScalarMapping;
@@ -54,8 +54,9 @@ String generate({
 /// Validates a single GraphQL [document] against [schema] without emitting code.
 ///
 /// Supply [onScalarRisk] to audit nullable inputs, [onCacheRisk] to audit wire
-/// selections, [onCacheKeyAdvice] to review missing custom scalar IDs or
-/// [onCacheKeyUsage] to inspect key declarations as in [validateSources].
+/// selections, [onCacheKeyAdvice] to review missing custom scalar IDs,
+/// [onCacheKeyUsage] to inspect key declarations or [onCacheKeyCoverage]
+/// to check their selection at each path as in [validateSources].
 /// [allowDeprecatedImplementations] has the same effect as in [generate].
 /// Throws [FormatException] on the first invalid or unsupported definition.
 ValidationSummary validate({
@@ -66,6 +67,7 @@ ValidationSummary validate({
   void Function(CacheSelectionRisk risk)? onCacheRisk,
   void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
   void Function(CacheKeyUsage usage)? onCacheKeyUsage,
+  void Function(CacheKeyCoverage coverage)? onCacheKeyCoverage,
   bool addCacheKeys = false,
   Map<String, List<String>> cacheKeys = const {},
   bool allowDeprecatedImplementations = false,
@@ -77,6 +79,7 @@ ValidationSummary validate({
   onCacheRisk: onCacheRisk,
   onCacheKeyAdvice: onCacheKeyAdvice,
   onCacheKeyUsage: onCacheKeyUsage,
+  onCacheKeyCoverage: onCacheKeyCoverage,
   addCacheKeys: addCacheKeys,
   cacheKeys: cacheKeys,
   allowDeprecatedImplementations: allowDeprecatedImplementations,
@@ -141,7 +144,9 @@ String generateSources({
 /// on nested concrete objects, including keys already selected, candidate
 /// custom scalar IDs and eligible IDs disabled by an empty key list.
 /// A deprecated interface ID selected directly has its own shared entry.
-/// All usage records precede any cache risks or advice.
+/// [onCacheKeyCoverage] reports the same entries with missing and conflict
+/// flags after applying [addCacheKeys]. All usage and coverage records
+/// precede any cache risks or advice.
 /// These callbacks are independent and receive no reports if validation fails.
 ///
 /// A [schemaName] ending in `.json` selects a local introspection snapshot.
@@ -158,6 +163,7 @@ ValidationSummary validateSources({
   void Function(CacheSelectionRisk risk)? onCacheRisk,
   void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
   void Function(CacheKeyUsage usage)? onCacheKeyUsage,
+  void Function(CacheKeyCoverage coverage)? onCacheKeyCoverage,
   Map<String, ScalarMapping> scalars = const {},
   bool addCacheKeys = false,
   Map<String, List<String>> cacheKeys = const {},
@@ -176,6 +182,7 @@ ValidationSummary validateSources({
     onCacheRisk: onCacheRisk,
     onCacheKeyAdvice: onCacheKeyAdvice,
     onCacheKeyUsage: onCacheKeyUsage,
+    onCacheKeyCoverage: onCacheKeyCoverage,
     addCacheKeys: addCacheKeys,
     cacheKeys: cacheKeys,
     allowDeprecatedImplementations: allowDeprecatedImplementations,

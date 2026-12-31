@@ -4,12 +4,14 @@ scalar Barcode
 type Query {
   book(id: ID!): Book!
   copy: Copy!
+  holdings: [Holding!]!
 }
 
 type Mutation {
   renameBook(id: ID!, title: String!): Book!
   borrowCopy: Copy!
   returnCopy: Copy!
+  setAvailability(value: Boolean!): [Holding!]!
 }
 
 type Book {
@@ -22,5 +24,13 @@ type Book {
 type Copy {
   id: Barcode!
   title: String!
+  available: Boolean!
+}
+
+union Holding = Copy | Disc
+
+type Disc {
+  id: Barcode! @deprecated(reason: "Use serial instead")
+  serial: Barcode!
   available: Boolean!
 }

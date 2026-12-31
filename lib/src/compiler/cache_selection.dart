@@ -63,6 +63,15 @@ typedef CacheKeyUsage = ({
   bool convertedSdl,
 });
 
+/// Whether the wire response guarantees a key at this [CacheKeyUsage] path.
+///
+/// `missing` includes conflicts and advisory custom IDs. A `conflict` means
+/// another field or incompatible arguments occupy the required response name.
+/// A missing interface ID counts for each concrete object that needs it.
+/// Automatically added keys, disabled IDs and shared declaration rows have
+/// both flags clear.
+typedef CacheKeyCoverage = ({CacheKeyUsage usage, bool missing, bool conflict});
+
 const _typeNameField = FieldDefinitionNode(
   name: NameNode(value: '__typename'),
   type: NamedTypeNode(name: NameNode(value: 'String'), isNonNull: true),
@@ -76,6 +85,7 @@ final class _CachePolicy {
     required this.checkKeys,
     required this.advise,
     required this.trackUsage,
+    required this.trackCoverage,
   }) {
     for (final MapEntry(key: type, value: fields) in overrides.entries) {
       if (!scalarName.hasMatch(type) ||
@@ -108,10 +118,12 @@ final class _CachePolicy {
   final bool checkKeys;
   final bool advise;
   final bool trackUsage;
+  final bool trackCoverage;
   final reserved = <String>{};
   final risks = <(String, String, String), CacheSelectionRisk>{};
   final advice = <(String, String, String), CacheKeyAdvice>{};
-  final usage = <(String, String, String), CacheKeyUsage>{};
+  final coverage = <(String, String, String), CacheKeyCoverage>{};
+
   // One definition can be reached from thousands of response paths. Keep
   // schema metadata and directive scans proportional to declarations.
   final declarations =
@@ -126,6 +138,17 @@ final class _CachePolicy {
         })
       >.identity();
   int _expandedLength = 0;
+
+  // A shared interface risk applies to all its members. Merged paths can
+  // reach a declaration repeatedly, so keep the strongest finding.
+  void recordMissing(String path, String owner, String key, bool conflict) {
+    for (final member in schema.possibleTypes(owner)) {
+      final id = (path, member, key);
+      final row = coverage[id]!;
+      if (row.conflict || (row.missing && !conflict)) continue;
+      coverage[id] = (usage: row.usage, missing: true, conflict: conflict);
+    }
+  }
 
   // A single alias can be repeated in every descendant's path. Likewise,
   // a configured key or a type name may be printed at many selection sites.
@@ -191,7 +214,7 @@ extension on _OperationCompiler {
     final cache = this.cache!;
     void record(String key, String scalar, String policy) {
       final id = (path, type, key);
-      if (cache.usage.containsKey(id)) return;
+      if (cache.coverage.containsKey(id)) return;
       final field = schema.fields[type]![key]!;
       final declaration = cache.declarations.putIfAbsent(field, () {
         final position = sourcePosition(field.name);
@@ -212,7 +235,7 @@ extension on _OperationCompiler {
       });
       if (shared && !declaration.deprecated) return;
       cache.chargeText(_operation.length + _kind.length + path.length);
-      cache.usage[id] = (
+      final usage = (
         operation: _operation,
         kind: _kind,
         path: path,
@@ -226,6 +249,7 @@ extension on _OperationCompiler {
         column: declaration.column,
         convertedSdl: declaration.convertedSdl,
       );
+      cache.coverage[id] = (usage: usage, missing: false, conflict: false);
     }
 
     final fields = cache.overrides[type];
@@ -297,6 +321,14 @@ extension on _OperationCompiler {
       }
       if (present && conflict == null) return;
       if (suggestedScalar != null || !policy.add) {
+        if (policy.trackCoverage && key != '__typename') {
+          policy.recordMissing(path, owner, key, conflict != null);
+        }
+        // Coverage alone needs no diagnostic text or source positions.
+        final report = suggestedScalar != null
+            ? policy.advise
+            : policy.checkKeys;
+        if (!report) return;
         final id = (path, owner, key);
         if (policy.risks[id]?.conflict == true ||
             policy.advice[id]?.conflict == true) {
@@ -385,7 +417,7 @@ extension on _OperationCompiler {
         _recordKeyUsage(member, path);
       }
     }
-    if (policy.advise) {
+    if (policy.advise || policy.trackCoverage) {
       for (final member in members) {
         if (policy.customId(member) case final scalar?) {
           checkKey(member, 'id', suggestedScalar: scalar);
@@ -404,7 +436,7 @@ extension on _OperationCompiler {
         }
       }
     }
-    if (!policy.checkKeys) return;
+    if (!policy.checkKeys && !policy.trackCoverage) return;
     // Select a shared interface id directly when no implementation has
     // opted out and no fragment already provides it for a subset of members.
     final commonId =

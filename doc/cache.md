@@ -154,6 +154,36 @@ edit until both responses supply the key. To switch back to the old writer,
 keep `__typename` and `id` in its selection. The test verifies that returning
 the copy through that writer updates both readers without another fetch.
 
+## Check what each union reader needs
+
+`dart run tool/check_cache.dart` also exercises a list of library holdings in
+both stores. `ListHoldings` selects only `__typename`. Each policy below
+returns a `Copy` and a `Disc` on two cache-first calls with one network
+request. An existing screen reading the same list directly from the store
+can still miss if it needs more fields.
+
+| Generated ID selections | Direct read requiring `Copy.id` | Direct read requiring both IDs |
+| --- | --- | --- |
+| Neither (custom scalar defaults) | Miss | Miss |
+| `Copy: [id]`, `Disc: []` | Hit | Miss |
+| `Copy: [id]`, `Disc: [id]` | Hit | Hit |
+
+With the mixed policy, `ReadHoldings` caches both items as available.
+`SetAvailability` with `value: false` returns both as borrowed. The next cache-first
+read and the direct reader show the copy as borrowed but the disc as
+available. Opting out leaves the disc embedded in the list.
+
+Refreshing the wider query with `networkOnly` repairs both values and fills
+in the missing ID. The old writer can still leave the disc stale on return.
+Once the query and mutation both select the key, the next keyed write
+updates both readers without another fetch.
+
+The test uses the deprecated `Disc.id` to reproduce an existing reader's
+requirements. Normalize an ID only when the schema guarantees stable,
+unique identity for that type and the store uses the same key. If the
+provider replaces an ID, migrate the store, readers and writers together.
+Otherwise keep the item embedded and refresh its parent after edits.
+
 ## Review both sides of a union update
 
 The [shelf query and mutation](../example/cache_union/shelf.graphql) share a
@@ -192,6 +222,8 @@ The typed book models still expose `title` and `pinned` without an `isbn` field.
 `--fail-on-cache-advice` fails on unresolved custom ID advice. Deprecation
 alone doesn't fail this check. With `add_cache_keys: true`, setting
 `cache_keys: {Book: [id]}` can still add the deprecated field to both requests.
+Use [`--fail-on-deprecated-cache-key`](validation.md#replace-a-deprecated-interface-key)
+to catch that case, including deprecated IDs selected through an interface.
 
 ## Connect package:graphql
 

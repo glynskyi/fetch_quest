@@ -106,7 +106,11 @@ void _measureCompiler(
       documents: documents,
       onCacheRisk: (_) => count++,
       onCacheKeyAdvice: (_) => count++,
-      onCacheKeyUsage: (_) => count++,
+      onCacheKeyCoverage: (row) => count += row.conflict
+          ? 3
+          : row.missing
+          ? 2
+          : 1,
     );
     return count;
   }

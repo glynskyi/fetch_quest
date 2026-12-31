@@ -1,3 +1,4 @@
+import 'package:fetch_quest/config.dart';
 import 'package:fetch_quest/generator.dart';
 import 'package:fetch_quest/src/compiler/compiler.dart' show compile;
 import 'package:test/test.dart';
@@ -34,10 +35,21 @@ void main() {
     );
     expect(usage, hasLength(513));
     expect(usage.every((item) => item.deprecated), isTrue);
+    final coverage = <CacheKeyCoverage>[];
+    validate(
+      schema:
+          'scalar $scalar type Query { book: Book } type Book { id: $scalar @deprecated }',
+      document:
+          'query Read { ${List.generate(513, (i) => "b$i: book { __typename }").join(" ")} }',
+      onCacheKeyCoverage: coverage.add,
+    );
+    expect(coverage.map((c) => c.usage), usage);
+    expect(coverage.every((c) => c.missing), isTrue);
   });
 
   test('reports guarded, merged and selected keys once per response path', () {
     final usage = <CacheKeyUsage>[];
+    final coverage = <CacheKeyCoverage>[];
     validateSources(
       schema: _schema,
       schemaName: 'books.graphql',
@@ -56,7 +68,14 @@ void main() {
         ''',
       },
       onCacheKeyUsage: usage.add,
+      onCacheKeyCoverage: coverage.add,
     );
+    expect(coverage.map((c) => c.usage), usage);
+    expect(coverage.where((c) => c.missing).map((c) => c.usage.path), [
+      'Read.item',
+      'Write.save',
+    ]);
+    expect(coverage.any((c) => c.conflict), isFalse);
     expect(usage.first, (
       operation: 'Read',
       kind: 'query',
@@ -93,6 +112,7 @@ void main() {
           addCacheKeys: add,
         );
         final usage = <CacheKeyUsage>[];
+        final coverage = <CacheKeyCoverage>[];
         final risks = <CacheSelectionRisk>[];
         final advice = <CacheKeyAdvice>[];
         final result = compile(
@@ -104,6 +124,11 @@ void main() {
             expect(risks, isEmpty);
             expect(advice, isEmpty);
             usage.add(u);
+          },
+          onCacheKeyCoverage: (row) {
+            expect(risks, isEmpty);
+            expect(advice, isEmpty);
+            coverage.add(row);
           },
           onCacheRisk: risks.add,
           onCacheKeyAdvice: advice.add,
@@ -118,6 +143,8 @@ void main() {
         ]);
         expect(advice.single.type, 'Book');
         expect(risks.where((r) => r.field == 'id').length, add ? 0 : 1);
+        expect(coverage.map((c) => c.usage), usage);
+        expect(coverage.map((c) => c.missing), [!add, true]);
         final alone = <CacheKeyUsage>[];
         validate(
           schema: _schema,
@@ -125,9 +152,95 @@ void main() {
           onCacheKeyUsage: alone.add,
         );
         expect(alone, usage);
+        final onlyCoverage = <CacheKeyCoverage>[];
+        validate(
+          schema: _schema,
+          document: docs.values.single,
+          addCacheKeys: add,
+          onCacheKeyCoverage: onlyCoverage.add,
+        );
+        expect(onlyCoverage, coverage);
       }
     },
   );
+
+  test('guarded occurrences retain conflicts in either order', () {
+    for (final selection in ['id: title', 'id(format: "Private")']) {
+      for (final configured in [true, false]) {
+        final coverage = <CacheKeyCoverage>[];
+        final advice = <CacheKeyAdvice>[];
+        validate(
+          schema: _schema,
+          document:
+              r'''
+            query Read($show: Boolean!) {
+              first: book @include(if: $show) { ...Conflict }
+              first: book @skip(if: $show) { title }
+              last: book @include(if: $show) { title }
+              last: book @skip(if: $show) { ...Conflict }
+            }
+          '''
+              'fragment Conflict on Book { $selection }',
+          cacheKeys: configured
+              ? const {
+                  'Book': ['id'],
+                }
+              : const {},
+          addCacheKeys: !configured,
+          onCacheKeyCoverage: coverage.add,
+          onCacheKeyAdvice: advice.add,
+        );
+        expect(coverage.map((c) => c.usage.path), ['Read.first', 'Read.last']);
+        expect(coverage.every((c) => c.missing && c.conflict), isTrue);
+        expect(coverage.toString(), isNot(contains('Private')));
+        expect(
+          advice.map((a) => a.conflict),
+          configured ? isEmpty : [true, true],
+        );
+      }
+    }
+  });
+
+  test('project coverage checks composite keys independently', () async {
+    final assets = {
+      'api.fetch_quest.yaml': '''
+schema: schema.graphql
+operations: [read.graphql]
+cache_keys:
+  Book: [sku, title]
+  Author: []
+''',
+      'schema.graphql': _schema,
+      'read.graphql': r'''
+        query Read($show: Boolean!) {
+          book { author { id: title } }
+          book { ...Sku title @include(if: $show) }
+        }
+        fragment Sku on Book { sku }
+        mutation Write { save { sku: title title } }
+        subscription Watch { changed { title } }
+      ''',
+    };
+    final project = await FetchQuestProject.load(
+      'api.fetch_quest.yaml',
+      read: (path) async => assets[path]!,
+      find: (pattern) =>
+          Stream.fromIterable(assets.keys.where(pattern.matches)),
+    );
+    final coverage = <CacheKeyCoverage>[];
+    project.validate(onCacheKeyCoverage: coverage.add);
+    expect(
+      coverage.map((c) => (c.usage.path, c.usage.field, c.missing, c.conflict)),
+      [
+        ('Read.book', 'sku', false, false),
+        ('Read.book', 'title', true, false),
+        ('Read.book.author', 'id', false, false),
+        ('Write.save', 'sku', true, true),
+        ('Write.save', 'title', false, false),
+        ('Watch.changed', 'id', false, false),
+      ],
+    );
+  });
 
   test('configured keys replace candidates even when already selected', () {
     final usage = <CacheKeyUsage>[];
@@ -155,6 +268,7 @@ void main() {
     ''';
     final usage = <CacheKeyUsage>[];
     final risks = <CacheSelectionRisk>[];
+    final coverage = <CacheKeyCoverage>[];
     validate(
       schema: schema,
       document: 'query Read { node { title } }',
@@ -163,9 +277,12 @@ void main() {
       },
       allowDeprecatedImplementations: true,
       onCacheKeyUsage: usage.add,
+      onCacheKeyCoverage: coverage.add,
       onCacheRisk: risks.add,
     );
     expect(risks.singleWhere((r) => r.field == 'id').type, 'Node');
+    expect(coverage.map((c) => c.usage), usage);
+    expect(coverage.every((c) => c.missing && !c.conflict), isTrue);
     expect(usage.map((u) => (u.type, u.policy, u.deprecated)), [
       ('Author', 'default', false),
       ('Book', 'configured', true),
@@ -178,16 +295,23 @@ void main() {
       type Book implements Node { id: ID! title: String }
       type Query { node: Node }
     ''';
-    for (final insert in [true, false]) {
+    for (final (selection, insert, missing) in [
+      ('title', true, false),
+      ('id title', false, false),
+      ('id @skip(if: true) title', false, true),
+    ]) {
       final usage = <CacheKeyUsage>[];
+      final coverage = <CacheKeyCoverage>[];
       validate(
         schema: schema,
-        document: insert
-            ? 'query Read { node { title } }'
-            : 'query Read { node { id title } }',
+        document: 'query Read { node { $selection } }',
         addCacheKeys: insert,
         onCacheKeyUsage: usage.add,
+        onCacheKeyCoverage: coverage.add,
       );
+      expect(coverage.map((c) => c.usage), usage);
+      expect(coverage.map((c) => c.missing), [missing, false]);
+      expect(coverage.any((c) => c.conflict), isFalse);
       expect(usage.map((u) => (u.type, u.policy, u.deprecated)), [
         ('Book', 'default', false),
         ('Node', 'shared', true),

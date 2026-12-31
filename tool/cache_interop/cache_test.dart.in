@@ -1,5 +1,8 @@
 import 'package:cache_interop/api.fetch_quest.dart';
+import 'package:cache_interop/complete.fetch_quest.dart' as complete;
+import 'package:cache_interop/defaults.fetch_quest.dart' as defaults;
 import 'package:cache_interop/keyed.fetch_quest.dart' as keyed;
+import 'package:cache_interop/mixed.fetch_quest.dart' as mixed;
 import 'package:cache_interop/original.fetch_quest.dart' as original;
 import 'package:ferry_cache/ferry_cache.dart' as ferry;
 import 'package:ferry_exec/ferry_exec.dart'
@@ -11,6 +14,7 @@ import 'package:gql/ast.dart'
         FieldNode,
         FragmentDefinitionNode,
         FragmentSpreadNode,
+        InlineFragmentNode,
         OperationDefinitionNode;
 import 'package:gql/language.dart' show parseString;
 import 'package:gql_exec/gql_exec.dart' as gql;
@@ -70,6 +74,16 @@ void checkStore(String name, Store Function() connect) {
       );
     });
 
+    test('a cache hit can still lack one union member ID', () async {
+      await checkUnionReads(store, cache);
+      expect(failures, isEmpty);
+    });
+
+    test('refresh the union and upgrade both readers and writers', () async {
+      await checkUnionWrites(store, cache);
+      expect(failures, isEmpty);
+    });
+
     for (final queryHasId in [false, true]) {
       for (final mutationHasId in [false, true]) {
         test(
@@ -87,6 +101,195 @@ void checkStore(String name, Store Function() connect) {
       }
     }
   });
+}
+
+// Independent store readers with different selection requirements.
+gql.Request holdingsReader(String fields) => gql.Request(
+  operation: gql.Operation(
+    operationName: 'ExistingScreen',
+    document: parseString('''
+      query ExistingScreen { __typename holdings { __typename $fields } }
+    '''),
+  ),
+);
+
+final copyId = holdingsReader('... on Copy { id }');
+final bothIds = holdingsReader('... on Copy { id } ... on Disc { id }');
+final availability = holdingsReader(
+  '... on Copy { available } ... on Disc { available }',
+);
+
+Map<String, Object?> holdingsData(
+  Map<String, Object?> copy,
+  Map<String, Object?> disc,
+) => {
+  '__typename': 'Query',
+  'holdings': [
+    {'__typename': 'Copy', ...copy},
+    {'__typename': 'Disc', ...disc},
+  ],
+};
+
+Future<void> checkUnionReads(Store store, GraphQLCacheAdapter cache) async {
+  final transport = HoldingsTransport();
+  final client = GraphQLClient(transport);
+  addTearDown(client.close);
+
+  // The source selects only __typename. Each wider wire document must miss
+  // once, even though all three generated decoders need the same fields.
+  Future<void> check<T>(
+    GraphQLQuery<T> query,
+    Iterable<String> Function(T) names,
+  ) async {
+    expect(cache.read(query), isNull);
+    for (var i = 0; i < 2; i++) {
+      final result = await client.executeCached(query, cache: cache);
+      expect(names(result.dataOrThrow), ['Copy', 'Disc']);
+    }
+    expect(transport.calls, ['ListHoldings']);
+    transport.calls.clear();
+  }
+
+  await check(
+    const defaults.ListHoldings(),
+    (data) => data.holdings.map((item) => item.gqlTypeName),
+  );
+  expect(store.read(copyId), isNull);
+  expect(store.read(bothIds), isNull);
+
+  await check(
+    const mixed.ListHoldings(),
+    (data) => data.holdings.map((item) => item.gqlTypeName),
+  );
+  expect(store.read(copyId), holdingsData({'id': 'BK-42'}, {}));
+  expect(store.read(bothIds), isNull);
+
+  await check(
+    const complete.ListHoldings(),
+    (data) => data.holdings.map((item) => item.gqlTypeName),
+  );
+  expect(store.read(bothIds), holdingsData({'id': 'BK-42'}, {'id': 'CD-7'}));
+}
+
+Future<void> checkUnionWrites(Store store, GraphQLCacheAdapter cache) async {
+  final transport = HoldingsTransport();
+  final client = GraphQLClient(transport);
+  addTearDown(client.close);
+  const query = mixed.ReadHoldings();
+  const upgraded = complete.ReadHoldings();
+  const write = 'SetAvailability';
+  const read = 'ReadHoldings';
+
+  Future<void> expectMixed(bool copy, bool disc) async {
+    final result = await client.executeCached(query, cache: cache);
+    expect(result.dataOrThrow.holdings, [
+      isA<mixed.ReadHoldingsDataHoldingsCopy>().having(
+        (item) => item.available,
+        'available',
+        copy,
+      ),
+      isA<mixed.ReadHoldingsDataHoldingsDisc>().having(
+        (item) => item.available,
+        'available',
+        disc,
+      ),
+    ]);
+    expect(
+      store.read(availability),
+      holdingsData({'available': copy}, {'available': disc}),
+    );
+  }
+
+  Future<void> expectUpgradedDisc(bool available) async {
+    final result = await client.executeCached(upgraded, cache: cache);
+    final disc =
+        result.dataOrThrow.holdings.last
+            as complete.ReadHoldingsDataHoldingsDisc;
+    expect(disc.available, available);
+  }
+
+  await expectMixed(true, true);
+  final result = await client.executeCached(
+    const mixed.SetAvailability(value: false),
+    cache: cache,
+  );
+  final disc =
+      result.dataOrThrow.setAvailability.last
+          as mixed.SetAvailabilityDataSetAvailabilityDisc;
+  expect(disc.available, isFalse);
+  await expectMixed(false, true);
+  expect(transport.calls, [read, write]);
+  expect(store.read(bothIds), isNull);
+  expect(cache.read(upgraded), isNull);
+
+  await client.executeCached(
+    upgraded,
+    cache: cache,
+    policy: CachePolicy.networkOnly,
+  );
+  await expectMixed(false, false);
+  await expectUpgradedDisc(false);
+  expect(store.read(bothIds), holdingsData({'id': 'BK-42'}, {'id': 'CD-7'}));
+  expect(transport.calls, [read, write, read]);
+
+  // Even a fully keyed reader stays stale when the old writer omits Disc.id.
+  transport.calls.clear();
+  await client.executeCached(
+    const mixed.SetAvailability(value: true),
+    cache: cache,
+  );
+  await expectMixed(true, false);
+  await expectUpgradedDisc(false);
+  expect(transport.calls, [write]);
+
+  // The upgraded writer repairs the disc without fetching the list again.
+  await client.executeCached(
+    const complete.SetAvailability(value: true),
+    cache: cache,
+  );
+  await expectMixed(true, true);
+  await expectUpgradedDisc(true);
+  expect(transport.calls, [write, write]);
+}
+
+final class HoldingsTransport implements GraphQLTransport {
+  final calls = <String?>[];
+  bool available = true;
+
+  @override
+  Future<Map<String, Object?>> send(GraphQLRequest request) async {
+    calls.add(request.operationName);
+    final write = request.operationName == 'SetAvailability';
+    if (write) available = request.variables['value']! as bool;
+    final operation =
+        parseString(request.document).definitions.single
+            as OperationDefinitionNode;
+    final root = operation.selectionSet.selections.cast<FieldNode>();
+    final field = root.singleWhere((node) => node.selectionSet != null);
+
+    // Project fields from the actual request, including only matching
+    // fragments. An unconditional id in the mock would mask policy changes.
+    Map<String, Object?> project(String type, String id) {
+      final entity = {'__typename': type, 'id': id, 'available': available};
+      final fields = field.selectionSet!.selections.expand<FieldNode>((node) {
+        if (node is FieldNode) return [node];
+        final fragment = node as InlineFragmentNode;
+        if (fragment.typeCondition!.on.name.value != type) return [];
+        return fragment.selectionSet.selections.cast<FieldNode>();
+      });
+      return {
+        for (final node in fields) node.name.value: entity[node.name.value],
+      };
+    }
+
+    return {
+      'data': {
+        if (root.any((node) => node.name.value == '__typename'))
+          '__typename': write ? 'Mutation' : 'Query',
+        field.name.value: [project('Copy', 'BK-42'), project('Disc', 'CD-7')],
+      },
+    };
+  }
 }
 
 // The old screen asks for type names but has no Barcode selection.

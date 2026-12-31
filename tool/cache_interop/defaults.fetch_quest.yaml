@@ -1,0 +1,3 @@
+schema: lib/schema.graphql
+operations: [lib/holdings.graphql]
+add_cache_keys: true

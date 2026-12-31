@@ -1,3 +1,8 @@
+## 0.0.25
+
+- Generate with Fetch Quest 0.0.31. Run `validate --cache-operations` on your builder manifest to see missing paths and conflicts by operation.
+- Add [`--fail-on-deprecated-cache-key`](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#enforce-cache-policy-in-ci) to CI to reject deprecated keys, including shared IDs inserted automatically.
+
 ## 0.0.24
 
 - Generate with Fetch Quest 0.0.30. Check the same manifest with `validate --cache-operations` to review affected readers, writers and deprecated cache keys.

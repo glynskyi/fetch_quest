@@ -1,0 +1,25 @@
+interface Product {
+  id: ID! @deprecated(reason: "Use uid for catalog identity")
+  uid: ID!
+  name: String!
+}
+
+type Album implements Product {
+  id: ID!
+  uid: ID!
+  name: String!
+}
+
+type Book implements Product {
+  id: ID! @deprecated(reason: "Use uid for catalog identity")
+  uid: ID!
+  name: String!
+}
+
+type Query {
+  product(slug: String!): Product
+}
+
+type Mutation {
+  renameProduct(uid: ID!, name: String!): Product!
+}

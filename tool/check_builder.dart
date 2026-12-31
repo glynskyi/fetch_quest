@@ -280,6 +280,7 @@ scalars: lib/$config.yaml
         '--group-cache',
         '--cache-operations',
         '--fail-on-cache-advice',
+        '--fail-on-deprecated-cache-key',
         '--fail-on-cache-risk',
       ]);
     }

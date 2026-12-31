@@ -21,6 +21,7 @@ Program compile(
   void Function(CacheSelectionRisk risk)? onCacheRisk,
   void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
   void Function(CacheKeyUsage usage)? onCacheKeyUsage,
+  void Function(CacheKeyCoverage coverage)? onCacheKeyCoverage,
   bool convertedSdl = false,
   Map<String, ScalarMapping> scalars = const {},
   bool allowDeprecatedImplementations = false,
@@ -43,8 +44,8 @@ Program compile(
     }
   }
   final checkKeys = addCacheKeys || onCacheRisk != null;
-  final inspectCache =
-      checkKeys || onCacheKeyAdvice != null || onCacheKeyUsage != null;
+  final trackUsage = onCacheKeyUsage != null || onCacheKeyCoverage != null;
+  final inspectCache = checkKeys || onCacheKeyAdvice != null || trackUsage;
   final cache = inspectCache || cacheKeys.isNotEmpty
       ? _CachePolicy(
           schema,
@@ -52,7 +53,8 @@ Program compile(
           add: addCacheKeys,
           checkKeys: checkKeys,
           advise: onCacheKeyAdvice != null,
-          trackUsage: onCacheKeyUsage != null,
+          trackUsage: trackUsage,
+          trackCoverage: onCacheKeyCoverage != null,
         )
       : null;
   final defaults = Values(schema);
@@ -104,8 +106,13 @@ Program compile(
     }
   }
   if (onCacheKeyUsage != null) {
-    for (final usage in cache!.usage.values) {
-      onCacheKeyUsage(usage);
+    for (final row in cache!.coverage.values) {
+      onCacheKeyUsage(row.usage);
+    }
+  }
+  if (onCacheKeyCoverage != null) {
+    for (final row in cache!.coverage.values) {
+      onCacheKeyCoverage(row);
     }
   }
   if (onCacheRisk != null) {

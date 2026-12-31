@@ -29,7 +29,10 @@ final class ValidationReport {
 
   void Function(CacheSelectionRisk)? get onCacheRisk => _cache?.risk;
   void Function(CacheKeyAdvice)? get onCacheKeyAdvice => _cache?.advice;
-  void Function(CacheKeyUsage)? get onCacheKeyUsage => _cache?.usage;
+  void Function(CacheKeyUsage)? get onCacheKeyUsage =>
+      _cache?._operations == true ? null : _cache?.usage;
+  void Function(CacheKeyCoverage)? get onCacheKeyCoverage =>
+      _cache?._operations == true ? _cache?.coverage : null;
 
   bool get _audit => _requested || _strict || _group;
 

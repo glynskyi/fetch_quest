@@ -113,7 +113,8 @@ before enabling automatic keys. Generation refuses conflicting additions.
 
 `--audit-cache` is advisory. `--fail-on-cache-risk` runs the audit and exits
 with code 1 and status `cacheRisk` for missing required selections. The
-[advice check](#enforce-cache-policy-in-ci) is independent. Run the scalar-only commands when piping results into the scalar
+[advice and deprecation checks](#enforce-cache-policy-in-ci) are independent.
+Run the scalar-only commands when piping results into the scalar
 helper examples. An invalid document returns a null `cacheAudit` when requested.
 Without a cache audit flag, the report omits the key.
 
@@ -182,9 +183,19 @@ required fields missing.
 `--cache-operations` enables the cache audit and adds `cacheAudit.keys`.
 Each entry identifies a `type`, `field`, `scalar` and `policy`. Its
 `operations` list names every affected `operation`, its `kind` (query,
-mutation or subscription) and the `count` of distinct response paths.
-Two aliases count twice. Merged selections at the same path count once.
-The three-example limit on grouped findings doesn't limit this list.
+mutation or subscription) and three counts.
+
+| Field | What it counts |
+| --- | --- |
+| `count` | Distinct response paths. Two aliases count twice, merged selections at the same path count once. |
+| `missingCount` | Paths where the request does not guarantee this required key or custom ID candidate, after automatic selections. |
+| `conflictCount` | Missing paths where a different selection occupies the key's response name. This is a subset of `missingCount`. |
+
+For instance, `query Read { a: book { id } b: book { title } }` reaches
+`Book.id` twice but omits it once. Renaming `title` to `id: title` leaves
+one path missing and adds one conflict. Resolve the alias before enabling
+automatic keys. The three-example limit on grouped findings doesn't limit
+the operations list.
 
 | Policy | Meaning |
 | --- | --- |
@@ -196,8 +207,11 @@ The three-example limit on grouped findings doesn't limit this list.
 
 The list describes the schema fields available on nested objects. An entry
 doesn't guarantee that the server returned a value or the store used it.
-The report excludes root fields and `__typename`. Use `findings` or `groups`
-to check for missing required selections.
+The list excludes root fields and `__typename`. Disabled and shared rows
+have zero missing paths and conflicts. A missing interface ID can produce
+a single finding that affects several concrete types. Each affected type
+counts that path independently. Use `riskCount` and `adviceCount` for
+project totals.
 
 Each key includes a `deprecated` boolean and a `schema` object containing a
 safe file label when available, plus one-based `line` and `column`. For an
@@ -209,27 +223,58 @@ An unconfigured candidate or an opt-out alone does not count as an active key.
 
 In Dart, pass `onCacheKeyUsage` to `validate`, `validateSources` or
 `FetchQuestProject.validate` for a `CacheKeyUsage` record per path and key.
-These records arrive before the cache risk and advice callbacks. Combine
-them by type and field to attach the schema declaration to a finding.
+Use `onCacheKeyCoverage` to receive a `CacheKeyCoverage` record with
+`usage`, `missing` and `conflict` for the same path. Either callback works
+on its own. Both run before risk and advice callbacks. Invalid documents
+produce no partial coverage.
 
 ### Enforce cache policy in CI
 
 ```sh
-dart run fetch_quest validate --config lib/api.fetch_quest.yaml --group-cache --fail-on-cache-risk --fail-on-cache-advice --json
+dart run fetch_quest validate --config lib/api.fetch_quest.yaml --group-cache --fail-on-cache-risk --fail-on-cache-advice --fail-on-deprecated-cache-key --json
 ```
 
-Use either check independently or enable both. Each implies a cache audit.
+Choose the checks that fit your store. Each enables a cache audit.
 
 | Flag | Exit 1 when | Status |
 | --- | --- | --- |
 | `--fail-on-cache-risk` | Required selections are missing or conflict | `cacheRisk` |
 | `--fail-on-cache-advice` | A custom ID suggestion still needs review | `cacheAdvice` |
+| `--fail-on-deprecated-cache-key` | `cacheAudit.deprecatedKeys` contains an active default, configured or shared key | `deprecatedCacheKey` |
 
-Deprecation alone leaves both checks successful. Review the store policy
-before accepting an ID. If an object should stay embedded, configure an
-empty list for its concrete type. When several checks fail, the status order
-is `scalarRisk`, `cacheRisk`, then `cacheAdvice`. All requested audits are
-available in the JSON report. These flags never modify generated output.
+Deprecation alone leaves the risk and advice checks successful. A deprecated
+custom ID candidate or disabled key by itself does not fail the deprecation
+check. Opting out of a concrete type does not remove a deprecated interface
+ID explicitly selected in the document. That selection still appears as
+`shared` and fails the deprecation check.
+
+When several checks fail, the status order is `scalarRisk`, `cacheRisk`,
+`cacheAdvice`, then `deprecatedCacheKey`. The JSON report includes every
+requested audit. Validation never modifies generated output.
+
+### Replace a deprecated interface key
+
+In the [catalog schema](../example/cache_interface/schema.graphql),
+`Product.id` and `Book.id` are deprecated. `Album.id` is still current.
+Run this check on the [query and mutation](../example/cache_interface/catalog.graphql).
+
+```sh
+dart run fetch_quest validate --schema example/cache_interface/schema.graphql --add-cache-keys --cache-operations --fail-on-deprecated-cache-key example/cache_interface/catalog.graphql
+```
+
+Automatic selection adds the shared ID. The command exits 1 even though
+all required fields are present. After confirming that your store uses
+`uid` as a stable key for each concrete type, check the replacement.
+
+```sh
+dart run fetch_quest validate --schema example/cache_interface/schema.graphql --cache-key Book=uid --cache-key Album=uid --cache-operations --add-cache-keys --fail-on-deprecated-cache-key --fail-on-cache-risk example/cache_interface/catalog.graphql
+```
+
+This exits 0. To see which selections the generator supplied, omit
+`--add-cache-keys` and `--fail-on-cache-risk`. For each concrete type,
+`Browse` requests `uid` on one of two paths and `Rename` omits it on its
+only path. Apply the same policy to the store, readers and writers when
+you deploy the change.
 
 ## Find an obsolete scalar mapping
 
