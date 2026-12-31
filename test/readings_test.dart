@@ -103,7 +103,7 @@ void main() {
   );
 
   test(
-    'missing and null fields preserve both clocks across refreshes',
+    'missing fields report an error while nulls preserve both clocks',
     () async {
       await refresh(
         readings(speed: sample(5000, 0), cadence: sample(4000, 80)),
@@ -113,6 +113,9 @@ void main() {
           'readings': {'cadence': null},
         },
       });
+      expect(errors.single, isA<GraphQLProtocolException>());
+      errors.clear();
+      await refresh(readings());
       await refresh(
         readings(speed: sample(5000, 30), cadence: sample(4000, 90)),
       );

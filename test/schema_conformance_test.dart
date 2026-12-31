@@ -2,6 +2,26 @@ import 'package:fetch_quest/generator.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('generates __typename and reserves server introspection for fetch', () {
+    const schema = 'type Query { version: Int }';
+    generate(schema: schema, document: 'query Read { __typename version }');
+    for (final selection in [
+      '__schema { queryType { name } }',
+      '__type(name: "Query") { name }',
+    ]) {
+      expect(
+        () => generate(schema: schema, document: 'query Read { $selection }'),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'diagnostic',
+            contains('Unknown field "Query.__'),
+          ),
+        ),
+      );
+    }
+  });
+
   test('implementation-only deprecation requires an explicit opt-in', () {
     const schema = '''
 type Query { book: Book }
@@ -132,6 +152,7 @@ type Book implements Item { ${entry.key} }
   test('allows built-in SDL directives alongside custom annotations', () {
     validate(
       schema: '''
+directive @external on OBJECT
 directive @tag(label: String!) repeatable on OBJECT
 type Query @tag(label: "a") @tag(label: "b") @external {
   version: Int

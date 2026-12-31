@@ -9,40 +9,6 @@ import 'dart:core' as _scalar0;
 import 'package:fetch_quest/fetch_quest.dart' as fq;
 import 'scalar_codec.dart' as _scalar1;
 
-final class const UpdateInt({
-  required final List<IntPatch> shows,
-}) extends _Model<UpdateInt> implements fq.GraphQLMutation<UpdateIntData> {
-  @override
-  List<Object?> get _values => [shows];
-
-  @override
-  String get document => "mutation UpdateInt(\$shows: [IntPatch!]!) { updateInt(shows: \$shows) }";
-
-  @override
-  String get operationName => "UpdateInt";
-
-  @override
-  Map<String, Object?> get variables => {
-    "shows": shows.map((item) => item.toJson()).toList(),
-  };
-
-  @override
-  UpdateIntData decode(Map<String, Object?> data) =>
-      UpdateIntData.fromJson(data);
-}
-
-final class const UpdateIntData({
-  required final bool updateInt,
-}) extends _Model<UpdateIntData> {
-  @override
-  List<Object?> get _values => [updateInt];
-
-  factory fromJson(Map<String, Object?> data) =>
-      UpdateIntData(
-        updateInt: data["updateInt"]! as bool,
-      );
-}
-
 final class const UpdateDefault({
   required final List<DefaultPatch> shows,
 }) extends _Model<UpdateDefault> implements fq.GraphQLMutation<UpdateDefaultData> {
@@ -74,6 +40,40 @@ final class const UpdateDefaultData({
   factory fromJson(Map<String, Object?> data) =>
       UpdateDefaultData(
         updateDefault: data["updateDefault"]! as bool,
+      );
+}
+
+final class const UpdateInt({
+  required final List<IntPatch> shows,
+}) extends _Model<UpdateInt> implements fq.GraphQLMutation<UpdateIntData> {
+  @override
+  List<Object?> get _values => [shows];
+
+  @override
+  String get document => "mutation UpdateInt(\$shows: [IntPatch!]!) { updateInt(shows: \$shows) }";
+
+  @override
+  String get operationName => "UpdateInt";
+
+  @override
+  Map<String, Object?> get variables => {
+    "shows": shows.map((item) => item.toJson()).toList(),
+  };
+
+  @override
+  UpdateIntData decode(Map<String, Object?> data) =>
+      UpdateIntData.fromJson(data);
+}
+
+final class const UpdateIntData({
+  required final bool updateInt,
+}) extends _Model<UpdateIntData> {
+  @override
+  List<Object?> get _values => [updateInt];
+
+  factory fromJson(Map<String, Object?> data) =>
+      UpdateIntData(
+        updateInt: data["updateInt"]! as bool,
       );
 }
 
@@ -111,20 +111,6 @@ final class const UpdateStrictData({
       );
 }
 
-final class const IntPatch({
-  required final String id,
-  final fq.Optional<int?> capacity = const fq.Optional.absent(),
-}) extends _Model<IntPatch> {
-  @override
-  List<Object?> get _values => [id, capacity];
-
-  Map<String, Object?> toJson() => {
-    "id": id,
-    if (capacity case fq.Present(:final value))
-      "capacity": value == null ? null : _checkedInt(value),
-  };
-}
-
 final class const DefaultPatch({
   required final String id,
   final fq.Optional<_scalar0.int?> capacity = const fq.Optional.absent(),
@@ -137,6 +123,20 @@ final class const DefaultPatch({
     "id": id,
     if (capacity case fq.Present(:final value))
       "capacity": value == null ? null : _encodeScalar(value, _scalar1.writeSeats, "SeatCount", () => "${$path()}.capacity", rejectNull: false),
+  };
+}
+
+final class const IntPatch({
+  required final String id,
+  final fq.Optional<int?> capacity = const fq.Optional.absent(),
+}) extends _Model<IntPatch> {
+  @override
+  List<Object?> get _values => [id, capacity];
+
+  Map<String, Object?> toJson() => {
+    "id": id,
+    if (capacity case fq.Present(:final value))
+      "capacity": value == null ? null : _checkedInt(value),
   };
 }
 
@@ -182,6 +182,7 @@ List<_R> _encodeList<_T, _R>(
 
 int _checkedInt(Object? value) => switch (value) {
   int n when n >= -2147483648 && n <= 2147483647 => n,
+  double n when n >= -2147483648 && n <= 2147483647 && n == n.truncateToDouble() => n.toInt(),
   _ => throw const FormatException('Expected a signed 32-bit GraphQL Int.'),
 };
 

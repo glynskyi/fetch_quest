@@ -24,6 +24,7 @@ GraphQLClient mockClient(http.Response Function(Json body) respond) {
 
 const book = {
   'id': '42',
+  'revision': null,
   'label': 'A Small Planet',
   'subtitle': null,
   'status': 'PUBLISHED',

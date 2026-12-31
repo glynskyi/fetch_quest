@@ -48,7 +48,11 @@ Future<void> main() async {
 Future<http.Response> _serve(http.Request request) async {
   final body = jsonDecode(request.body) as Map<String, Object?>;
   final variables = body['variables'] as Map<String, Object?>;
-  final book = {'id': variables['id'], 'label': 'A Small Planet'};
+  final book = {
+    'id': variables['id'],
+    'label': 'A Small Planet',
+    'revision': null,
+  };
   final data = switch (body['operationName']) {
     'GetBook' => {
       'book': {

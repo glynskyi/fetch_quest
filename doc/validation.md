@@ -1,7 +1,7 @@
 # Validation errors in CI
 
 Use `validate --json` to decide how to handle a failure without parsing
-a compiler message. The command stops at the first error and leaves generated
+a compiler message. By default the command stops at the first error and leaves generated
 Dart files untouched.
 
 ```sh
@@ -309,3 +309,57 @@ renamed, update the mapping key. If it was removed, delete the obsolete
 entry. Built-in scalars and object types cannot use custom scalar mappings.
 After validation passes, run the [nullable input audit](scalars.md#audit-nullable-inputs)
 and verify the generated library with `generate --check`.
+
+## Collect independent errors
+
+Use `dart run fetch_quest validate --config lib/api.fetch_quest.yaml --all-errors --json`
+for **JSON v2**. Read `errors` instead of `error`. Each affected operation
+has its first validation failure and an `operation` name. A shared broken
+fragment can appear once for each reader. Results follow the compiler's input
+order. A schema, syntax, file or other document-wide failure can stop the run
+with a single diagnostic and no operation. An invalid document returns no
+partial summary, hashes or audits. On a successful compile `errors` is empty,
+even if a separate policy check fails. Always check `status` and the exit code.
+
+JSON diagnostics omit source text and variable values. They can identify your
+operations, types, fields and source paths. Keep reports in your project.
+Human diagnostics go to stderr. Invalid inputs and failed checks return 1.
+Invalid CLI options return 64. Use `generate --check` separately for freshness.
+
+## Compare request documents
+
+Run both versions against the same operations. For example, from a checkout
+compare the default selections with an automatic key policy.
+
+```sh
+dart run fetch_quest validate --schema example/cache_union/schema.graphql --json --operation-hashes --cache-origins example/cache_union/shelf.graphql > before.json
+dart run fetch_quest validate --schema example/cache_union/schema.graphql --json --operation-hashes --cache-origins --cache-key Book=isbn --add-cache-keys example/cache_union/shelf.graphql > after.json
+dart run example/compare_operations.dart before.json after.json
+```
+
+The [comparison](../example/compare_operations.dart) lists added and removed
+operations, changed documents and changed cache coverage by operation.
+Exit 0 means the compared data agrees, 1 means something changed and 2 means
+the reports could not be compared. Review readers and mutations together.
+A schema-only change such as a new nullable type may keep both reports
+identical. Also regenerate, diff Dart types and analyze callers.
+
+`operationHashes` maps each operation name to the lowercase SHA-256 of
+the UTF-8 bytes of its generated `document`, including reachable fragments
+and injected selections. It excludes variables and HTTP headers. It does
+not register a persisted query or implement server negotiation. Hashes can
+reveal that two documents are identical. Avoid embedding secrets in queries.
+
+`--cache-origins` includes the operation coverage rows plus `selectedCount`,
+`insertedCount` and `disabledCount`. Each path is classified once. A missing
+path takes priority over an insertion and `conflictCount` is a subset of
+`missingCount`. Disabled ID paths are counted even when the source selects
+the field. These counts describe the active key policy. They cannot prove
+that a particular store will satisfy another reader.
+
+Add `--fail-on-disabled-cache-key` to reject unreviewed opt-outs, then add
+`--allow-disabled-cache-key Preview` for each reviewed object. This option
+takes a type name and requires the strict check. It leaves the opt-out visible.
+See `cacheAudit.disabledCount` and `cacheAudit.unreviewedTypes`. If multiple
+checks fail, the order is `scalarRisk`, `cacheRisk`, `cacheAdvice`,
+`deprecatedCacheKey`, `disabledCacheKey`. Inspect the other counts too.

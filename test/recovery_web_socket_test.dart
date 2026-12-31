@@ -16,7 +16,9 @@ import '../example/recovery.dart' show signOut, watchRide;
 Json _sample(int time, int value) => {'elapsedMs': time, 'value': value};
 
 Json _payload(Json readings) => {
-  'data': {'readings': readings},
+  'data': {
+    'readings': {'speed': null, 'cadence': null, ...readings},
+  },
 };
 
 typedef _Peer = ({WebSocket socket, StreamIterator<Object?> frames, String id});

@@ -11,7 +11,7 @@ For a remote API, [fetch an introspection snapshot](https://github.com/glynskyi/
 From the app directory containing `pubspec.yaml`, run the following command with Flutter 3.50.0 or later and Dart 3.14 or later. If the app already has a compatible `build_runner`, omit `dev:build_runner` to keep its constraint.
 
 ```sh
-flutter pub add 'fetch_quest:^0.0.31' 'dev:fetch_quest_builder:^0.0.25' 'dev:build_runner:^2.16.2+1'
+flutter pub add 'fetch_quest:^1.0.0' 'dev:fetch_quest_builder:^1.0.0' 'dev:build_runner:^2.16.2+1'
 ```
 
 Save the schema as `lib/books/schema.graphql`.

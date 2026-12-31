@@ -240,7 +240,12 @@ void main() {
   assert(dates!.first!.last == null && dates!.last == null);
   assert(bytes!.last == 2 && count.value == 2);
   assert(event.score is double && jsonEncode(event.raw) == '{"key":"value"}');
-  assert(minimal.decode({'event': {'time': iso, 'value': 0, 'tag': 'first'}}).event.dates == null);
+  assert(minimal.decode({
+    'event': {
+      'time': iso, 'value': 0, 'tag': 'first', 'dates': null, 'data': null,
+      'raw': null, 'score': null, 'tags': null,
+    },
+  }).event.dates == null);
 
   writes = 0;
   assert(const api.Error().variables.isEmpty);

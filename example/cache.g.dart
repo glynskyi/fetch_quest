@@ -36,7 +36,7 @@ final class const CachedBookData({
 
   factory fromJson(Map<String, Object?> data) =>
       CachedBookData(
-        book: _decodeNullable(data["book"], (value) => CachedBookDataBook.fromJson(value! as Map<String, Object?>)),
+        book: _decodeNullable(_requiredField(data, "book"), (value) => CachedBookDataBook.fromJson(value! as Map<String, Object?>)),
       );
 }
 
@@ -111,6 +111,13 @@ enum Status(final String value) {
     "PUBLISHED" => PUBLISHED,
     _ => throw FormatException('Unknown Status value: $value'),
   };
+}
+Object? _requiredField(Map<String, Object?> data, String key) {
+  final value = data[key];
+  if (value == null && !data.containsKey(key)) {
+    throw FormatException('Missing GraphQL response field "$key".');
+  }
+  return value;
 }
 
 _T? _decodeNullable<_T>(

@@ -84,7 +84,7 @@ void main() {
         () async => http.Response('', 429),
         read: () async => http.Response(
           '{"data":{"book":{"id":"42","revision":$revision,"label":"A",'
-          '"status":"PUBLISHED","authors":[]}}}',
+          '"subtitle":null,"status":"PUBLISHED","authors":[]}}}',
           200,
         ),
       );

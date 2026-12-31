@@ -1,3 +1,9 @@
+## 1.0.0
+
+- Generate with [Fetch Quest 1.0](https://pub.dev/packages/fetch_quest/versions/1.0.0). The builder accepts core `^1.0.0` and supports build 4 and 5.
+- Regenerate checked-in files and analyze callers. Generated code reserves `main`, requires unconditional nullable keys and freezes decoded lists. Fix incomplete response fixtures and review [the compatibility guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/compatibility.md).
+- Check the same manifest with `validate --all-errors` or `validate --cache-origins --operation-hashes` before generating.
+
 ## 0.0.25
 
 - Generate with Fetch Quest 0.0.31. Run `validate --cache-operations` on your builder manifest to see missing paths and conflicts by operation.

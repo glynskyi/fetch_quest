@@ -16,7 +16,8 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
-      - run: dart test test/fetch_schema_cli_test.dart test/cache_cli_test.dart test/config_test.dart test/scalar_audit_cli_test.dart test/scalar_report_test.dart test/scalar_annotations_test.dart test/scalar_helpers_test.dart
+      - run: dart test test/release_validation_test.dart test/fetch_schema_cli_test.dart test/cache_cli_test.dart test/config_test.dart test/scalar_audit_cli_test.dart test/scalar_report_test.dart test/scalar_annotations_test.dart test/scalar_helpers_test.dart
+      - run: dart test tool/install_skill_test.dart
 
   check:
     runs-on: ubuntu-latest
@@ -54,6 +55,13 @@ jobs:
         run: dart run tool/check_builder.dart ${{ matrix.sdk == 'stable' && '2.17.2' || '2.16.2+1' }}
       - name: Run graphql_codegen and Fetch Quest in the same build
         run: dart run tool/check_coexistence.dart
+      - name: Exercise the README and agent skill in fresh projects
+        run: |
+          dart test tool/install_skill_test.dart
+          dart run tool/check_onboarding.dart
+      - name: Verify the previous generated client, regeneration and rollback
+        run: dart run tool/check_upgrade.dart
+        if: matrix.sdk == 'stable'
       - name: Check normalized cache support with graphql and Ferry
         run: dart run tool/check_cache.dart
       - name: Check copied scalar helpers under strict consumer lints
@@ -68,9 +76,9 @@ jobs:
         run: |
           deps=$(mktemp -d)
           npm install --prefix "$deps" --ignore-scripts --no-audit --no-fund graphql@16.15.0
-          NODE_PATH="$deps/node_modules" node --test tool/public_apis/*.test.cjs
+          NODE_PATH="$deps/node_modules" node --test tool/public_apis/*.test.cjs tool/more_schemas/*.test.cjs
       - run: >-
-          dart test -p chrome test/subscription_browser_test.dart
+          dart test -p chrome test/generated_wire_test.dart test/subscription_browser_test.dart
           test/subscription_test.dart test/reconcile_test.dart
           test/adapter_test.dart test/readings_test.dart test/watch_query_test.dart
           test/recovery_test.dart test/temporal_test.dart test/temporal_adapter_test.dart
@@ -81,6 +89,8 @@ jobs:
           test/retry_after_test.dart test/equality_test.dart
           test/migration_test.dart test/http_options_test.dart test/partial_data_test.dart
           test/introspection_test.dart test/enum_defaults_test.dart test/patch_test.dart test/scalar_audit_test.dart
+        if: matrix.sdk == 'stable'
+      - run: dart test -p chrome -c dart2wasm test/generated_wire_test.dart
         if: matrix.sdk == 'stable'
       - run: dart run fetch_quest generate --schema example/schema.graphql --output example/books.g.dart --check example/books.graphql
       - run: dart run fetch_quest generate --schema example/schema.graphql --add-cache-keys --output example/cache.g.dart --check example/cache.graphql

@@ -1,0 +1,63 @@
+import 'dart:convert';
+
+import 'lib/api.fetch_quest.dart';
+
+const _books = 16;
+const _authors = 8;
+const _query = Shelf0();
+
+Map<String, Object?> _payload(String label) => {
+  'books': [
+    for (var i = 0; i < _books; i++)
+      {
+        'id': '$i',
+        'subtitle': null,
+        'title': i == _books - 1 ? label : 'Book $i',
+        'authors': [
+          for (var j = 0; j < _authors; j++) {'name': 'Author $i/$j'},
+        ],
+      },
+  ],
+};
+
+double _measure(int iterations, int expected, int Function() action) {
+  var checksum = 0;
+  final watch = Stopwatch()..start();
+  for (var i = 0; i < iterations; i++) {
+    checksum += action();
+  }
+  watch.stop();
+  if (checksum != expected * iterations) throw StateError('Bad result');
+  return watch.elapsedTicks * 1e6 / watch.frequency / iterations;
+}
+
+void main() {
+  final raw = _payload('Last');
+  final first = _query.decode(raw);
+  final copy = _query.decode(_payload('Last'));
+  final different = _query.decode(_payload('New title'));
+  if (first != copy ||
+      first == different ||
+      first.hashCode != copy.hashCode ||
+      identical(first.books.last.authors.last, copy.books.last.authors.last)) {
+    throw StateError('Bad equality, hash or identity');
+  }
+  int decode() {
+    final books = _query.decode(raw).books;
+    if (books.last.authors.last.name != 'Author 15/7' ||
+        books.last.subtitle != null) {
+      throw StateError('Bad author');
+    }
+    return books.length;
+  }
+
+  int compare() => first == copy && first != different ? 1 : 0;
+  _measure(100, _books, decode);
+  _measure(100, 1, compare);
+  print(
+    jsonEncode({
+      'Decode (us)': _measure(4000, _books, decode),
+      'Compare pair (us)': _measure(6000, 1, compare),
+    }),
+  );
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Fetch Quest"
+  short_description: "Set up or migrate Flutter GraphQL clients"
+  default_prompt: "Use $fetch-quest to validate my GraphQL operations and migrate one query with a rollback test."

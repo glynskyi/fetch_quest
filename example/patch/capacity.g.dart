@@ -54,7 +54,7 @@ final class const SetCapacityDataUpdateShows({
   factory fromJson(Map<String, Object?> data) =>
       SetCapacityDataUpdateShows(
         id: data["id"]! as String,
-        capacity: _decodeNullable(data["capacity"], (value) => _decodeScalar(value, _scalar1.readSeats)),
+        capacity: _decodeNullable(_requiredField(data, "capacity"), (value) => _decodeScalar(value, _scalar1.readSeats)),
       );
 }
 Object? _encodeScalar<_T>(
@@ -78,6 +78,13 @@ Object? _encodeScalar<_T>(
   }
   return encoded;
 }
+Object? _requiredField(Map<String, Object?> data, String key) {
+  final value = data[key];
+  if (value == null && !data.containsKey(key)) {
+    throw FormatException('Missing GraphQL response field "$key".');
+  }
+  return value;
+}
 
 _T? _decodeNullable<_T>(
   Object? value,
@@ -87,7 +94,12 @@ _T? _decodeNullable<_T>(
 List<_T> _decodeList<_T>(
   Object? value,
   _T Function(Object? item) decode,
-) => (value! as List<Object?>).map(decode).toList(growable: false);
+) {
+  final raw = value! as List<Object?>;
+  return List<_T>.unmodifiable(
+    List<_T>.generate(raw.length, (i) => decode(raw[i]), growable: false),
+  );
+}
 
 _R _decodeScalar<_T extends Object, _R>(
   Object? value,

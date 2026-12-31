@@ -39,7 +39,7 @@ final class const RepositoryCardData({
 
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardData(
-        repository: _decodeNullable(data["repository"], (value) => RepositoryCardDataRepository.fromJson(value! as Map<String, Object?>)),
+        repository: _decodeNullable(_requiredField(data, "repository"), (value) => RepositoryCardDataRepository.fromJson(value! as Map<String, Object?>)),
       );
 }
 
@@ -92,7 +92,7 @@ final class const RepositoryCardDataRepositoryOwnerOrganization({
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardDataRepositoryOwnerOrganization(
         login: data["login"]! as String,
-        name: data["name"] as String?,
+        name: _requiredField(data, "name") as String?,
       );
 }
 
@@ -109,7 +109,7 @@ final class const RepositoryCardDataRepositoryOwnerUser({
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardDataRepositoryOwnerUser(
         login: data["login"]! as String,
-        name: data["name"] as String?,
+        name: _requiredField(data, "name") as String?,
       );
 }
 
@@ -124,7 +124,7 @@ final class const RepositoryCardDataRepositoryOwnerUnknown({
   factory fromJson(String type, Map<String, Object?> data) =>
       RepositoryCardDataRepositoryOwnerUnknown(
         gqlTypeName: type,
-        rawData: Map<String, Object?>.unmodifiable(data),
+        rawData: _freezeMap(data),
         login: data["login"]! as String,
       );
 }
@@ -137,7 +137,7 @@ final class const RepositoryCardDataRepositoryIssues({
 
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardDataRepositoryIssues(
-        nodes: _decodeNullable(data["nodes"], (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => RepositoryCardDataRepositoryIssuesNodes.fromJson(value! as Map<String, Object?>)))),
+        nodes: _decodeNullable(_requiredField(data, "nodes"), (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => RepositoryCardDataRepositoryIssuesNodes.fromJson(value! as Map<String, Object?>)))),
       );
 }
 
@@ -161,7 +161,7 @@ final class const RepositoryCardDataRepositoryPullRequests({
 
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardDataRepositoryPullRequests(
-        nodes: _decodeNullable(data["nodes"], (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => RepositoryCardDataRepositoryPullRequestsNodes.fromJson(value! as Map<String, Object?>)))),
+        nodes: _decodeNullable(_requiredField(data, "nodes"), (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => RepositoryCardDataRepositoryPullRequestsNodes.fromJson(value! as Map<String, Object?>)))),
       );
 }
 
@@ -213,7 +213,7 @@ final class const WorkItemData({
 
   factory fromJson(Map<String, Object?> data) =>
       WorkItemData(
-        repository: _decodeNullable(data["repository"], (value) => WorkItemDataRepository.fromJson(value! as Map<String, Object?>)),
+        repository: _decodeNullable(_requiredField(data, "repository"), (value) => WorkItemDataRepository.fromJson(value! as Map<String, Object?>)),
       );
 }
 
@@ -229,7 +229,7 @@ final class const WorkItemDataRepository({
       WorkItemDataRepository(
         nameWithOwner: data["nameWithOwner"]! as String,
         isPrivate: data["isPrivate"]! as bool,
-        item: _decodeNullable(data["item"], (value) => WorkItemDataRepositoryItem.fromJson(value! as Map<String, Object?>)),
+        item: _decodeNullable(_requiredField(data, "item"), (value) => WorkItemDataRepositoryItem.fromJson(value! as Map<String, Object?>)),
       );
 }
 
@@ -290,7 +290,7 @@ final class const WorkItemDataRepositoryItemUnknown({
   factory fromJson(String type, Map<String, Object?> data) =>
       WorkItemDataRepositoryItemUnknown(
         gqlTypeName: type,
-        rawData: Map<String, Object?>.unmodifiable(data),
+        rawData: _freezeMap(data),
       );
 }
 
@@ -301,7 +301,25 @@ abstract interface class FragmentPublicRepo() {
 
 int _checkedInt(Object? value) => switch (value) {
   int n when n >= -2147483648 && n <= 2147483647 => n,
+  double n when n >= -2147483648 && n <= 2147483647 && n == n.truncateToDouble() => n.toInt(),
   _ => throw const FormatException('Expected a signed 32-bit GraphQL Int.'),
+};
+Object? _requiredField(Map<String, Object?> data, String key) {
+  final value = data[key];
+  if (value == null && !data.containsKey(key)) {
+    throw FormatException('Missing GraphQL response field "$key".');
+  }
+  return value;
+}
+Map<String, Object?> _freezeMap(Map<String, Object?> data) =>
+    Map<String, Object?>.unmodifiable({
+      for (final entry in data.entries) entry.key: _freezeJson(entry.value),
+    });
+
+Object? _freezeJson(Object? value) => switch (value) {
+  Map<String, Object?> map => _freezeMap(map),
+  List<Object?> items => List<Object?>.unmodifiable(items.map(_freezeJson)),
+  _ => value,
 };
 
 _T? _decodeNullable<_T>(
@@ -312,7 +330,12 @@ _T? _decodeNullable<_T>(
 List<_T> _decodeList<_T>(
   Object? value,
   _T Function(Object? item) decode,
-) => (value! as List<Object?>).map(decode).toList(growable: false);
+) {
+  final raw = value! as List<Object?>;
+  return List<_T>.unmodifiable(
+    List<_T>.generate(raw.length, (i) => decode(raw[i]), growable: false),
+  );
+}
 
 abstract class const _Model<_T extends _Model<_T>>() {
   List<Object?> get _values => const [];

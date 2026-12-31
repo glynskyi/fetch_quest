@@ -9,6 +9,39 @@ dart test test/migration_test.dart
 
 The example uses [generated Books operations](../example/books.g.dart) with a mock HTTP server. A callback prints the old client's arguments and returns success. In your app, pass the existing repository method as `legacyPublish` and keep its error handling. The example runs without installing a second GraphQL client or running two generators.
 
+## Preview a graphql_codegen configuration
+
+From a Fetch Quest checkout after `flutter pub get`, point the optional
+[preview](../example/migration_plan.dart) at the app's local `build.yaml`.
+
+```sh
+dart run example/migration_plan.dart /path/to/app/build.yaml
+```
+
+The command reads that file and prints a draft manifest with review notes.
+It writes no files and makes no network requests. It uses predefined paths to
+avoid echoing private directory names, hook values or YAML diagnostics.
+For the Books configuration [below](#run-both-generators-in-one-build), the
+draft includes these settings.
+
+```yaml
+schema: lib/books/schema.graphql
+operations: ['lib/books/*.graphql']
+```
+
+Verify the schema filename and compare the matched documents with
+`generate_for`. The preview assumes a conventional `schema.graphql` and uses
+`lib/graphql/` as a placeholder for custom directories. It handles a single
+`$default` target with an explicit `graphql_codegen` builder, its default
+asset pattern or simple `.graphql` and `.gql` globs. Global overrides, scoped
+builders, extra targets and unrecognized options require manual setup.
+
+Port [scalar conversion hooks](scalars.md) separately. An [unknown enum
+policy](enums.md) cannot reproduce custom enum converters. Review generated
+client helpers, Flutter widgets, cache keys and type names at their call
+sites. Once reviewed, save the draft as `lib/api.fetch_quest.yaml` in the
+app and run `dart run fetch_quest validate --config lib/api.fetch_quest.yaml`.
+
 ## Move the preview first
 
 Construct `Books(client, legacyPublish: oldBooks.publish)`. Fetch Quest now runs `GetBook`, and the old client still handles `EditBook`. The preview uses `result.mapData((data) => data.book?.label)`. When the server reports a subtitle error for book 41, the preview shows the title and a warning. The mapped result keeps the errors, extensions and HTTP status. Check `errors` even if the title is null.

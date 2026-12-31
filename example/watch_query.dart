@@ -14,6 +14,8 @@ final class _Books implements GraphQLTransport {
       'book': {
         'id': request.variables['id'],
         'label': title,
+        'revision': null,
+        'subtitle': null,
         'status': 'PUBLISHED',
         'authors': <Object?>[],
       },

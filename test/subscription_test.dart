@@ -5,6 +5,34 @@ import 'package:test/test.dart';
 
 void main() {
   test(
+    'paused listener discards buffered data and errors after sign-out',
+    () async {
+      for (final failStream in [false, true]) {
+        final source = StreamController<Map<String, Object?>>(sync: true);
+        final client = _client(_Transport((_) => source.stream));
+        final done = Completer<void>();
+        final seen = <Object>[];
+        final listener = client
+            .subscribeRaw('subscription { value }')
+            .listen(seen.add, onError: seen.add, onDone: done.complete);
+        expect(client.isClosed, isFalse);
+        source.add({
+          'data': {'value': 'old session'},
+        });
+        if (failStream) source.addError(Exception('old session'));
+        listener.pause();
+        client.close();
+        expect(client.isClosed, isTrue);
+        listener.resume();
+        await done.future;
+        expect(seen, isEmpty);
+        expect(source.hasListener, isFalse);
+        await source.close();
+      }
+    },
+  );
+
+  test(
     'callback adapter forwards the raw request and owns its stream',
     () async {
       final source = StreamController<Map<String, Object?>>();

@@ -105,6 +105,7 @@ Future<http.Response> _serve(http.Request request) async {
         field: {
           'id': variables['id'],
           'label': 'A Small Planet',
+          'revision': null,
           'subtitle': null,
           'status': editing ? 'PUBLISHED' : 'DRAFT',
           if (!editing) 'authors': <Object>[],

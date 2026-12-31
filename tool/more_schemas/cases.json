@@ -1,0 +1,702 @@
+[
+  {
+    "id": "0xintuition_intuition_rs",
+    "source": "https://github.com/0xIntuition/intuition-rs/blob/c738d540d9e73cebc08c29eaa2b1bcb0f8847445/apps/cli/src/queries/schema.graphql",
+    "sha256": "578d4b49ffbe3340046d9f655585ef3b767115a50cf2a473c0deb29ba62e9332",
+    "shape": "76cbfa684a5cb267f70382ba0f9206ae6125c1daa77cbd1024808910bb713b52",
+    "query": "query Probe($details: Boolean!) { record: books { ...Fields } } fragment Fields on books { __typename caption: name extra: description @include(if: $details) }"
+  },
+  {
+    "id": "acapela_monorepo",
+    "source": "https://github.com/acapela/monorepo/blob/27047fac40321891abe42d04d40a14ca329f87ee/tooling/schema.graphql",
+    "sha256": "c179c9ffbc83145ff850a85d0d0652541e83352eef8a3c7e43141aa03b4b7e4b",
+    "shape": "651362b7840eebd8f94b040134fac453ff82db6c3cdfd3c3ef1c22476022076a",
+    "query": "query Probe($details: Boolean!) { record: full_text_search { child: room { ...Fields } } } fragment Fields on room { __typename caption: name extra: id @include(if: $details) }"
+  },
+  {
+    "id": "accelerated_text_accelerated_text",
+    "source": "https://github.com/accelerated-text/accelerated-text/blob/25fe892b54cce00579e17b01876558ca45fbbbe0/api/resources/schema.graphql",
+    "sha256": "eacd8e7e35471e747d7cc14c52bd6f29bf2260d33a1d0c9c0e3909dbe623e4c7",
+    "shape": "d6dce09cc9980e2524f46efa7735236866d64fbdc57111106cc154c299d42bc4",
+    "query": "query Probe($details: Boolean!) { record: languages { child: flags { ...Fields } } } fragment Fields on ReaderFlag { __typename caption: name extra: defaultUsage @include(if: $details) }"
+  },
+  {
+    "id": "akashaorg_akasha_core",
+    "source": "https://github.com/AKASHAorg/akasha-core/blob/7c33f8a3f178e10920e196c0382055dbe2a99960/libs/composedb/lib/schema.graphql",
+    "sha256": "475aea155c9eaceeda8cf6e72c87adc35bdc0f416de8e76b07b431c89c53512b",
+    "shape": "489b3dc9b306227de956b7f13adfdafd8ba1b22a1c92afd5710546a5c4c563f6",
+    "query": "query Probe($details: Boolean!) { record: viewer { ...Fields } } fragment Fields on CeramicAccount { __typename caption: id extra: isViewer @include(if: $details) }"
+  },
+  {
+    "id": "amplication_amplication",
+    "source": "https://github.com/amplication/amplication/blob/7656495d27f0dceff89657590c3f14149e45c7a6/packages/amplication-server/src/schema.graphql",
+    "sha256": "b0cd3da630b5fb5178b9d868543476f1ac2c4fcb1b2d6966862f848582c174d7",
+    "shape": "0c81c017aa4b9833984e3ca8992da14d533e4d580e3a88558b2cd46f2f8daeca",
+    "query": "query Probe($details: Boolean!) { record: blocks { child: resource { ...Fields } } } fragment Fields on Resource { __typename caption: name extra: codeGenerator @include(if: $details) }"
+  },
+  {
+    "id": "apollographql_rover",
+    "source": "https://github.com/apollographql/rover/blob/34febcb092ebb53fb4374802f317cbbd6e95abd1/crates/rover-client/.schema/schema.graphql",
+    "sha256": "219b83a28566f732027fa704073674f33a127da28076a007639aef8bb66a3ba0",
+    "shape": "4b48e03cc1cb45af5ee869ce3bc5752ecd45b021a5378537cf5124be06b11c9c",
+    "query": "query Probe($details: Boolean!) { record: connectorTools { ...Fields } } fragment Fields on ConnectorTools { __typename caption: architect extra: spec @include(if: $details) }"
+  },
+  {
+    "id": "bigcommerce_storefront_data_hooks",
+    "source": "https://github.com/bigcommerce/storefront-data-hooks/blob/6cb5d8f163a864a6c466b681972b3ad00b58bb7c/src/schema.graphql",
+    "sha256": "7b2232f7ee2c920cb435dc91b47ed1eb1738140f1f6bac7c433bd6272393ba37",
+    "shape": "9d84f1a0b199661de209183472b797fc1ae57848d6a405984e7d582119f58b42",
+    "query": "query Probe($details: Boolean!) { record: site { child: categoryTree { ...Fields } } } fragment Fields on CategoryTreeItem { __typename caption: name extra: description @include(if: $details) }"
+  },
+  {
+    "id": "bingyanstudio_bbhust_android",
+    "source": "https://github.com/BingyanStudio/BBHust-Android/blob/10dc47a20e18d71e635019f612dec1ff7eca2cb9/app/src/main/graphql/com/bingyan/bbhust/schema.graphqls",
+    "sha256": "02c980de760f79de15f9e5147edd1dfe1c65fe7ec71a839a5e4f4ac890e08cea",
+    "shape": "af57861909ed0833877ecdd029093986b379d47c81db2d750777291f517e1561",
+    "query": "query Probe($details: Boolean!) { record: posts { child: nodes { ...Fields } } } fragment Fields on Post { __typename caption: title extra: id @include(if: $details) }"
+  },
+  {
+    "id": "blampe_rreading_glasses",
+    "source": "https://github.com/blampe/rreading-glasses/blob/a2939b625d91389d3f0a3e58cbc3bfa7ebb8390a/gr/schema.graphql",
+    "sha256": "56630b602af009dda39d9078383e909e91ce1c93da1d99079ebd158a3aab38d1",
+    "shape": "6932c4e2ad5aff49a5026944da4aa3046bc329ce6e68330f8548984bd140f616",
+    "query": "query Probe($details: Boolean!) { record: getBasicGenres { child: genres { ...Fields } } } fragment Fields on Genre { __typename caption: name extra: description @include(if: $details) }"
+  },
+  {
+    "id": "bloxbean_cardano_client_lib",
+    "source": "https://github.com/bloxbean/cardano-client-lib/blob/550d9340724a9f30ca954f34372fa5d4c3fe7afd/backend-modules/cardano-graphql/src/main/resources/schema.graphql",
+    "sha256": "aacae87181fbf0ff615d1f2d4578325dd017f50afbedd7f3e57f8ff7d5e9c3e2",
+    "shape": "913fe0caac74226f280f29a8df62fb381dd107a6b0f5f4287068dfc4af712d24",
+    "query": "query Probe($details: Boolean!) { record: assets { ...Fields } } fragment Fields on Asset { __typename caption: name extra: description @include(if: $details) }"
+  },
+  {
+    "id": "blueset_project_lyricova",
+    "source": "https://github.com/blueset/project-lyricova/blob/683adc4adb8dd72277011270b3371dda5e11c535/packages/lyricova/schema.graphql",
+    "sha256": "24132380c279d193a37d1a55f4733b28a927a255b44ce11c019521c49e42b297",
+    "shape": "31d4845d5b190c22b3bd1ebfc52d07758d42c2aaa8d715713bfe86a7b71fb5e6",
+    "query": "query Probe($details: Boolean!) { record: tags { child: entries { ...Fields } } } fragment Fields on Entry { __typename caption: title extra: id @include(if: $details) }"
+  },
+  {
+    "id": "borisno2_on_the_hill_drama_club",
+    "source": "https://github.com/borisno2/on-the-hill-drama-club/blob/84b65233c2bdf3b6bbd97efc58140e28f1505fef/schema.graphql",
+    "sha256": "f1ee6658086cbda2abe5d9034bbf0f00b251c6c2494975aff93d0ca8ced069b5",
+    "shape": "94a90fa9536eed6725ebc9555ea4d5140b53d5d5e8d29beb1888d0f842c135ff",
+    "query": "query Probe($details: Boolean!) { record: lessonCategories { child: lessons { ...Fields } } } fragment Fields on Lesson { __typename caption: name extra: id @include(if: $details) }"
+  },
+  {
+    "id": "boxwise_boxtribute",
+    "source": "https://github.com/boxwise/boxtribute/blob/3df36f242bf19481e5ef411bc2f37fe26764ee52/graphql/generated/schema.graphql",
+    "sha256": "758487e4f8fe0670450ff299aebb1821c4bcf3eb361f8dd65f45917e3124ae90",
+    "shape": "28f71703008c3ad4c0173d4b40fa7154904f35b1706ad5a70de09b808640f08c",
+    "query": "query Probe($details: Boolean!) { record: products { child: elements { ...Fields } } } fragment Fields on Product { __typename caption: name extra: type @include(if: $details) }"
+  },
+  {
+    "id": "bratislava_bratislava_sk",
+    "source": "https://github.com/bratislava/bratislava.sk/blob/d5f758c93ad21a5f59dba75193fd3006094bc4fb/strapi/schema.graphql",
+    "sha256": "6098e2f01404934b9de0b03f9b46b1eef1c0b6771b8ff44a9d183bd896bfd6a0",
+    "shape": "61619c4d1c56ae68255f8d0b03eeb4873dd077c0eb0c6fed7f316e81d9b92ed3",
+    "query": "query Probe($details: Boolean!) { record: tags { child: pageCategory { ...Fields } } } fragment Fields on PageCategory { __typename caption: title extra: color @include(if: $details) }"
+  },
+  {
+    "id": "bravo68web_pacsearch",
+    "source": "https://github.com/BRAVO68WEB/pacsearch/blob/968792a85c0d08b92db06d34fd494cbe774075be/graphql/schema.graphql",
+    "sha256": "e0f8fd2d95b1ad31be0c36e03b88b5974a25dd4af92eb3df457afbcea38a57d7",
+    "shape": "ed0dd7977d121d0aa1996b5bc88c0f2c89890de538e36b7c0ff07772854ef7d8",
+    "query": "query Probe($details: Boolean!) { record: packages { ...Fields } } fragment Fields on packages { __typename caption: name extra: description @include(if: $details) }"
+  },
+  {
+    "id": "browseros_ai_browseros_agent",
+    "source": "https://github.com/browseros-ai/BrowserOS-agent/blob/e886782210d1a60da45bf9ec20afc70ddc2eae66/apps/agent/schema/schema.graphql",
+    "sha256": "0942099774626c8e560737e920753200fdca2844f76f89e0b9e545067f3be4a7",
+    "shape": "3340f4c7d463523cf3fad0ea7eae33712fd2df64e7f9b3f51c9c1a4644fb9da7",
+    "query": "query Probe($details: Boolean!) { record: llmProviders { child: nodes { ...Fields } } } fragment Fields on LlmProvider { __typename caption: name extra: createdAt @include(if: $details) }"
+  },
+  {
+    "id": "buildkite_cli",
+    "source": "https://github.com/buildkite/cli/blob/3b9830e55b115f371d805c3744a85c034985e010/schema.graphql",
+    "sha256": "da841bfe580f0e1f32812ccdea1021bdd070f3e6deb4fad432cf27fef54f16b3",
+    "shape": "1a0e89a372541319e9bf8df281ddaae9bcba3c75eccf04b7c8322b790ca17e3c",
+    "query": "query Probe($details: Boolean!) { record: build { child: pipeline { ...Fields } } } fragment Fields on Pipeline { __typename caption: name extra: visibility @include(if: $details) }"
+  },
+  {
+    "id": "byte_foundry_inyo_api",
+    "source": "https://github.com/byte-foundry/inyo-api/blob/880ea76952174292f252e3286d4c0ea087301ec5/schema.graphql",
+    "sha256": "de087652ce8bc56c93ff9f4c8f5fbb520b140336dd6a830d4e15cf3060b7354c",
+    "shape": "4914549c1c9b8583f564ca60048bafb8853fb0f7d17ea70edebc9f6bf6cfe8cf",
+    "query": "query Probe($details: Boolean!) { record: reminders { child: item { ...Fields } } } fragment Fields on Item { __typename caption: name extra: status @include(if: $details) }"
+  },
+  {
+    "id": "canonical_pragma_web",
+    "source": "https://github.com/canonical/pragma-web/blob/7282aae29845101c3d7d89ff508ad174dfefc580/apps/react/pragma-docs/src/relay/schema.graphql",
+    "sha256": "97fc8ab2db4f95bc3bd088d4f744807e76d240a51fe8455b2e224d233d704978",
+    "shape": "1f21211a5b224fecbc5012639adf32e243ae9c0e6819bfaf473630ccfa3430b1",
+    "query": "query Probe($details: Boolean!) { record: ontologies { child: properties { ...Fields } } } fragment Fields on OntologyProperty { __typename caption: label extra: kind @include(if: $details) }"
+  },
+  {
+    "id": "capactio_capact",
+    "source": "https://github.com/capactio/capact/blob/701746cff10d21983e280777b06024d005c30eed/hub-js/graphql/public/schema.graphql",
+    "sha256": "86f53459a5f2d8f7b6e473bd6cb5723a4b3d44dcfbf601f00447b7be382af1f1",
+    "shape": "2d5ee2ca00ad1d7f6d8287e40d29a995ad6a5aa9a60557e833ff341674d5f339",
+    "query": "query Probe($details: Boolean!) { record: interfaceGroups { child: metadata { ...Fields } } } fragment Fields on GenericMetadata { __typename caption: description extra: name @include(if: $details) }"
+  },
+  {
+    "id": "chainjet_platform",
+    "source": "https://github.com/chainjet/platform/blob/5234283277573d88015ac51be619050af6f61b89/generated/schema.graphql",
+    "sha256": "ca2db49f947008bdc005cec85a6279d608ca5adb5362ea1aee56023fbe12b388",
+    "shape": "d2f71822f868c8943693d28cc7490c9d0f10be3f6d76d02e85de3dbfe8090645",
+    "query": "query Probe($details: Boolean!) { record: integrationCategories { ...Fields } } fragment Fields on IntegrationCategory { __typename caption: name extra: id @include(if: $details) }"
+  },
+  {
+    "id": "chanzuckerberg_czid_platformics",
+    "source": "https://github.com/chanzuckerberg/czid-platformics/blob/329db2bf5aea65f2f09db961381f51564ff0cd11/workflows/api/schema.graphql",
+    "sha256": "55d5fa4f6e6ab554bd2b0eb01f2b9b58e7465face02521c76d559b5631b320b5",
+    "shape": "f8de6540f04130f7b7873ef67cb6e23d649274971c88a806986b636f28e7f31a",
+    "query": "query Probe($details: Boolean!) { record: workflowRunSteps { child: workflowRun { ...Fields } } } fragment Fields on WorkflowRun { __typename caption: id extra: status @include(if: $details) }"
+  },
+  {
+    "id": "clustercockpit_cc_backend",
+    "source": "https://github.com/ClusterCockpit/cc-backend/blob/e5a5ceff3dbfb359a71484817ea525c8638a7ed3/api/schema.graphqls",
+    "sha256": "5187a20971237ee015c9e9bcd8ad63156575358905493f52319e2ac9354f243d",
+    "shape": "dc2671534b2f0ac0e78ea7e22b03326adababafe4a6b065a975ef320529e6071",
+    "query": "query Probe($details: Boolean!) { record: tags { ...Fields } } fragment Fields on Tag { __typename caption: name extra: id @include(if: $details) }"
+  },
+  {
+    "id": "concordium_concordium_scan",
+    "source": "https://github.com/Concordium/concordium-scan/blob/94f2cd0781c0558f5f8986be65c8cd3c3cac1e36/backend/schema.graphql",
+    "sha256": "6245c3c85c6c64a5fc2847d81da560d9c76464bb6f0b0387f0510fbeb711f362",
+    "shape": "69ba1a9cdc3f0ece205fafc6aa72801c2e40be1f100a90acf167bd54cc3df306",
+    "query": "query Probe($details: Boolean!) { record: blocks { child: nodes { ...Fields } } } fragment Fields on Block { __typename caption: id extra: blockHeight @include(if: $details) }"
+  },
+  {
+    "id": "cookwherever_cookwherever",
+    "source": "https://github.com/cookwherever/cookwherever/blob/e52f1eba98a7cfb8feba338b7d327b5cdd40b9c3/frontend/schema.graphql",
+    "sha256": "6ee87fcf637b3ac37de4b46040b20cd259974db6e02ddb90eed400a1f1679e6d",
+    "shape": "b11e74615d951a081ded2a477e0da5bfbd1b70aea120c353badafc3a20e88edf",
+    "query": "query Probe($details: Boolean!) { record: food { child: food_attributes { ...Fields } } } fragment Fields on food_attribute { __typename caption: name extra: id @include(if: $details) }"
+  },
+  {
+    "id": "coremedia_coremedia_headless_client_react",
+    "source": "https://github.com/CoreMedia/coremedia-headless-client-react/blob/8efb56a14e93d8ad02d04df42fe4c080c4fb9199/packages/graphql-layer/src/__downloaded__/schema.graphql",
+    "sha256": "de5f68cf0e7e2541146ff7ffbc8f514ed6285d6c6ef0729b56375c63d4b53fca",
+    "shape": "8e06acd47c455864aad9a81528600431a9747cc8aa991b8d16ba8ad48b46c605",
+    "query": "query Probe($details: Boolean!) { record: content { child: sites { ...Fields } } } fragment Fields on Site { __typename caption: name extra: id @include(if: $details) }"
+  },
+  {
+    "id": "cytoid_cytoid_io",
+    "source": "https://github.com/Cytoid/cytoid.io/blob/2ecc196b01fbd1173802bfca2711fd727576ac41/gql/schema.graphql",
+    "sha256": "cd52793e18a419bc77ee55b076bf74bed1aed645d6e61225b70a3aa6ce39b523",
+    "shape": "5829bb94100644fa7add19342831f471a3f66eb34e845d68d5895bd0fda3bef9",
+    "query": "query Probe($details: Boolean!) { record: collections { child: owner { ...Fields } } } fragment Fields on User { __typename caption: name extra: role @include(if: $details) }"
+  },
+  {
+    "id": "dagster_io_dagster",
+    "source": "https://github.com/dagster-io/dagster/blob/f368dc5fc892f5de8ebfe2dd7d39fe668da0ef12/js_modules/ui-core/src/graphql/schema.graphql",
+    "sha256": "abbf1ef4e30bb0f9d76533de79ac322ba26efc89e91f15c238a779e3347723cb",
+    "shape": "3ddfdf94fed1f0ece8a095f6a0509f68b5bbe03a32cda32ca44df3716acda130",
+    "query": "query Probe($details: Boolean!) { record: assetNodes { child: partitionDefinition { ...Fields } } } fragment Fields on PartitionDefinition { __typename caption: name extra: type @include(if: $details) }"
+  },
+  {
+    "id": "demarche_numerique_demarche_numerique_gouv_fr",
+    "source": "https://github.com/demarche-numerique/demarche.numerique.gouv.fr/blob/5ef5b877ebe4b7981111d680a7b8b78c2b3b77e4/app/graphql/schema.graphql",
+    "sha256": "13c7e527ad75afee6df30802c4b35b26f857c978f46b46d93d34be0bcd45ceaf",
+    "shape": "841bf837b35ed8f6b6dd1b457f30b127798bb8bf9a5ba6458db263a520c88fce",
+    "query": "query Probe($details: Boolean!) { record: demarcheDescriptors { child: nodes { ...Fields } } } fragment Fields on DemarcheDescriptor { __typename caption: title extra: declarative @include(if: $details) }"
+  },
+  {
+    "id": "dennybritz_papergraph",
+    "source": "https://github.com/dennybritz/papergraph/blob/3fbb4117b6fd97c4db36ed58ff24b8839f34505d/hasura/schema.graphql",
+    "sha256": "d020e436a1377275c8d308568073dcf53465cf975564782d57faeb57d4348ecb",
+    "shape": "d7f5b29f86e5dd18ce9bb8f991ecf2949be0f7968088aa43dfd0d611e07c7e91",
+    "query": "query Probe($details: Boolean!) { record: authors_aggregate { child: nodes { ...Fields } } } fragment Fields on authors { __typename caption: name extra: id @include(if: $details) }"
+  },
+  {
+    "id": "deplocloud_deplo",
+    "source": "https://github.com/DeploCloud/deplo/blob/5ab41ac01d69e1097babf8b3169199ea9c741e0f/lib/graphql/schema.graphql",
+    "sha256": "d81550eb6323801dc6898a3e2fd916de26302e2c6ea0444bee556f7ef1273324",
+    "shape": "d164937b3e9f0c0b73680bdbeaee4a4142edb910f91a2ecf4a9bd163ac905100",
+    "query": "query Probe($details: Boolean!) { record: projects { child: environments { ...Fields } } } fragment Fields on Environment { __typename caption: name extra: kind @include(if: $details) }"
+  },
+  {
+    "id": "df8org_scaledger",
+    "source": "https://github.com/df8org/scaledger/blob/d41ba69cd0e950a36a715c9061e7001d505e0b2a/src/server/src/schema.graphql",
+    "sha256": "1f527437edb9ddde261cee38844a35428cf83ac8acd1f441e870bd50298dfda4",
+    "shape": "1d0951e08b7c0a006fc9446c0523f70ac4a9e147b86b0402fd38d4ee82e240d3",
+    "query": "query Probe($details: Boolean!) { record: commodities { child: nodes { ...Fields } } } fragment Fields on Commodity { __typename caption: code extra: createdAt @include(if: $details) }"
+  },
+  {
+    "id": "fantom_foundation_fantom_api_graphql",
+    "source": "https://github.com/Fantom-foundation/fantom-api-graphql/blob/b9670e3ffab4b49abe8c3017fae0b2622cb1d54e/internal/graphql/schema/schema.graphql",
+    "sha256": "af3f6c4ca97b2f05e9ec3559f93421d65eb56316cd11dd57af9a282ffe772a05",
+    "shape": "bbbd956776caaf92edd2ab7d37c8a3dd455d9d47dba44646e11fa6c9a0e2de7e",
+    "query": "query Probe($details: Boolean!) { record: erc721ContractList { ...Fields } } fragment Fields on ERC721Contract { __typename caption: name extra: symbol @include(if: $details) }"
+  },
+  {
+    "id": "friebetill_tubecards",
+    "source": "https://github.com/friebetill/TubeCards/blob/39a3f2bdd0df8cf95ba6dd38440963c45345241a/lib/graphql/schema.graphql",
+    "sha256": "32689574e79ee1906c22cf4107f21fc52bfd8cb7f7ddf5f7381552d09881d01e",
+    "shape": "ba442d07aa569883353ede72290738cfb28dd0ef7ab875d261b188a5f82623f6",
+    "query": "query Probe($details: Boolean!) { record: subscribedOffers { child: nodes { ...Fields } } } fragment Fields on Offer { __typename caption: id extra: createdAt @include(if: $details) }"
+  },
+  {
+    "id": "geyserfund_geyser_app",
+    "source": "https://github.com/geyserfund/geyser-app/blob/1c4f36ee9711ea908ebd7ed7b73f330969b29d11/schema.graphql",
+    "sha256": "1cf4c1d5e09cb1269b6789e59a1f635f5ff612acce6a88023fcb94ce7077babe",
+    "shape": "6f5fbf8bd4d27728171b4dbd05a825cd5dc17bdd88d064438883f7d6fa790190",
+    "query": "query Probe($details: Boolean!) { record: posts { child: project { ...Fields } } } fragment Fields on Project { __typename caption: title extra: category @include(if: $details) }"
+  },
+  {
+    "id": "gladly_team_tab",
+    "source": "https://github.com/gladly-team/tab/blob/62f816696f4faec73fd3fc98d57dac10061ba025/web/data/schema.graphql",
+    "sha256": "0fe23a37d7a560ef7a192f09696d4abbad488710db67b697751b1a1ddb719af4",
+    "shape": "e108cae656d175cb5479184ffcb14acc84e6fe12b9a3203dc64d132ab6d08ffc",
+    "query": "query Probe($details: Boolean!) { record: app { ...Fields } } fragment Fields on App { __typename caption: id extra: moneyRaised @include(if: $details) }"
+  },
+  {
+    "id": "guidewire_oss_fern_platform",
+    "source": "https://github.com/guidewire-oss/fern-platform/blob/b27ca8c84b5c164b6fe2190be5b58edd1ff43a89/web-v2/src/gql/schema.graphql",
+    "sha256": "fcbe97de118733fc44a26f161d79ef00d3bcaa291f7683d2e2e6acb81a5b2da6",
+    "shape": "89d618fe3b94d0762c8635c128978c3cfe900a5da5c803cbe3391ae94540327d",
+    "query": "query Probe($details: Boolean!) { record: recentTestRuns { child: tags { ...Fields } } } fragment Fields on Tag { __typename caption: name extra: id @include(if: $details) }"
+  },
+  {
+    "id": "healyoudown_flandria",
+    "source": "https://github.com/HealYouDown/flandria/blob/8b00e51065a6f3f42462e732bf693e3d0aec0fec/flandria-frontend/schema.graphql",
+    "sha256": "1cf9c4dc09d71db174c69fd080afb698dea5a0dbb645739a51ec529d293d7a8e",
+    "shape": "42db68d69e56d07f4248bf1af03cb294c7bf517b250f42c14d0cfb4c5c7c871c",
+    "query": "query Probe($details: Boolean!) { record: all_monsters { child: items { ...Fields } } } fragment Fields on Monster { __typename caption: code extra: grade @include(if: $details) }"
+  },
+  {
+    "id": "highlight_highlight",
+    "source": "https://github.com/highlight/highlight/blob/61b2287752997a54d2a48469f64b649883aa9f35/backend/private-graph/graph/schema.graphqls",
+    "sha256": "568066aa04dfca438de207100ec7305bd4bc6139f5a66f7397b4afc6ec7b8954",
+    "shape": "edf923e10fa834f2d8b715dba3cd687bf845466935d097d75d2f9b5b6e8f7ac5",
+    "query": "query Probe($details: Boolean!) { record: projects { child: workspace { ...Fields } } } fragment Fields on Workspace { __typename caption: name extra: retention_period @include(if: $details) }"
+  },
+  {
+    "id": "hmans_beans",
+    "source": "https://github.com/hmans/beans/blob/99260bf1a6bec3e395b629406b737f6418653a17/internal/graph/schema.graphqls",
+    "sha256": "a293c3c637286cc24bb94d192237dd7a5152925ff1af0deae04b15c1722a1993",
+    "shape": "e47d3b77e397ab8f7767d4eeb346ccd87b35a68b699639209013a2f0045dd985",
+    "query": "query Probe($details: Boolean!) { record: worktrees { ...Fields } } fragment Fields on Worktree { __typename caption: name extra: setupStatus @include(if: $details) }"
+  },
+  {
+    "id": "instructure_canvas_android",
+    "source": "https://github.com/instructure/canvas-android/blob/896f61ff6fe77937bfad46a53374514a8f9e1b10/libs/canvas-api-2/src/main/graphql/com/instructure/journey/schema.graphqls",
+    "sha256": "ffbb6295f84864ee381e0f1298b05650c982c0ac59508ea7bd6526a1cf5807cb",
+    "shape": "dbbf9b1abc97009de643d41f9ffa99f6f95e824847933ea3a768d55ae601be2e",
+    "query": "query Probe($details: Boolean!) { record: learningLibraryCollectionItems { child: items { ...Fields } } } fragment Fields on EnrichedLearningLibraryCourseMembershipGQL { __typename caption: id extra: status @include(if: $details) }"
+  },
+  {
+    "id": "iotaledger_iota",
+    "source": "https://github.com/iotaledger/iota/blob/34e725db9afd49202b7d7a4b6b74de9c894ed229/crates/iota-graphql-rpc/schema.graphql",
+    "sha256": "1ce9d9c99bd019761d866ae6bd13625d2def2da2a726ef5a700fe8e738bcd1d2",
+    "shape": "f068cddee343740bba37525fff7d4f955ce3ac53ee4546e27e6942fa7f2b458b",
+    "query": "query Probe($details: Boolean!) { record: packages { child: nodes { ...Fields } } } fragment Fields on MovePackage { __typename caption: iotaNamesDefaultName extra: status @include(if: $details) }"
+  },
+  {
+    "id": "itdagene_ntnu_itdagene_webapp",
+    "source": "https://github.com/itdagene-ntnu/itdagene-webapp/blob/08dee90e4c6d417a28d6f07a9ac329b40e212f7b/schema/schema.graphql",
+    "sha256": "847ee18024ebeff438f7e04ba656de855a639c2072e81d0b630711987ed26710",
+    "shape": "3000cc3ad298b7dcf1d97305b7d246277237c6a49f7e68188f6b5398d0921642",
+    "query": "query Probe($details: Boolean!) { record: events { ...Fields } } fragment Fields on Event { __typename caption: title extra: type @include(if: $details) }"
+  },
+  {
+    "id": "jahia_app_shell",
+    "source": "https://github.com/Jahia/app-shell/blob/66d06d504cab221d8e82c6d515ac44fd59b6712d/schema.graphql",
+    "sha256": "deb360f334719b6dbbec9292fef01b72045eb68c2e60940f143d96b49e54b567",
+    "shape": "095e4725fda8c18bc760e44cebf9a07e52b9ee58b04896d12b5fc53f84bd49db",
+    "query": "query Probe($details: Boolean!) { record: dashboard { child: modules { ...Fields } } } fragment Fields on GqlModule { __typename caption: name extra: description @include(if: $details) }"
+  },
+  {
+    "id": "jetbrains_teamcity_rest",
+    "source": "https://github.com/JetBrains/teamcity-rest/blob/fc730e618ccd4b57dbbaf03425bb79a9580d19d2/rest-api/resources/schema.graphqls",
+    "sha256": "3842ea6ad85482c1901fee33537f0b373d1eaa58eb239bfecef989244da5418f",
+    "shape": "24b78c1cabb65455277ef8490c68d9c9ed2321d5e2a799544a6f4a765146e6f6",
+    "query": "query Probe($details: Boolean!) { record: projects { child: pageInfo { ...Fields } } } fragment Fields on PageInfo { __typename caption: hasPreviousPage extra: hasNextPage @include(if: $details) }"
+  },
+  {
+    "id": "joincomet_comet",
+    "source": "https://github.com/joincomet/comet/blob/29cc9604c77701bd0b34e40dd6adf923a292f574/schema.graphql",
+    "sha256": "46ec355c839ea524d055fed458554432eb4fa61d8426711fe5682b527b8fca7d",
+    "shape": "6dab9c986f9bdbb953c7a5fb11870f4f20e8585367a1e85925dc38785cd18d2d",
+    "query": "query Probe($details: Boolean!) { record: posts { child: posts { ...Fields } } } fragment Fields on Post { __typename caption: title extra: voteType @include(if: $details) }"
+  },
+  {
+    "id": "joyja_tentacle",
+    "source": "https://github.com/joyja/tentacle/blob/6623fb837c1856c937e53ed80c6c84a45dd954aa/src/schema.graphql",
+    "sha256": "5889a027edefe9f7b695239bf39531f4059bc6202a77f5a92cf7a1bb25db9797",
+    "shape": "c56ae70021ecb7cb930d1749014afe10eca448b643c7a994863ae18b57a6c928",
+    "query": "query Probe($details: Boolean!) { record: tags { ...Fields } } fragment Fields on Tag { __typename caption: name extra: datatype @include(if: $details) }"
+  },
+  {
+    "id": "joystream_joystream",
+    "source": "https://github.com/Joystream/joystream/blob/3862e7e0e142fdc96c12988886e961f1ceb90329/storage-node/src/services/queryNode/schema.graphql",
+    "sha256": "88b43b9c42668332c86d4ab8d6c2b14754db66234d5bc5e01a282a4684b68a55",
+    "shape": "b38fc13b25c0663aa410919f54c0f2e9a2d1a121cb00b87f14a2bfb2a002de2b",
+    "query": "query Probe($details: Boolean!) { record: distributionBucketOperatorMetadata { child: distirbutionBucketOperator { ...Fields } } } fragment Fields on DistributionBucketOperator { __typename caption: id extra: status @include(if: $details) }"
+  },
+  {
+    "id": "junaid33_opensource_builders",
+    "source": "https://github.com/junaid33/opensource.builders/blob/5c7588c9aa0fe09b21e612047e94e8a2973f61c4/schema.graphql",
+    "sha256": "a1627660a2c9b598fc3ca2e4d20cc6b5d28b474ead16cd1d136af12fcf0b7d77",
+    "shape": "12181090fb7edea6fc2daea9e466161871cc07a6fefd6fdc0cd9ab31157d35a2",
+    "query": "query Probe($details: Boolean!) { record: categories { child: proprietaryApplications { ...Fields } } } fragment Fields on ProprietaryApplication { __typename caption: name extra: id @include(if: $details) }"
+  },
+  {
+    "id": "kamu_data_kamu_web_ui",
+    "source": "https://github.com/kamu-data/kamu-web-ui/blob/5b62d9a91105669cd837095a8439b7e810b91e59/resources/schema.graphql",
+    "sha256": "960fa72b58977ecc1226802b8931d2ca655330ce475b342bb25fbf1eff632bb7",
+    "shape": "2016fd30627193fcb5baf35bb192ce102ce722265430cc783b4981b52ad9e7b3",
+    "query": "query Probe($details: Boolean!) { record: data { child: knownEngines { ...Fields } } } fragment Fields on EngineDesc { __typename caption: name extra: dialect @include(if: $details) }"
+  },
+  {
+    "id": "margaretkrutikova_re_cite",
+    "source": "https://github.com/MargaretKrutikova/re-cite/blob/9eebe4f155bd6615ba614a1761826b61b731e51c/schema.graphql",
+    "sha256": "a381fa8cd7da8d2d76f5a63faf995adb2dee91f6529375d203545d699e6b0469",
+    "shape": "0857b86812c39b145a2ef36d602d227523f00655e99a33869ad88a409dac2d84",
+    "query": "query Probe($details: Boolean!) { record: collections { child: authors { ...Fields } } } fragment Fields on authors { __typename caption: name extra: id @include(if: $details) }"
+  },
+  {
+    "id": "neinteractiveliterature_intercode",
+    "source": "https://github.com/neinteractiveliterature/intercode/blob/505f611a9e59640aeee8130e90b3c56365ec0aa7/schema.graphql",
+    "sha256": "2fcab98b03268e520fc145051137f74f1e64a980cde8f525a02b008c275b2074",
+    "shape": "3e1d7daccb92a3f789a38b65c5245a7223406d986a5015693e12b94c09efc222",
+    "query": "query Probe($details: Boolean!) { record: organizations { child: conventions { ...Fields } } } fragment Fields on Convention { __typename caption: name extra: show_event_list @include(if: $details) }"
+  },
+  {
+    "id": "neu_dsg_dailp_encoding",
+    "source": "https://github.com/NEU-DSG/dailp-encoding/blob/cf6a204ef2066b9193c39fb5e3e0debe63c745a3/graphql/schema.graphql",
+    "sha256": "40982576f6b3124d611a549d1d27dc036981797238f15abb95467dd9ab84aba1",
+    "shape": "43a9ab754c75b8b7b0b3dfdc88472c3baa38d6e2109fff743745b7ffaefa824b",
+    "query": "query Probe($details: Boolean!) { record: allDocuments { child: genre { ...Fields } } } fragment Fields on Genre { __typename caption: name extra: status @include(if: $details) }"
+  },
+  {
+    "id": "nextagencyio_drupalx_decoupled",
+    "source": "https://github.com/nextagencyio/drupalx-decoupled/blob/3e1211595daa1730ceb586c8c1bb673f91a3a064/nextjs/schema/schema.graphql",
+    "sha256": "272850311e954068926f7566ab92df82c62669916e139e9388abd0dde62514e7",
+    "shape": "c0dc8fd96960ff7273abd51274363b41a8325c067687228540567615f59cac2d",
+    "query": "query Probe($details: Boolean!) { record: nodeArticles { child: nodes { ...Fields } } } fragment Fields on NodeArticle { __typename caption: title extra: id @include(if: $details) }"
+  },
+  {
+    "id": "nodkz_wrike_graphql",
+    "source": "https://github.com/nodkz/wrike-graphql/blob/1f97c31f72fde7a0b14034c10b1463aa2b847e66/schema.graphql",
+    "sha256": "24f7cbcb12dfa0dd7869f645f1f10b62a5cf077d37bbbfcae72c0f89ad02828e",
+    "shape": "0a622104c07ea7f9342fbe4a64ca84d28c5447b7ad62b6fd5024195633dc5c6d",
+    "query": "query Probe($details: Boolean!) { record: approvalFindMany { child: task { ...Fields } } } fragment Fields on Task { __typename caption: title extra: status @include(if: $details) }"
+  },
+  {
+    "id": "noxcrew_mccisland_api",
+    "source": "https://github.com/Noxcrew/mccisland-api/blob/1f995c4c7b9dcd791ee2c8ed9cdf53afe714aeda/schema.graphqls",
+    "sha256": "5c00047eb553368a82bd92948122adfa01b0dc3a36aafc1c3238e42a07ac2c72",
+    "shape": "554d787a53b9bdd42813c0237571d4bdd3aab1be79569613ce72732a66010f88",
+    "query": "query Probe($details: Boolean!) { record: factionLeaderboard { ...Fields } } fragment Fields on GlobalLeaderboardEntry { __typename caption: name extra: value @include(if: $details) }"
+  },
+  {
+    "id": "o1_labs_archive_node_api",
+    "source": "https://github.com/o1-labs/Archive-Node-API/blob/28f6e9dc0915ec9e11687edb0fa3c237bf7f6d1a/schema.graphql",
+    "sha256": "96a2199f9647fcd924d078f812e209c616b6870465dff32e9f04d5df01f8685e",
+    "shape": "8770467ddd2ce81d9c9587bae03bdaa02756d5bc797a50c2ca329b4bacfb6ad2",
+    "query": "query Probe($details: Boolean!) { record: blocks { ...Fields } } fragment Fields on Block { __typename caption: blockHeight extra: creator @include(if: $details) }"
+  },
+  {
+    "id": "omnivore_app_omnivore",
+    "source": "https://github.com/omnivore-app/omnivore/blob/bc8edc97a36008f1c77a3f278fcb75a6ae4a9373/packages/api/src/generated/schema.graphql",
+    "sha256": "0ef3ddcbfe6cc904a71e6697a30d34393e6682cf0994572133b720014cfc56b6",
+    "shape": "483bbeea8cbe15cf9f0fad5c6491806fb051674db0c3f8f27782db70fc70a882",
+    "query": "query Probe($details: Boolean!) { record: me { child: featureList { ...Fields } } } fragment Fields on Feature { __typename caption: name extra: createdAt @include(if: $details) }"
+  },
+  {
+    "id": "onflow_flow_playground_api",
+    "source": "https://github.com/onflow/flow-playground-api/blob/4148e6650dfd03ef6b9de95dffcf68da1d232616/schema.graphql",
+    "sha256": "f77f15b210e3a11457e788a70b760009d2ca30a207b9377e4238b45703028a4a",
+    "shape": "a2795fda4126374c87da6454824f58ef1b628830313e04c18f752acd980a733e",
+    "query": "query Probe($details: Boolean!) { record: projectList { child: projects { ...Fields } } } fragment Fields on Project { __typename caption: title extra: id @include(if: $details) }"
+  },
+  {
+    "id": "ontohub_ontohub_backend",
+    "source": "https://github.com/ontohub/ontohub-backend/blob/adfe0b69a8c6abc25aba197e87239f4d3d991393/spec/support/schema.graphql",
+    "sha256": "3865206ff3df1dcd17493e055dcd1e461ec5afffaac2af2c84f28f3aac0f2631",
+    "shape": "86073eaa906f6fa2d54965a6dabb87035d258daf6fadc5db0753f254c2384688",
+    "query": "query Probe($details: Boolean!) { record: me { child: repositories { ...Fields } } } fragment Fields on Repository { __typename caption: name extra: contentType @include(if: $details) }"
+  },
+  {
+    "id": "open_condo_software_condo",
+    "source": "https://github.com/open-condo-software/condo/blob/09bb13b99fa2c62a38e3cbffb1d44a1fd2a9e8b1/apps/dev-portal-api/schema.graphql",
+    "sha256": "b8f0c24b3d4b6054cfa363a71a7a6c922792b841cef56290c7869b8382cf086d",
+    "shape": "e8a9847059c329bfc999e5ceacc0c8269f7671de12551c1ce575b993504a8ab6",
+    "query": "query Probe($details: Boolean!) { record: allB2BAppPublishRequests { child: app { ...Fields } } } fragment Fields on B2BApp { __typename caption: name extra: category @include(if: $details) }"
+  },
+  {
+    "id": "openshiporg_openfront",
+    "source": "https://github.com/openshiporg/openfront/blob/62e5321076707546b20024328f52ce2be5953a97/schema.graphql",
+    "sha256": "840fe2ec69cfb2191ac52726d669975ba00aa1beb723ba7b26e9db439ff384d8",
+    "shape": "a1ac283acccf8a5db15b5ff853afb072ccb5e305691294cefe9362142692e441",
+    "query": "query Probe($details: Boolean!) { record: products { ...Fields } } fragment Fields on Product { __typename caption: title extra: status @include(if: $details) }"
+  },
+  {
+    "id": "osstotalsoft_atlas",
+    "source": "https://github.com/osstotalsoft/atlas/blob/08331b044a2dcc7f73e8ae8fa087a738d1550bdf/gql-bff/schema.graphql",
+    "sha256": "8ab6bf16192af25f15b067ac44cfed0bae03dd2a4748d19ab6a55f08dbb9e75d",
+    "shape": "a17dc570782850d4af2492adc3ba9db40a182b80fac5149c12499ff40a1567fd",
+    "query": "query Probe($details: Boolean!) { record: getAll { child: tasks { ...Fields } } } fragment Fields on WorkflowTask { __typename caption: name extra: workflowTaskType @include(if: $details) }"
+  },
+  {
+    "id": "palisadoesfoundation_talawa_api",
+    "source": "https://github.com/PalisadoesFoundation/talawa-api/blob/7b1a04c95662137f65c59495845ceb1594704c4d/schema.graphql",
+    "sha256": "548e77d5576b6d9dcefca8962e0f31d39d089ba6f11507ad885d766eb65b5f45",
+    "shape": "1c49ade39fdb237c963cb31d2b36e51912aefff0bfc7e8eaa275174597e640e5",
+    "query": "query Probe($details: Boolean!) { record: organizations { child: creator { ...Fields } } } fragment Fields on User { __typename caption: name extra: countryCode @include(if: $details) }"
+  },
+  {
+    "id": "peakshift_makers_bolt_fun",
+    "source": "https://github.com/peakshift/makers.bolt.fun/blob/deaf9fcf1fb9531ab21b4eef3a25e612c2e6d847/api/functions/graphql/schema.graphql",
+    "sha256": "4cb457a5a31aca9be3addea856c02f2f558f2922c35b554fa02c299dbacf363e",
+    "shape": "b8d0ca52a1d7ed42b438142e5c01379965d8f1d87fe11ce222f471d1abb1386f",
+    "query": "query Probe($details: Boolean!) { record: allProjects { child: recruit_roles { ...Fields } } } fragment Fields on MakerRole { __typename caption: title extra: level @include(if: $details) }"
+  },
+  {
+    "id": "poulainv_tottem",
+    "source": "https://github.com/poulainv/tottem/blob/5c34ff991ac432e00089a856f1b4f956307ab271/api/src/schema.graphql",
+    "sha256": "3e7e3fed44c8d18bd1a8ae98acf9fdb539575c481e57a6b254a698b20c2fd3b3",
+    "shape": "02f11536fa4a0b8dc020641b96d774c554e8e6063520c4ce9d244bb473b9868e",
+    "query": "query Probe($details: Boolean!) { record: collections { child: items { ...Fields } } } fragment Fields on Item { __typename caption: title extra: type @include(if: $details) }"
+  },
+  {
+    "id": "productdevbook_nitroping_push",
+    "source": "https://github.com/productdevbook/nitroping-push/blob/e716d79d91729e8b53b823ab2976a4d27e9c8e7c/app/.graphql/schema.graphql",
+    "sha256": "97a68b5cbc0cdf6fae8d0780fdf2254c28d19d1326160101833cb1f32d4f9ff5",
+    "shape": "8e5d75666b2bb8a39850ce29e2ccdd19938cef5f583bc7a50025aac89c5d3986",
+    "query": "query Probe($details: Boolean!) { record: apps { child: notifications { ...Fields } } } fragment Fields on Notification { __typename caption: title extra: status @include(if: $details) }"
+  },
+  {
+    "id": "producthunt_producthunt_api",
+    "source": "https://github.com/producthunt/producthunt-api/blob/16d9463ba0b7c2d025dec7343d13062dac73d8c2/schema.graphql",
+    "sha256": "e7d8ebcfaea992aaf1665f9eff6456e6d8f6b2d93376a4a0eee4f1c7b1cc6419",
+    "shape": "3fac5006b61df08bb58b49af551bfb922efa5bb3265aa232180dae90b63917e0",
+    "query": "query Probe($details: Boolean!) { record: post { child: makers { ...Fields } } } fragment Fields on User { __typename caption: name extra: createdAt @include(if: $details) }"
+  },
+  {
+    "id": "raspberrypifoundation_editor_api",
+    "source": "https://github.com/RaspberryPiFoundation/editor-api/blob/15d5fab9d906d442252714b76f07b41c377057aa/db/schema.graphql",
+    "sha256": "20e5bc321d298dc786cbe3833233c44047e57dd04c759acd18ec5951f1ebf3ba",
+    "shape": "b8da2538e84ba98d8bf2d677c9f81b37faca06fb754901e8d07aaf48d0564fe9",
+    "query": "query Probe($details: Boolean!) { record: projects { child: nodes { ...Fields } } } fragment Fields on Project { __typename caption: name extra: createdAt @include(if: $details) }"
+  },
+  {
+    "id": "razrabs_media_journal",
+    "source": "https://github.com/razrabs-media/journal/blob/5df6e87dc24388df43ea06188eca225ebc293683/schema.graphql",
+    "sha256": "4cc66119fd6cdb6d19941a7cf78a349e6c5990d2c2b73b8058fd6187acc4b17e",
+    "shape": "d89aeda63492e8708b85651b248d485fd32814842cd7cf5b45bc1e80e50aa604",
+    "query": "query Probe($details: Boolean!) { record: posts { child: items { ...Fields } } } fragment Fields on Post { __typename caption: title extra: createdAt @include(if: $details) }"
+  },
+  {
+    "id": "reearth_reearth_visualizer",
+    "source": "https://github.com/reearth/reearth-visualizer/blob/c50283476fb301e385baa10a594592ebfe3124b5/web/src/services/plateau/graphql/schema/schema.graphql",
+    "sha256": "8220896b4f80668229abc7bf841ba27b27331b98d8321fca6e82e92ae1d55282",
+    "shape": "16ed728d915d18e1fe6e3a75f24111ec6e171af9fd7ca2e7f5dbdb5951ace2f7",
+    "query": "query Probe($details: Boolean!) { record: plateauSpecs { child: datasetTypes { ...Fields } } } fragment Fields on PlateauDatasetType { __typename caption: code extra: category @include(if: $details) }"
+  },
+  {
+    "id": "refsheet_refsheet_site",
+    "source": "https://github.com/Refsheet/refsheet-site/blob/02fdb8ae7983d07027681b26a1b9640cec4b4d61/schema.graphql",
+    "sha256": "a78efdfa93cfe3cb66efe413e5924468a1c9302f0ee9d012edd0409afaf5bc59",
+    "shape": "de3c4bd20d17dea5852fdcfc388d7be531c83e6f6677edfb465d19d82e36e7c4",
+    "query": "query Probe($details: Boolean!) { record: autocompleteCharacter { child: custom_attributes { ...Fields } } } fragment Fields on Attribute { __typename caption: name extra: id @include(if: $details) }"
+  },
+  {
+    "id": "sachag_sidebarvulcan",
+    "source": "https://github.com/SachaG/SidebarVulcan/blob/c40307fd0303d3a85a2a97dc7dcf06fd47e54b29/schema.graphql",
+    "sha256": "ac0302e0fca294021a34ad7de06e33d459c661a283e5fb283312ae4137df3f83",
+    "shape": "76248c7ba4fee82bd4bedd964e7e557bee38bf2082b606836a57b157962a979b",
+    "query": "query Probe($details: Boolean!) { record: posts { child: results { ...Fields } } } fragment Fields on Post { __typename caption: title extra: createdAt @include(if: $details) }"
+  },
+  {
+    "id": "shopsys_shopsys",
+    "source": "https://github.com/shopsys/shopsys/blob/bc3daed99514d5e50fabe2d4280b066937c8015d/project-base/app/schema.graphql",
+    "sha256": "128320a93bcfd5f939ba3a7988e7a794475c88b263feb557ff10b09859b723c9",
+    "shape": "2350f14ec25a8293d8ff10011288846dcec78a1030bad11d88b4954fc2c3fb2e",
+    "query": "query Probe($details: Boolean!) { record: categories { child: children { ...Fields } } } fragment Fields on Category { __typename caption: name extra: automatedFilters @include(if: $details) }"
+  },
+  {
+    "id": "sillsdev_languageforge_lexbox",
+    "source": "https://github.com/sillsdev/languageforge-lexbox/blob/73da8090a0652592ff9d52b41105186be05acdf6/frontend/schema.graphql",
+    "sha256": "ee372ec1e7cf7dc82e6c3054e46b2ba2cad79b2e97fce88408cc0c460861e571",
+    "shape": "deeb6aacac76f7071cd0890a864b0dcb6989efc799f41a064bcc2a01252d91d4",
+    "query": "query Probe($details: Boolean!) { record: projects { ...Fields } } fragment Fields on Project { __typename caption: code extra: type @include(if: $details) }"
+  },
+  {
+    "id": "sitecore_developer_portal",
+    "source": "https://github.com/Sitecore/developer-portal/blob/d2337a24964378e0265c4ae640293dff15b2d6b5/data/gql/schema/schema.graphql",
+    "sha256": "f7bb6a2d56a756aa4caff1c7c308a1cf715eec77be910430a79bd9e8e66208f4",
+    "shape": "c2a558db7f0586c45af9ce0640f31db615f89bd47f31265d7e565cf07046c791",
+    "query": "query Probe($details: Boolean!) { record: manyChangelog { child: results { ...Fields } } } fragment Fields on Changelog { __typename caption: title extra: description @include(if: $details) }"
+  },
+  {
+    "id": "sketch_sh_sketch_sh",
+    "source": "https://github.com/Sketch-sh/sketch-sh/blob/8bd12011fa44e0ab62320e491c6a007fcf26e5ce/server/auth/schema.graphql",
+    "sha256": "82574df4a6f6f6d87334e05e290fe56516aa7c405106445434d85b3a77c7348c",
+    "shape": "d56ee180ed484d539fc836bef239e17e033eaedb47d934f906e0853e290d7652",
+    "query": "query Probe($details: Boolean!) { record: note_aggregate { child: nodes { ...Fields } } } fragment Fields on note { __typename caption: title extra: id @include(if: $details) }"
+  },
+  {
+    "id": "smithsonian_dpo_packrat",
+    "source": "https://github.com/Smithsonian/dpo-packrat/blob/ac8a008fcd6fee0874f1a0fcf05bbe919bc9ad2d/server/graphql/schema.graphql",
+    "sha256": "871e3fc61896a57d8e1896f0bb44442607e8eac9c9e9f0824e353914ceb0f251",
+    "shape": "871e3fc61896a57d8e1896f0bb44442607e8eac9c9e9f0824e353914ceb0f251",
+    "query": "query Probe($details: Boolean!) { record: getFilterViewData { child: projects { ...Fields } } } fragment Fields on Project { __typename caption: Name extra: Description @include(if: $details) }"
+  },
+  {
+    "id": "solidusio_solidus_graphql_api",
+    "source": "https://github.com/solidusio/solidus_graphql_api/blob/106dfe1d816568dd7fb0292a9a193f7543aaa4e2/schema.graphql",
+    "sha256": "edea21f66e760b1b8ac4119858727388cf5caf6b9cd8001bf38eb7cc36aca7e4",
+    "shape": "d6b439a3da4a2ca7aa76f6fa0d968f159d927aca511abd3132f313651ebbf957",
+    "query": "query Probe($details: Boolean!) { record: countries { child: nodes { ...Fields } } } fragment Fields on Country { __typename caption: name extra: createdAt @include(if: $details) }"
+  },
+  {
+    "id": "stumpapp_stump",
+    "source": "https://github.com/stumpapp/stump/blob/32dcce09cdd50d62383dedd9979562b219a93558/crates/graphql/schema.graphql",
+    "sha256": "f8710ea134d312b6732bc5c34cd631763e58401394b65db5347e42e8942b78f6",
+    "shape": "dd8d765f4034588d0d14221c464bbe907a7f1c5e4216bd0f99dc0ac08d9bf62f",
+    "query": "query Probe($details: Boolean!) { record: tags { ...Fields } } fragment Fields on Tag { __typename caption: name extra: id @include(if: $details) }"
+  },
+  {
+    "id": "sunrise_choir_ssb_patchql",
+    "source": "https://github.com/sunrise-choir/ssb-patchql/blob/6d68c259119aeb1c8471256071504c97cd7f7651/schema.graphql",
+    "sha256": "e1bc63fadebac450310d04c52dab7f5ab85354b49bcc8923d1e1087333ec5fb1",
+    "shape": "85002d4a192d85e02c75fa56c67de00441a36296575bf0c2b61bf8c9f924b9ad",
+    "query": "query Probe($details: Boolean!) { record: links { child: follows { ...Fields } } } fragment Fields on Author { __typename caption: name extra: description @include(if: $details) }"
+  },
+  {
+    "id": "surabayajs_surabayajs_org",
+    "source": "https://github.com/surabayajs/surabayajs.org/blob/454761abd5c3b154bced6e2a216d2628d73dbbe1/schema.graphql",
+    "sha256": "2ba73db5ac550012a7aa1e18dfb79a4c2cf992f128894dbf25e569edc7e2be2d",
+    "shape": "80b3621f2dc1da792e8070834202ac0032a6d5f2e2a008a63b36cc95c625e079",
+    "query": "query Probe($details: Boolean!) { record: assetCollection { child: items { ...Fields } } } fragment Fields on Asset { __typename caption: title extra: description @include(if: $details) }"
+  },
+  {
+    "id": "sushi_labs_sushiswap",
+    "source": "https://github.com/sushi-labs/sushiswap/blob/ed39bf50d6600f7fab9b63d57686cbd957917455/packages/graph-client/src/subgraphs/furo/schema.graphql",
+    "sha256": "240bde94a69a1846b9029587029e559d7a3df6929c06075d884cf09a7d582be2",
+    "shape": "402599c596a3f1fae5650d9cb4f801d75e7f75fe1d9e4d3d6631e9f16d488b51",
+    "query": "query Probe($details: Boolean!) { record: transactions { child: stream { ...Fields } } } fragment Fields on Stream { __typename caption: id extra: status @include(if: $details) }"
+  },
+  {
+    "id": "swisslife_oss_confix_unloaded",
+    "source": "https://github.com/SwissLife-OSS/Confix-Unloaded/blob/8be52f1ee677d49c7fa515db42ad51aa448dfc8b/src/Frontend/schema.graphql",
+    "sha256": "d118456ba1e1bb45d8f55244c4a42c24ccb0a6243f5074c73852600d7fdb8fc1",
+    "shape": "e4304947293dc1ff1c0967c98c16f941b57251be2402798a4b6b2faab84928ea",
+    "query": "query Probe($details: Boolean!) { record: components { child: nodes { ...Fields } } } fragment Fields on Component { __typename caption: name extra: state @include(if: $details) }"
+  },
+  {
+    "id": "tarantool_cartridge",
+    "source": "https://github.com/tarantool/cartridge/blob/9f9c10fb2d552c3838ffdb786ab368ec5e185043/doc/schema.graphql",
+    "sha256": "5341468176abda2c9a8a6143c53cb74a8bfcac9512c541d5caffead4d4caed7f",
+    "shape": "9a72af7fd569069ccea5dc806504c7cf9d90fdfb51f9db2eba31a89541cb2f4e",
+    "query": "query Probe($details: Boolean!) { record: servers { child: labels { ...Fields } } } fragment Fields on Label { __typename caption: name extra: value @include(if: $details) }"
+  },
+  {
+    "id": "teritori_teritori_dapp",
+    "source": "https://github.com/TERITORI/teritori-dapp/blob/77ef7a2248f720d788f73edbc96abb3fe66fcde9/schema.graphql",
+    "sha256": "c53e32644b60ef4c302f58218cfea5b19ed9b54cecb9cc7c7e4ce280b6e3d524",
+    "shape": "8c266fc4b9024207d0c7fc04f09b7f626aa7359af68b36a0f3e2fd9f74e6876b",
+    "query": "query Probe($details: Boolean!) { record: nfts { child: contract { ...Fields } } } fragment Fields on NftContract { __typename caption: name extra: id @include(if: $details) }"
+  },
+  {
+    "id": "the_deep_server",
+    "source": "https://github.com/the-deep/server/blob/6833c015c6d85d210d08e292dee415f662475f33/schema.graphql",
+    "sha256": "cb587cccd26d6071dfe4063600a9ab84cb2a0943beff75f2f597258f7deac179",
+    "shape": "71b764986b72cf1c1994d4dce0751a4a99759ae072c8f373577e373a20534a48",
+    "query": "query Probe($details: Boolean!) { record: projects { child: results { ...Fields } } } fragment Fields on ProjectType { __typename caption: title extra: status @include(if: $details) }"
+  },
+  {
+    "id": "thebushidocollective_han",
+    "source": "https://github.com/TheBushidoCollective/han/blob/a4df6472611513893a602e5cfe48a75a0a43f75f/packages/browse-client/schema.graphql",
+    "sha256": "21e3fc46b9412f3e637d605b2665ed6e3a39bf1364be5fced90b2976cfc44b9f",
+    "shape": "9a58364585caadeb6eeb817a15aded04cb16eea402fa8fa6699fc6088bcce313",
+    "query": "query Probe($details: Boolean!) { record: projects { child: plugins { ...Fields } } } fragment Fields on Plugin { __typename caption: name extra: scope @include(if: $details) }"
+  },
+  {
+    "id": "thefederationinfo_the_federation_info",
+    "source": "https://github.com/thefederationinfo/the-federation.info/blob/73d08e52c6f5b764fd04cd6f09624dc9fac727e1/schema.graphql",
+    "sha256": "bd425689d02b6ec806740cb59fcdf017d1546198d7d2f292b476a1fb28a94bf0",
+    "shape": "692bfc06fee75bc4eae2e31ec490870a5d90145af15667c7ff3f54f94f026615",
+    "query": "query Probe($details: Boolean!) { record: thefederation_node { child: thefederation_platform { ...Fields } } } fragment Fields on thefederation_platform { __typename caption: code extra: description @include(if: $details) }"
+  },
+  {
+    "id": "thematters_matters_server",
+    "source": "https://github.com/thematters/matters-server/blob/366424fe33c1ea872c5cd58db114eda3d099e9a8/schema.graphql",
+    "sha256": "60393dd4b31493af433689549eccfe06a534336b3ad9b7a8da1086304fda4a25",
+    "shape": "6dd93cd1058834fdbc82f9051722ff4078a9ac68aebcf987aab68988c2be72ae",
+    "query": "query Probe($details: Boolean!) { record: official { child: features { ...Fields } } } fragment Fields on Feature { __typename caption: value extra: name @include(if: $details) }"
+  },
+  {
+    "id": "thorium_sim_thorium_classic",
+    "source": "https://github.com/Thorium-Sim/thorium-classic/blob/1c8adae1cb20968dc370566c07b4f7c1b495477c/src/schema.graphql",
+    "sha256": "e6d3f61f82c7bc94e271993620e8b1b1d614c69cb70113cf641811970c07e30f",
+    "shape": "97da6254e77eae4282e9cf8e47d6a9225c51aeba45a226c69f47476bc6ee68de",
+    "query": "query Probe($details: Boolean!) { record: computerCore { child: terminals { ...Fields } } } fragment Fields on ComputerCoreTerminals { __typename caption: name extra: status @include(if: $details) }"
+  },
+  {
+    "id": "towns_protocol_towns",
+    "source": "https://github.com/towns-protocol/towns/blob/e6e9f3c3647b763832e0f320e240bb5cdc3e4a3b/packages/subgraph/generated/schema.graphql",
+    "sha256": "369a18a35f6533dc22130daa88f370a9de13cc4273d6d11abeba0815dc300fd6",
+    "shape": "c6b6a1952f3b037a96050be0f1cacf667c739d77e79795beb71ec29190a65da7",
+    "query": "query Probe($details: Boolean!) { record: spaces { child: items { ...Fields } } } fragment Fields on space { __typename caption: name extra: id @include(if: $details) }"
+  },
+  {
+    "id": "turbot_steampipe_plugin_linear",
+    "source": "https://github.com/turbot/steampipe-plugin-linear/blob/38801e79c1d2166939cac48b9944dfd6ac8803eb/gql/schema.graphql",
+    "sha256": "4691609b4a8c6439f6d023468da5282836097c157817c50a02927a9d04c5f66a",
+    "shape": "3adcc04b4512c0ff982f38ab0d85faefe432a9f45bc87cbba270a9950b55a2da",
+    "query": "query Probe($details: Boolean!) { record: projects { child: nodes { ...Fields } } } fragment Fields on Project { __typename caption: name extra: createdAt @include(if: $details) }"
+  },
+  {
+    "id": "ukama_ukama",
+    "source": "https://github.com/ukama/ukama/blob/603aad4311855d7cdcfcbd0a972d519cb33be651/interfaces/ukama-console/schema.graphql",
+    "sha256": "25cc02b7e910d35a1a195e85c2d3215214c545cd93a277d425bc5acede835d1e",
+    "shape": "314933a40c3ac5f71bfb8a49110901e774222de675803e54a2de09d626044d90",
+    "query": "query Probe($details: Boolean!) { record: getNodesLocation { child: nodes { ...Fields } } } fragment Fields on Node { __typename caption: name extra: type @include(if: $details) }"
+  },
+  {
+    "id": "vertaai_modeldb",
+    "source": "https://github.com/VertaAI/modeldb/blob/1833ba889859a0e35f22f754ecf20b6b352aa87f/webapp/client/schema.graphql",
+    "sha256": "3a9079205cac718d08218ffa8f09fca3a08513af35d1301ac20685ee681c7054",
+    "shape": "229128e7d43eec64c1c67b8f244e748f62b9340c85b2cd4269e6c2fdf9ef439e",
+    "query": "query Probe($details: Boolean!) { record: organizations { child: owner { ...Fields } } } fragment Fields on User { __typename caption: name extra: id @include(if: $details) }"
+  },
+  {
+    "id": "voc_voctoweb",
+    "source": "https://github.com/voc/voctoweb/blob/a29429d8bcfc3d76db15a2b9047d60d7a6999ca5/app/graphql/schema.graphql",
+    "sha256": "aa65df3686a997e1a471f2057e92b4e33d7851555bf3d814e3af9bed165534c6",
+    "shape": "40e2507eb401944327ed3addd0fdbc7cbe2616d7e63ce46417284211f374115e",
+    "query": "query Probe($details: Boolean!) { record: items { child: conference { ...Fields } } } fragment Fields on Conference { __typename caption: title extra: description @include(if: $details) }"
+  },
+  {
+    "id": "vuestorefront_community_saleor",
+    "source": "https://github.com/vuestorefront-community/saleor/blob/b2a04217f156b7763f743ba022e72e4fe5cc3970/schema.graphql",
+    "sha256": "3bc32a52c836e3cf1a99246ac006677f41db49f415b1559a0d0aa9ebf5bc1395",
+    "shape": "46f97f817f256015287bfb1907358a58fd70025c06b71389a251251da435cbb9",
+    "query": "query Probe($details: Boolean!) { record: checkout { child: availableShippingMethods { ...Fields } } } fragment Fields on ShippingMethod { __typename caption: name extra: type @include(if: $details) }"
+  },
+  {
+    "id": "wasmerio_wasmer",
+    "source": "https://github.com/wasmerio/wasmer/blob/5684dea91d0d2d70d13ba667b77dcb2ff5ea123c/lib/backend-api/schema.graphql",
+    "sha256": "41103eb357611e061d3fab1e6c63430278b8f90f560cbaea8124745a7424aedb",
+    "shape": "93df31086c691f9f0763f868b1443a7f3fa76e1862f58cba2e51d0b2adfcf08f",
+    "query": "query Probe($details: Boolean!) { record: getBlogpost { child: relatedArticles { ...Fields } } } fragment Fields on BlogPost { __typename caption: title extra: theme @include(if: $details) }"
+  },
+  {
+    "id": "yavin_dev_framework",
+    "source": "https://github.com/yavin-dev/framework/blob/cd2b41054f723789600f5de4ae7d4f16f11584b5/packages/client/src/gql/schema.graphql",
+    "sha256": "72c0da70cb56ca9baf1c87b5aba916ee21dc2cae0e6f753e6c0191f5ac761307",
+    "shape": "4e864eb70d98e3bceabd407ae81db9bdab9d66faf2859e1339072bb4d395537d",
+    "query": "query Probe($details: Boolean!) { record: roles { child: pageInfo { ...Fields } } } fragment Fields on PageInfo { __typename caption: hasNextPage extra: startCursor @include(if: $details) }"
+  },
+  {
+    "id": "zimbra_zm_api_js_client",
+    "source": "https://github.com/Zimbra/zm-api-js-client/blob/1f101f25914db589ff0f9e9cc3aebc06e481af0c/src/schema/schema.graphql",
+    "sha256": "63bdf92a4e84bf47b7025c97b80e18f2f68c15bfa0a0b72ec496b09a601f08a3",
+    "shape": "a41b44e53f5801fcb59a591593845c2ae070f465f6350b4785c50293f36ca295",
+    "query": "query Probe($details: Boolean!) { record: search { child: tasks { ...Fields } } } fragment Fields on CalendarItemHitInfo { __typename caption: name extra: status @include(if: $details) }"
+  }
+]

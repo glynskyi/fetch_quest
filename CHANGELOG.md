@@ -1,3 +1,12 @@
+## 1.0.0
+
+- **Regenerate and check callers.** The generator reserves Dart’s `main` entry point and allocates names deterministically across input file orders. Decoded lists and raw JSON containers are immutable. GraphQL Int accepts integral JSON numbers in range on VM, JS and Wasm.
+- **Check nullable fields in mocks, cache entries and server events.** A guaranteed selection must have a response key even when its value is null. Missing keys now fail decoding before a malformed response can enter a cache. Conditional omissions remain valid.
+- Check SDL directive arguments, locations, required values and repeatability. Use `validate --all-errors --json` for a v2 report with the first error per independent operation. The default v1 format remains available.
+- [Compare document hashes and key coverage](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#compare-request-documents) with `--operation-hashes` and `--cache-origins`. Review opt-outs with `--fail-on-disabled-cache-key` and `--allow-disabled-cache-key`.
+- Closing a client suppresses queued stream events. Check `isClosed` before applying a delayed result.
+- Use [builder 1.0.0](https://pub.dev/packages/fetch_quest_builder/versions/1.0.0) for build_runner. See [the upgrade guide](https://github.com/glynskyi/fetch_quest/blob/main/doc/compatibility.md), [100 additional public schemas](https://github.com/glynskyi/fetch_quest/blob/main/doc/more-schemas.md) and [Claude Code and Codex setup](https://github.com/glynskyi/fetch_quest/blob/main/doc/agent-setup.md).
+
 ## 0.0.31
 
 - [See which requests still need a cache key](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#find-operations-by-cache-key). `validate --cache-operations` now counts missing paths and conflicting selections per query, mutation and subscription. In Dart, `onCacheKeyCoverage` exposes the result for each path.

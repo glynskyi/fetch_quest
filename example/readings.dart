@@ -7,7 +7,7 @@ import 'readings.g.dart';
 typedef Readings = ({FragmentSample? speed, FragmentSample? cadence});
 
 // For each field, the server uses the same ride clock and precision in
-// both operations. A null or omitted field leaves the sample and its time
+// both operations. An explicit null leaves the sample and its time
 // unchanged. Keep the first sample on a tie, even if its value is zero.
 FragmentSample? _newer(FragmentSample? current, FragmentSample? incoming) {
   if (current == null) return incoming;

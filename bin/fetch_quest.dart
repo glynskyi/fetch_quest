@@ -19,9 +19,9 @@ Usage:
   dart run fetch_quest fetch-schema --endpoint <url> --output <schema.json> [--token-env <name>] [--header-env Name=ENV_NAME] [--timeout-seconds <seconds>]
   dart run fetch_quest import-schema --input <snapshot.json> --output <schema.graphqls> [--check]
   dart run fetch_quest generate --config <name>.fetch_quest.yaml [--check]
-  dart run fetch_quest validate --config <name>.fetch_quest.yaml [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk] [--audit-cache] [--group-cache] [--cache-operations] [--fail-on-cache-risk] [--fail-on-cache-advice] [--fail-on-deprecated-cache-key]
+  dart run fetch_quest validate --config <name>.fetch_quest.yaml [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk] [--audit-cache] [--group-cache] [--cache-operations] [--fail-on-cache-risk] [--fail-on-cache-advice] [--fail-on-deprecated-cache-key] [--cache-origins] [--fail-on-disabled-cache-key] [--allow-disabled-cache-key Type] [--operation-hashes] [--all-errors]
   dart run fetch_quest generate --schema <file> --output <file> [--scalars <yaml>] [--unknown-enums reject|preserve] [--allow-deprecated-implementations] [--add-cache-keys] [--cache-key Type=field,...] [--check] <operations...>
-  dart run fetch_quest validate --schema <file> [--scalars <yaml>] [--allow-deprecated-implementations] [--add-cache-keys] [--cache-key Type=field,...] [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk] [--audit-cache] [--group-cache] [--cache-operations] [--fail-on-cache-risk] [--fail-on-cache-advice] [--fail-on-deprecated-cache-key] <operations...>
+  dart run fetch_quest validate --schema <file> [--scalars <yaml>] [--allow-deprecated-implementations] [--add-cache-keys] [--cache-key Type=field,...] [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk] [--audit-cache] [--group-cache] [--cache-operations] [--fail-on-cache-risk] [--fail-on-cache-advice] [--fail-on-deprecated-cache-key] [--cache-origins] [--fail-on-disabled-cache-key] [--allow-disabled-cache-key Type] [--operation-hashes] [--all-errors] <operations...>
 
   --endpoint             HTTPS GraphQL endpoint. HTTP only on loopback.
   --token-env            Read a bearer token from this environment variable.
@@ -32,6 +32,13 @@ Usage:
   --audit-cache          Report missing cache selections and custom ID advice.
   --group-cache          Audit by type and field, with counts and examples.
   --cache-operations     Show total, missing and conflicting paths per key and operation.
+  --all-errors           Collect the first failure in each operation (JSON v2).
+  --operation-hashes     List SHA-256 digests of the exact generated requests.
+  --cache-origins        Include source, inserted and disabled key counts by operation.
+  --fail-on-disabled-cache-key
+                         Exit 1 for opt-outs outside the reviewed list.
+  --allow-disabled-cache-key Type
+                         Allow this disabled object ID with the flag above. Repeatable.
   --fail-on-cache-risk   Run the cache audit and exit 1 if it finds any risks.
   --fail-on-cache-advice Exit 1 for unresolved custom ID advice.
   --fail-on-deprecated-cache-key
@@ -92,6 +99,11 @@ Future<void> main(List<String> arguments) async {
         ..addFlag('audit-cache', negatable: false)
         ..addFlag('group-cache', negatable: false)
         ..addFlag('cache-operations', negatable: false)
+        ..addFlag('all-errors', negatable: false)
+        ..addFlag('operation-hashes', negatable: false)
+        ..addFlag('cache-origins', negatable: false)
+        ..addFlag('fail-on-disabled-cache-key', negatable: false)
+        ..addMultiOption('allow-disabled-cache-key', splitCommas: false)
         ..addFlag('fail-on-cache-advice', negatable: false)
         ..addFlag('fail-on-deprecated-cache-key', negatable: false)
         ..addFlag('fail-on-cache-risk', negatable: false)
@@ -125,6 +137,18 @@ Future<void> main(List<String> arguments) async {
         'Choose generate, validate, fetch-schema or import-schema.',
       );
     }
+    if (command.name == 'validate') {
+      final allow = command.multiOption('allow-disabled-cache-key');
+      if (allow.isNotEmpty &&
+          (!command.flag('fail-on-disabled-cache-key') ||
+              allow.any(
+                (name) => !RegExp(r'^[_a-zA-Z][_a-zA-Z0-9]*$').hasMatch(name),
+              ))) {
+        throw const FormatException(
+          'Use --allow-disabled-cache-key with an object name and --fail-on-disabled-cache-key.',
+        );
+      }
+    }
     if (command.name == 'fetch-schema') {
       download = FetchSchema(command);
     } else if (command.name == 'import-schema') {
@@ -150,6 +174,11 @@ Future<void> main(List<String> arguments) async {
         'audit-cache',
         'group-cache',
         'cache-operations',
+        'all-errors',
+        'operation-hashes',
+        'cache-origins',
+        'fail-on-disabled-cache-key',
+        'allow-disabled-cache-key',
         'fail-on-cache-advice',
         'fail-on-deprecated-cache-key',
         'fail-on-cache-risk',
@@ -211,7 +240,7 @@ Future<void> main(List<String> arguments) async {
       ? ValidationReport(command, _warn)
       : null;
   void fail(ValidationFailure error) {
-    if (report != null && report.json) {
+    if (report != null && (report.json || report.collectErrors)) {
       // Parser and server messages may contain source text or literal values.
       report.writeFailure(error);
     } else {
@@ -277,6 +306,9 @@ Future<void> main(List<String> arguments) async {
           onWarning: report.warning,
           onCacheKeyUsage: report.onCacheKeyUsage,
           onCacheKeyCoverage: report.onCacheKeyCoverage,
+          onCacheKeyOrigin: report.onCacheKeyOrigin,
+          onOperationDocument: report.onOperationDocument,
+          onOperationError: report.onOperationError,
           onCacheRisk: report.onCacheRisk,
           onCacheKeyAdvice: report.onCacheKeyAdvice,
           onScalarRisk: report.audit(
@@ -357,6 +389,9 @@ void _run(
       onWarning: report.warning,
       onCacheKeyUsage: report.onCacheKeyUsage,
       onCacheKeyCoverage: report.onCacheKeyCoverage,
+      onCacheKeyOrigin: report.onCacheKeyOrigin,
+      onOperationDocument: report.onOperationDocument,
+      onOperationError: report.onOperationError,
       onCacheRisk: report.onCacheRisk,
       onCacheKeyAdvice: report.onCacheKeyAdvice,
       onScalarRisk: report.audit(config, scalars.scalarMappingLocation),

@@ -93,7 +93,7 @@ final class const SearchDataSearchUnknown({
   factory fromJson(String type, Map<String, Object?> data) =>
       SearchDataSearchUnknown(
         gqlTypeName: type,
-        rawData: Map<String, Object?>.unmodifiable(data),
+        rawData: _freezeMap(data),
       );
 }
 
@@ -170,7 +170,7 @@ final class const WatchCatalogDataUpdatedBook({
       WatchCatalogDataUpdatedBook(
         id: data["id"]! as String,
         title: data["title"]! as String,
-        availability: _decodeNullable(data["availability"], (value) => Availability.fromJson(value)),
+        availability: _decodeNullable(_requiredField(data, "availability"), (value) => Availability.fromJson(value)),
       );
 }
 
@@ -185,7 +185,7 @@ final class const WatchCatalogDataUpdatedUnknown({
   factory fromJson(String type, Map<String, Object?> data) =>
       WatchCatalogDataUpdatedUnknown(
         gqlTypeName: type,
-        rawData: Map<String, Object?>.unmodifiable(data),
+        rawData: _freezeMap(data),
         id: data["id"]! as String,
       );
 }
@@ -233,6 +233,23 @@ bool _validEnumName(String value) =>
     !value.startsWith('__') &&
     value != 'true' && value != 'false' && value != 'null' &&
     _enumName.hasMatch(value);
+Object? _requiredField(Map<String, Object?> data, String key) {
+  final value = data[key];
+  if (value == null && !data.containsKey(key)) {
+    throw FormatException('Missing GraphQL response field "$key".');
+  }
+  return value;
+}
+Map<String, Object?> _freezeMap(Map<String, Object?> data) =>
+    Map<String, Object?>.unmodifiable({
+      for (final entry in data.entries) entry.key: _freezeJson(entry.value),
+    });
+
+Object? _freezeJson(Object? value) => switch (value) {
+  Map<String, Object?> map => _freezeMap(map),
+  List<Object?> items => List<Object?>.unmodifiable(items.map(_freezeJson)),
+  _ => value,
+};
 
 _T? _decodeNullable<_T>(
   Object? value,
@@ -242,7 +259,12 @@ _T? _decodeNullable<_T>(
 List<_T> _decodeList<_T>(
   Object? value,
   _T Function(Object? item) decode,
-) => (value! as List<Object?>).map(decode).toList(growable: false);
+) {
+  final raw = value! as List<Object?>;
+  return List<_T>.unmodifiable(
+    List<_T>.generate(raw.length, (i) => decode(raw[i]), growable: false),
+  );
+}
 
 abstract class const _Model<_T extends _Model<_T>>() {
   List<Object?> get _values => const [];

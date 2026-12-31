@@ -22,6 +22,10 @@ Program compile(
   void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
   void Function(CacheKeyUsage usage)? onCacheKeyUsage,
   void Function(CacheKeyCoverage coverage)? onCacheKeyCoverage,
+  void Function(CacheKeyCoverage coverage, CacheKeyOrigin origin)?
+  onCacheKeyOrigin,
+  void Function(String operation, FormatException error)? onOperationError,
+  void Function(String operation, String document)? onOperationDocument,
   bool convertedSdl = false,
   Map<String, ScalarMapping> scalars = const {},
   bool allowDeprecatedImplementations = false,
@@ -44,7 +48,8 @@ Program compile(
     }
   }
   final checkKeys = addCacheKeys || onCacheRisk != null;
-  final trackUsage = onCacheKeyUsage != null || onCacheKeyCoverage != null;
+  final trackCoverage = onCacheKeyCoverage != null || onCacheKeyOrigin != null;
+  final trackUsage = onCacheKeyUsage != null || trackCoverage;
   final inspectCache = checkKeys || onCacheKeyAdvice != null || trackUsage;
   final cache = inspectCache || cacheKeys.isNotEmpty
       ? _CachePolicy(
@@ -54,12 +59,17 @@ Program compile(
           checkKeys: checkKeys,
           advise: onCacheKeyAdvice != null,
           trackUsage: trackUsage,
-          trackCoverage: onCacheKeyCoverage != null,
+          trackCoverage: trackCoverage,
+          trackOrigin: onCacheKeyOrigin != null,
         )
       : null;
-  final defaults = Values(schema);
+  // Annotated definitions may precede the directive, input or enum they use.
+  final constants = Values.schema(schema);
+  for (final (nodes, location) in schema.annotations) {
+    constants.directives(nodes, location);
+  }
   for (final (:field, :path) in schema.defaults) {
-    defaults.check(
+    constants.check(
       field.defaultValue!,
       field.type,
       field.name,
@@ -87,9 +97,10 @@ Program compile(
   if (operations.isEmpty) fail('Expected at least one named operation.');
   final named = indexByName(operations, (op) => op.name!, 'operation');
   final fragmentMap = indexByName(fragments, (f) => f.name, 'fragment');
-  final reachable = _Reachable(schema);
+  var reachable = _Reachable(schema);
   final usedFragments = <String>{};
   final results = <OperationModel>[];
+  ValidationFailure? firstFailure;
   for (final op in named.values) {
     final compiler = _OperationCompiler(
       schema,
@@ -97,9 +108,23 @@ Program compile(
       reachable,
       inspectCache ? cache : null,
     );
-    results.add(compiler.build(op, includeDocuments));
-    usedFragments.addAll(compiler.fragments.keys);
+    try {
+      results.add(
+        compiler.build(op, includeDocuments || onOperationDocument != null),
+      );
+      usedFragments.addAll(compiler.fragments.keys);
+    } on ValidationFailure catch (error) {
+      if (onOperationError == null) rethrow;
+      // A broken fragment can leave partially built contracts. No models
+      // will escape this run, so discard that state before the next check.
+      reachable = _Reachable(schema);
+      firstFailure ??= error;
+      onOperationError(op.name!.value, error);
+    }
   }
+  // An invalid operation can only partially visit its fragment closure.
+  // Never report false unused fragments or emit partial audit results.
+  if (firstFailure != null) throw firstFailure;
   for (final fragment in fragments) {
     if (!usedFragments.contains(fragment.name.value)) {
       fail('Unused fragment "${fragment.name.value}".', at: fragment.name);
@@ -113,6 +138,23 @@ Program compile(
   if (onCacheKeyCoverage != null) {
     for (final row in cache!.coverage.values) {
       onCacheKeyCoverage(row);
+    }
+  }
+  if (onCacheKeyOrigin != null) {
+    for (final entry in cache!.coverage.entries) {
+      final coverage = entry.value;
+      final origin = switch (coverage) {
+        _ when coverage.usage.policy == 'disabled' => CacheKeyOrigin.disabled,
+        _ when coverage.missing => CacheKeyOrigin.missing,
+        _ when cache.inserted.contains(entry.key) => CacheKeyOrigin.inserted,
+        _ => CacheKeyOrigin.selected,
+      };
+      onCacheKeyOrigin(coverage, origin);
+    }
+  }
+  if (onOperationDocument != null) {
+    for (final result in results) {
+      onOperationDocument(result.name, result.document);
     }
   }
   if (onCacheRisk != null) {
@@ -142,14 +184,6 @@ bool _canOmit(DirectiveNode condition) {
   return value is! BooleanValueNode ||
       value.value != (condition.name.value == 'include');
 }
-
-String _sdlName(DirectiveLocation location) => switch (location) {
-  DirectiveLocation.enumDefinition => 'ENUM',
-  _ =>
-    location.name
-        .replaceAllMapped(RegExp('[A-Z]'), (match) => '_${match[0]}')
-        .toUpperCase(),
-};
 
 /// Definitions shared by the operations that use them.
 final class _Reachable {
@@ -242,7 +276,7 @@ final class _OperationCompiler {
     for (final entry in variables.entries) {
       final variable = entry.value;
       schema.checkInput(variable.type, variable.variable.name);
-      _checkDirectives(
+      values.directives(
         variable.directives,
         DirectiveLocation.variableDefinition,
       );
@@ -262,7 +296,7 @@ final class _OperationCompiler {
         hasDefault: defaultValue != null,
       ));
     }
-    _checkDirectives(op.directives, switch (op.type) {
+    values.directives(op.directives, switch (op.type) {
       OperationType.query => DirectiveLocation.query,
       OperationType.mutation => DirectiveLocation.mutation,
       OperationType.subscription => DirectiveLocation.subscription,
@@ -370,7 +404,7 @@ final class _OperationCompiler {
           at: conditions.first.name,
         );
       }
-      _checkDirectives(directives, location);
+      values.directives(directives, location);
       if (conditions.any(_canOmit)) _conditional.add(node);
       final conditional = guarded || _conditional.contains(node);
       switch (node) {
@@ -444,7 +478,7 @@ final class _OperationCompiler {
             continue;
           }
           fragments[name] = fragment;
-          _checkDirectives(
+          values.directives(
             fragment.directives,
             DirectiveLocation.fragmentDefinition,
           );
@@ -482,46 +516,6 @@ final class _OperationCompiler {
       );
     }
     return target;
-  }
-
-  void _checkDirectives(
-    List<DirectiveNode> directives,
-    DirectiveLocation location,
-  ) {
-    if (directives.isEmpty) return;
-    final seen = <String>{};
-    for (final directive in directives) {
-      final name = directive.name.value;
-      // Servers can declare these, but the client reads a single response.
-      if (name == 'defer' || name == 'stream') {
-        fail(
-          'Incremental delivery with @$name is unsupported.',
-          at: directive.name,
-        );
-      }
-      final rules = schema.directives[name];
-      if (rules == null) {
-        fail(
-          'Unknown directive @$name. Declare it in the schema.',
-          at: directive.name,
-        );
-      }
-      if (!rules.locations.contains(location)) {
-        fail(
-          'Invalid location ${_sdlName(location)} for @$name, '
-          'expected ${rules.locations.map(_sdlName).join(' | ')}.',
-          at: directive.name,
-        );
-      }
-      if (!seen.add(name) && !rules.repeatable) {
-        fail('Duplicate directive @$name.', at: directive.name);
-      }
-      values.arguments(
-        rules.arguments,
-        directive.arguments.map((a) => (name: a.name, value: a.value)),
-        directive.name,
-      );
-    }
   }
 
   void _charge(int count, {int limit = 100000}) {
@@ -746,7 +740,9 @@ final class _OperationCompiler {
       final declared = concreteType ?? _definitions[first]!.type;
       final type = conditional ? _nullable(declared) : declared;
       if (occurrences == null) {
-        fields.add(FieldModel(entry.key, type, const []));
+        fields.add(
+          FieldModel(entry.key, type, const [], conditional: conditional),
+        );
         continue;
       }
       final name = baseType(type);
@@ -782,7 +778,9 @@ final class _OperationCompiler {
           contract: true,
         );
         if (nested.isNotEmpty) {
-          fields.add(FieldModel(entry.key, type, nested));
+          fields.add(
+            FieldModel(entry.key, type, nested, conditional: conditional),
+          );
         }
       } else if (_abstract(name)) {
         final possible = schema.sortedPossibleTypes(name);
@@ -808,6 +806,7 @@ final class _OperationCompiler {
             type,
             common,
             variants: Variants(wire.discriminator, cases),
+            conditional: conditional,
           ),
         );
       } else {
@@ -816,6 +815,7 @@ final class _OperationCompiler {
             entry.key,
             type,
             _project(grouped, name, depth + 1, path: childPath),
+            conditional: conditional,
             composite: true,
           ),
         );

@@ -12,7 +12,8 @@ import '../example/mutation_outcome.dart'
     show NextStep, Outcome, SessionExpired, publishBook;
 
 const _published =
-    '{"id":"42","revision":8,"label":"A","status":"PUBLISHED","authors":[]}';
+    '{"id":"42","revision":8,"label":"A",'
+    '"subtitle":null,"status":"PUBLISHED","authors":[]}';
 const _edit = '{"data":{"editBook":$_published}}';
 const _snapshot = '{"data":{"book":$_published}}';
 const _partial = '"errors":[{"message":"Incomplete"}]';

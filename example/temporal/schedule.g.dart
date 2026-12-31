@@ -59,6 +59,52 @@ final class const NextDepartureDataDeparture({
       );
 }
 
+final class const UpdateReminder({
+  required final ReminderPatch patch,
+}) extends _Model<UpdateReminder> implements fq.GraphQLMutation<UpdateReminderData> {
+  @override
+  List<Object?> get _values => [patch];
+
+  @override
+  String get document => "mutation UpdateReminder(\$patch: ReminderPatch!) { updateReminder(patch: \$patch) { time } }";
+
+  @override
+  String get operationName => "UpdateReminder";
+
+  @override
+  Map<String, Object?> get variables => {
+    "patch": patch._toJson(() => "UpdateReminder.\$patch"),
+  };
+
+  @override
+  UpdateReminderData decode(Map<String, Object?> data) =>
+      UpdateReminderData.fromJson(data);
+}
+
+final class const UpdateReminderData({
+  required final UpdateReminderDataUpdateReminder updateReminder,
+}) extends _Model<UpdateReminderData> {
+  @override
+  List<Object?> get _values => [updateReminder];
+
+  factory fromJson(Map<String, Object?> data) =>
+      UpdateReminderData(
+        updateReminder: UpdateReminderDataUpdateReminder.fromJson(data["updateReminder"]! as Map<String, Object?>),
+      );
+}
+
+final class const UpdateReminderDataUpdateReminder({
+  required final _scalar0.Duration? time,
+}) extends _Model<UpdateReminderDataUpdateReminder> {
+  @override
+  List<Object?> get _values => [time];
+
+  factory fromJson(Map<String, Object?> data) =>
+      UpdateReminderDataUpdateReminder(
+        time: _decodeNullable(_requiredField(data, "time"), (value) => _decodeScalar(value, _scalar1.readTime)),
+      );
+}
+
 final class const WatchDepartures({
   required final _scalar0.DateTime day,
 }) extends _Model<WatchDepartures> implements fq.Subscription<WatchDeparturesData> {
@@ -107,52 +153,6 @@ final class const WatchDeparturesDataDepartureChanged({
       );
 }
 
-final class const UpdateReminder({
-  required final ReminderPatch patch,
-}) extends _Model<UpdateReminder> implements fq.GraphQLMutation<UpdateReminderData> {
-  @override
-  List<Object?> get _values => [patch];
-
-  @override
-  String get document => "mutation UpdateReminder(\$patch: ReminderPatch!) { updateReminder(patch: \$patch) { time } }";
-
-  @override
-  String get operationName => "UpdateReminder";
-
-  @override
-  Map<String, Object?> get variables => {
-    "patch": patch._toJson(() => "UpdateReminder.\$patch"),
-  };
-
-  @override
-  UpdateReminderData decode(Map<String, Object?> data) =>
-      UpdateReminderData.fromJson(data);
-}
-
-final class const UpdateReminderData({
-  required final UpdateReminderDataUpdateReminder updateReminder,
-}) extends _Model<UpdateReminderData> {
-  @override
-  List<Object?> get _values => [updateReminder];
-
-  factory fromJson(Map<String, Object?> data) =>
-      UpdateReminderData(
-        updateReminder: UpdateReminderDataUpdateReminder.fromJson(data["updateReminder"]! as Map<String, Object?>),
-      );
-}
-
-final class const UpdateReminderDataUpdateReminder({
-  required final _scalar0.Duration? time,
-}) extends _Model<UpdateReminderDataUpdateReminder> {
-  @override
-  List<Object?> get _values => [time];
-
-  factory fromJson(Map<String, Object?> data) =>
-      UpdateReminderDataUpdateReminder(
-        time: _decodeNullable(data["time"], (value) => _decodeScalar(value, _scalar1.readTime)),
-      );
-}
-
 final class const ReminderPatch({
   final fq.Optional<_scalar0.Duration?> time = const fq.Optional.absent(),
 }) extends _Model<ReminderPatch> {
@@ -185,6 +185,13 @@ Object? _encodeScalar<_T>(
     throw fq.ScalarEncodingException(scalar: scalar, path: path());
   }
   return encoded;
+}
+Object? _requiredField(Map<String, Object?> data, String key) {
+  final value = data[key];
+  if (value == null && !data.containsKey(key)) {
+    throw FormatException('Missing GraphQL response field "$key".');
+  }
+  return value;
 }
 
 _T? _decodeNullable<_T>(

@@ -15,7 +15,9 @@ _Json _data(String title) => {
   'data': {
     'book': {
       'id': '42',
+      'revision': null,
       'label': title,
+      'subtitle': null,
       'status': 'DRAFT',
       'authors': <Object?>[],
     },

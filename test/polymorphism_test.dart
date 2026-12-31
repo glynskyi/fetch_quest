@@ -144,7 +144,12 @@ final class _Events implements GraphQLSubscriptionTransport {
     expect(request.operationName, 'WatchCatalog');
     expect(request.document, isNot(contains('query Search')));
     for (final item in [
-      {'__typename': 'Book', 'id': '42', 'title': 'Frankenstein'},
+      {
+        '__typename': 'Book',
+        'id': '42',
+        'title': 'Frankenstein',
+        'availability': null,
+      },
       {'__typename': 'Magazine', 'id': '43'},
     ]) {
       yield {

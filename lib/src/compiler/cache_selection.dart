@@ -72,6 +72,21 @@ typedef CacheKeyUsage = ({
 /// both flags clear.
 typedef CacheKeyCoverage = ({CacheKeyUsage usage, bool missing, bool conflict});
 
+/// How an audited response path obtains its cache key.
+enum CacheKeyOrigin {
+  /// Supplied by the source or a fragment.
+  selected,
+
+  /// At least one occurrence required an automatic selection.
+  inserted,
+
+  /// At least one occurrence still lacks a guaranteed selection.
+  missing,
+
+  /// The policy explicitly opts out of using this ID.
+  disabled,
+}
+
 const _typeNameField = FieldDefinitionNode(
   name: NameNode(value: '__typename'),
   type: NamedTypeNode(name: NameNode(value: 'String'), isNonNull: true),
@@ -86,6 +101,7 @@ final class _CachePolicy {
     required this.advise,
     required this.trackUsage,
     required this.trackCoverage,
+    required this.trackOrigin,
   }) {
     for (final MapEntry(key: type, value: fields) in overrides.entries) {
       if (!scalarName.hasMatch(type) ||
@@ -119,6 +135,8 @@ final class _CachePolicy {
   final bool advise;
   final bool trackUsage;
   final bool trackCoverage;
+  final bool trackOrigin;
+  final inserted = <(String, String, String)>{};
   final reserved = <String>{};
   final risks = <(String, String, String), CacheSelectionRisk>{};
   final advice = <(String, String, String), CacheKeyAdvice>{};
@@ -375,6 +393,13 @@ extension on _OperationCompiler {
           'Use a distinct alias to add cache keys.',
           at: conflict,
         );
+      }
+      if (policy.trackOrigin && key != '__typename') {
+        // A shared interface selection supplies each concrete reader.
+        for (final member in schema.possibleTypes(owner)) {
+          policy.inserted.add((path, member, key));
+        }
+        if (_abstract(owner)) policy.inserted.add((path, owner, key));
       }
       policy.chargeText(key.length);
       final field = FieldNode(

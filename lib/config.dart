@@ -230,6 +230,8 @@ final class FetchQuestProject {
   /// [onCacheKeyAdvice] reports missing custom scalar IDs as in [validateSources].
   /// [onCacheKeyUsage] reports key declarations and policies as in [validateSources].
   /// [onCacheKeyCoverage] reports their selection at each response path.
+  /// [onCacheKeyOrigin], [onOperationDocument] and [onOperationError] follow
+  /// the same reporting rules as [validateSources].
   ValidationSummary validate({
     void Function(String)? onWarning,
     void Function(ScalarEncodingRisk risk)? onScalarRisk,
@@ -237,6 +239,10 @@ final class FetchQuestProject {
     void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
     void Function(CacheKeyUsage usage)? onCacheKeyUsage,
     void Function(CacheKeyCoverage coverage)? onCacheKeyCoverage,
+    void Function(CacheKeyCoverage coverage, CacheKeyOrigin origin)?
+    onCacheKeyOrigin,
+    void Function(String operation, FormatException error)? onOperationError,
+    void Function(String operation, String document)? onOperationDocument,
   }) => validateSources(
     onWarning: onWarning,
     onScalarRisk: onScalarRisk,
@@ -244,6 +250,9 @@ final class FetchQuestProject {
     onCacheKeyAdvice: onCacheKeyAdvice,
     onCacheKeyUsage: onCacheKeyUsage,
     onCacheKeyCoverage: onCacheKeyCoverage,
+    onCacheKeyOrigin: onCacheKeyOrigin,
+    onOperationError: onOperationError,
+    onOperationDocument: onOperationDocument,
     schema: _schema,
     schemaName: _schemaName,
     documents: _documents,

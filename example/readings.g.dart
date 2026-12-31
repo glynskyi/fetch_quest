@@ -50,8 +50,8 @@ final class const GetReadingsDataReadings({
 
   factory fromJson(Map<String, Object?> data) =>
       GetReadingsDataReadings(
-        speed: _decodeNullable(data["speed"], (value) => GetReadingsDataReadingsSpeed.fromJson(value! as Map<String, Object?>)),
-        cadence: _decodeNullable(data["cadence"], (value) => GetReadingsDataReadingsCadence.fromJson(value! as Map<String, Object?>)),
+        speed: _decodeNullable(_requiredField(data, "speed"), (value) => GetReadingsDataReadingsSpeed.fromJson(value! as Map<String, Object?>)),
+        cadence: _decodeNullable(_requiredField(data, "cadence"), (value) => GetReadingsDataReadingsCadence.fromJson(value! as Map<String, Object?>)),
       );
 }
 
@@ -128,8 +128,8 @@ final class const WatchReadingsDataReadings({
 
   factory fromJson(Map<String, Object?> data) =>
       WatchReadingsDataReadings(
-        speed: _decodeNullable(data["speed"], (value) => WatchReadingsDataReadingsSpeed.fromJson(value! as Map<String, Object?>)),
-        cadence: _decodeNullable(data["cadence"], (value) => WatchReadingsDataReadingsCadence.fromJson(value! as Map<String, Object?>)),
+        speed: _decodeNullable(_requiredField(data, "speed"), (value) => WatchReadingsDataReadingsSpeed.fromJson(value! as Map<String, Object?>)),
+        cadence: _decodeNullable(_requiredField(data, "cadence"), (value) => WatchReadingsDataReadingsCadence.fromJson(value! as Map<String, Object?>)),
       );
 }
 
@@ -168,8 +168,16 @@ abstract interface class FragmentSample() {
 
 int _checkedInt(Object? value) => switch (value) {
   int n when n >= -2147483648 && n <= 2147483647 => n,
+  double n when n >= -2147483648 && n <= 2147483647 && n == n.truncateToDouble() => n.toInt(),
   _ => throw const FormatException('Expected a signed 32-bit GraphQL Int.'),
 };
+Object? _requiredField(Map<String, Object?> data, String key) {
+  final value = data[key];
+  if (value == null && !data.containsKey(key)) {
+    throw FormatException('Missing GraphQL response field "$key".');
+  }
+  return value;
+}
 
 _T? _decodeNullable<_T>(
   Object? value,

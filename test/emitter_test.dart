@@ -142,6 +142,7 @@ void main() {
         '__typename': 'Hero',
         'fromJson': 2,
         'episodes': [['LATER', null, 'index']],
+        'metadata': null,
         'publication': 'PUBLIC',
       },
       null,

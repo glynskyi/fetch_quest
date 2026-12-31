@@ -34,7 +34,7 @@ Json _data(int time, int speed, [int? cadence]) => {
   'data': {
     'readings': {
       'speed': {'elapsedMs': time, 'value': speed},
-      if (cadence != null) 'cadence': {'elapsedMs': time, 'value': cadence},
+      'cadence': cadence == null ? null : {'elapsedMs': time, 'value': cadence},
     },
   },
 };

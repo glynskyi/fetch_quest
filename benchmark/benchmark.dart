@@ -149,6 +149,7 @@ void _measureDecoding() {
     'book': <String, Object?>{
       'id': '1',
       'label': 'Dart Handbook',
+      'revision': null,
       'subtitle': null,
       'status': 'PUBLISHED',
       'authors': [

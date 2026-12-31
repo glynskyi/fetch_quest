@@ -15,7 +15,7 @@ typedef InputDefinitions = ({
   List<String> requiredNames,
 });
 
-/// Where an operation can use a directive and which arguments it takes.
+/// Where a schema or operation can use a directive and which arguments it takes.
 typedef DirectiveRules = ({
   InputDefinitions arguments,
   List<DirectiveLocation> locations,
@@ -44,11 +44,12 @@ final class Schema {
   Schema(DocumentNode document, {this.allowDeprecatedImplementations = false}) {
     SchemaDefinitionNode? definition;
     final extensions = <String, List<TypeExtensionNode>>{};
+    final schemaDirectives = <DirectiveNode>[];
     final extraRoots = <OperationTypeDefinitionNode>[];
     for (final node in document.definitions) {
       switch (node) {
         case SchemaDefinitionNode():
-          _checkBuiltinDirectives(node, node.directives);
+          schemaDirectives.addAll(node.directives);
           if (definition != null) {
             fail(
               'Duplicate schema definition.',
@@ -57,7 +58,7 @@ final class Schema {
           }
           definition = node;
         case SchemaExtensionNode():
-          _checkBuiltinDirectives(node, node.directives);
+          schemaDirectives.addAll(node.directives);
           extraRoots.addAll(node.operationTypes);
         case TypeExtensionNode(:final name):
           (extensions[name.value] ??= []).add(node);
@@ -81,15 +82,18 @@ final class Schema {
     for (final MapEntry(key: name, value: additions) in extensions.entries) {
       types[name] = mergeExtensions(types[name], additions);
     }
+    // Schema definitions and extensions share a single directive location.
+    _indexDirectives(document, schemaDirectives);
     _indexRoots(definition, extraRoots);
     for (final node in types.values) {
       _index(node);
     }
-    for (final node in indexByName(
+    final definitions = indexByName(
       _directiveNodes,
       (d) => d.name,
       'directive',
-    ).values) {
+    );
+    for (final node in definitions.values) {
       final name = node.name.value;
       if (name == 'oneOf' &&
           (node.args.isNotEmpty ||
@@ -106,6 +110,7 @@ final class Schema {
       // Some servers print @skip and @include too. Keep the specified rules.
       directives.putIfAbsent(name, () => rules);
     }
+    if (annotations.isNotEmpty) _checkDirectiveCycles(definitions);
     for (final name in _interfaces.keys) {
       for (final interface in _interfaces[name]!.values) {
         _checkImplementation(name, interface.name);
@@ -132,6 +137,7 @@ final class Schema {
   final oneOfInputs = <String>{};
   final enums = <String, List<String>>{};
   final defaults = <({InputValueDefinitionNode field, String path})>[];
+  final annotations = <(List<DirectiveNode>, DirectiveLocation)>[];
   final directives = <String, DirectiveRules>{
     'include': _condition,
     'skip': _condition,
@@ -205,11 +211,16 @@ final class Schema {
     }
   }
 
-  // Only built-ins have known semantics here. A server may supply additional
-  // annotations without including their definitions in the local SDL.
-  void _checkBuiltinDirectives(Node target, List<DirectiveNode> directives) {
+  // Built-ins affect the type index (notably @oneOf). Defer custom arguments
+  // until all type and directive definitions have been indexed.
+  void _indexDirectives(
+    Node target,
+    List<DirectiveNode> directives, {
+    bool inputField = false,
+  }) {
     if (directives.isEmpty) return;
     final seen = <String>{};
+    List<DirectiveNode>? custom;
     for (final directive in directives) {
       final name = directive.name;
       final String? argument;
@@ -239,6 +250,7 @@ final class Schema {
           oneOfInputs.add(target.name.value);
           argument = null;
         default:
+          (custom ??= []).add(directive);
           continue;
       }
       if (!seen.add(name.value)) {
@@ -255,6 +267,80 @@ final class Schema {
           args.single.value is! StringValueNode) {
         fail('Expected @${name.value}($argument: String!).', at: name);
       }
+    }
+    if (custom == null) return;
+    final location = switch (target) {
+      DocumentNode() => DirectiveLocation.schema,
+      ScalarTypeDefinitionNode() => DirectiveLocation.scalar,
+      ObjectTypeDefinitionNode() => DirectiveLocation.object,
+      InterfaceTypeDefinitionNode() => DirectiveLocation.interface,
+      UnionTypeDefinitionNode() => DirectiveLocation.union,
+      EnumTypeDefinitionNode() => DirectiveLocation.enumDefinition,
+      InputObjectTypeDefinitionNode() => DirectiveLocation.inputObject,
+      FieldDefinitionNode() => DirectiveLocation.fieldDefinition,
+      EnumValueDefinitionNode() => DirectiveLocation.enumValue,
+      InputValueDefinitionNode() =>
+        inputField
+            ? DirectiveLocation.inputFieldDefinition
+            : DirectiveLocation.argumentDefinition,
+      _ => throw StateError(
+        'Unexpected directive target ${target.runtimeType}',
+      ),
+    };
+    annotations.add((custom, location));
+  }
+
+  // A directive cannot annotate its own arguments, directly or through
+  // other directives or reachable input types. An ordinary recursive input
+  // graph is legal here, so traverse each input type only once per directive.
+  void _checkDirectiveCycles(Map<String, DirectiveDefinitionNode> definitions) {
+    final checked = <String>{};
+    final active = <String>{};
+
+    void visit(DirectiveDefinitionNode definition) {
+      final name = definition.name.value;
+      if (checked.contains(name)) return;
+      active.add(name);
+
+      void follow(List<DirectiveNode> uses) {
+        for (final use in uses) {
+          final next = definitions[use.name.value];
+          if (next == null) continue;
+          if (active.contains(next.name.value)) {
+            fail(
+              'Directive cycle: @${active.join(' -> @')} -> @${next.name.value}.',
+              at: use.name,
+            );
+          }
+          visit(next);
+        }
+      }
+
+      final seen = <String>{};
+      final pending = [...definition.args];
+      while (pending.isNotEmpty) {
+        final arg = pending.removeLast();
+        follow(arg.directives);
+        final type = baseType(arg.type);
+        if (!seen.add(type)) continue;
+        final node = types[type];
+        if (node == null) continue;
+        follow(node.directives);
+        switch (node) {
+          case InputObjectTypeDefinitionNode(:final fields):
+            pending.addAll(fields);
+          case EnumTypeDefinitionNode(:final values):
+            for (final value in values) {
+              follow(value.directives);
+            }
+        }
+      }
+      active.remove(name);
+      checked.add(name);
+    }
+
+    for (final definition in definitions.values) {
+      visit(definition);
     }
   }
 
@@ -282,7 +368,11 @@ final class Schema {
     final requiredNames = <String>[];
     for (final parameter in parameters) {
       _checkName(parameter.name);
-      _checkBuiltinDirectives(parameter, parameter.directives);
+      _indexDirectives(
+        parameter,
+        parameter.directives,
+        inputField: inputObject,
+      );
       checkInput(parameter.type, parameter.name);
       if (parameter.defaultValue != null) {
         final name = parameter.name.value;
@@ -308,7 +398,7 @@ final class Schema {
 
   void _index(TypeDefinitionNode node) {
     final name = node.name.value;
-    _checkBuiltinDirectives(node, node.directives);
+    _indexDirectives(node, node.directives);
     switch (node) {
       case ObjectTypeDefinitionNode(:final fields, :final interfaces) ||
           InterfaceTypeDefinitionNode(:final fields, :final interfaces):
@@ -337,7 +427,7 @@ final class Schema {
         );
         for (final field in fields) {
           _checkName(field.name);
-          _checkBuiltinDirectives(field, field.directives);
+          _indexDirectives(field, field.directives);
           final type = baseType(field.type);
           if (!isScalar(type) &&
               (!types.containsKey(type) ||
@@ -381,7 +471,7 @@ final class Schema {
         ).keys.toList();
         for (final value in values) {
           _checkName(value.name);
-          _checkBuiltinDirectives(value, value.directives);
+          _indexDirectives(value, value.directives);
           if (const {'true', 'false', 'null'}.contains(value.name.value)) {
             fail('Reserved enum value on $name.', at: value.name);
           }

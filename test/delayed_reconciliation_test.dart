@@ -11,7 +11,8 @@ import '../example/books.g.dart';
 
 typedef _Outcome = MutationOutcome<EditBookData, GetBookData>;
 const _book =
-    '{"id":"42","revision":8,"label":"A","status":"PUBLISHED","authors":[]}';
+    '{"id":"42","revision":8,"label":"A",'
+    '"subtitle":null,"status":"PUBLISHED","authors":[]}';
 const _snapshot = '{"data":{"book":$_book}}';
 const _graphql = {'content-type': 'application/graphql-response+json'};
 const _fallback = Duration(milliseconds: 1);

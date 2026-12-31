@@ -132,6 +132,10 @@ final class const _CallbackSubscriptionTransport(
   }
 }
 
+final class _ClosedClientError extends StateError {
+  _ClosedClientError() : super('The GraphQL client is closed.');
+}
+
 /// Executes GraphQL documents and typed operations.
 final class GraphQLClient {
   /// Creates a client with caller-managed transports.
@@ -213,6 +217,22 @@ final class GraphQLClient {
   final _active = <Future<void> Function()>{};
   final _lifetime = ClientLifetime._();
   bool get _closed => _lifetime.isClosed;
+
+  /// Whether this client has ended its session.
+  ///
+  /// Already dispatched one-shot calls can still complete. Check this flag
+  /// before applying a result to shared state after an account switch.
+  bool get isClosed => _closed;
+
+  // A paused listener can hold events queued before close(). Check when the
+  // downstream subscription resumes, including errors from the old session.
+  // Keep the StateError raised by a new listen on a closed client.
+  Stream<T> _duringSession<T>(Stream<T> source) => source
+      .where((_) => !_closed)
+      .handleError(
+        (Object _) {},
+        test: (error) => _closed && error is! _ClosedClientError,
+      );
 
   /// Executes [operation] and decodes each non-null response data object.
   ///
@@ -414,7 +434,7 @@ final class GraphQLClient {
 
     output.onListen = () {
       if (_closed) {
-        output.addError(StateError('The GraphQL client is closed.'));
+        output.addError(_ClosedClientError());
         stop().ignore();
         return;
       }
@@ -451,7 +471,7 @@ final class GraphQLClient {
     // Keep consuming invalidations during a pause so they don't accumulate.
     output.onResume = startOrResume;
     output.onCancel = stop;
-    return output.stream;
+    return _duringSession(output.stream);
   }
 
   /// Combines a live [operation] with a [snapshot] query for the same resource.
@@ -516,7 +536,7 @@ final class GraphQLClient {
 
     output.onListen = () {
       if (_closed) {
-        output.addError(StateError('The GraphQL client is closed.'));
+        output.addError(_ClosedClientError());
         stop().ignore();
         return;
       }
@@ -561,7 +581,7 @@ final class GraphQLClient {
       snapshots?.resume();
     };
     output.onCancel = stop;
-    return output.stream;
+    return _duringSession(output.stream);
   }
 
   /// Decodes each event from [operation] into a typed result.
@@ -655,11 +675,9 @@ final class GraphQLClient {
       final transport = _subscriptionTransport;
       if (_closed || transport == null) {
         output.addError(
-          StateError(
-            _closed
-                ? 'The GraphQL client is closed.'
-                : 'No GraphQL subscription transport was supplied.',
-          ),
+          _closed
+              ? _ClosedClientError()
+              : StateError('No GraphQL subscription transport was supplied.'),
         );
         unawaited(output.close());
         return;
@@ -688,11 +706,13 @@ final class GraphQLClient {
     output.onPause = () => input?.pause();
     output.onResume = () => input?.resume();
     output.onCancel = stop;
-    return output.stream;
+    return _duringSession(output.stream);
   }
 
   /// Cancels subscriptions and query watches and closes any owned HTTP client.
   ///
+  /// Buffered events for paused listeners are discarded. Already dispatched
+  /// one-shot calls may complete. See [isClosed] before updating shared state.
   /// Caller-supplied transports and HTTP clients remain available to others.
   void close() {
     if (_closed) return;

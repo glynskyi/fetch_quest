@@ -12,7 +12,8 @@ import '../example/books.g.dart';
 typedef _Outcome = MutationOutcome<EditBookData, GetBookData>;
 const _query = GetBook(id: '42');
 const _book =
-    '{"id":"42","label":"A","revision":8,"status":"PUBLISHED","authors":[]}';
+    '{"id":"42","label":"A","revision":8,'
+    '"subtitle":null,"status":"PUBLISHED","authors":[]}';
 const _snapshot = '{"data":{"book":$_book}}';
 
 Future<_Outcome> _submit(GraphQLClient client) => reconcileMutation(

@@ -25,8 +25,8 @@ environment:
 dependencies:
   fetch_quest:
     path: ${jsonEncode(root)}
-  ferry_cache: 0.10.1
-  ferry_exec: 0.7.0
+  ferry_cache: 0.10.2
+  ferry_exec: 0.8.0
   gql: ^1.0.1
   gql_exec: ^1.0.0
   graphql: 5.2.4

@@ -1,0 +1,83 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:fetch_quest/fetch_quest.dart';
+
+// IMPORTS
+typedef Json = Map<String, Object?>;
+
+final wire = <String, String>{};
+var checked = 0;
+
+Future<void> main() async {
+  final rows = jsonDecode(File('fixtures.json').readAsStringSync()) as List;
+// CHECKS
+  if (checked != 400) throw StateError('Expected 400 checks, got $checked');
+  File('wire.json').writeAsStringSync(jsonEncode(wire));
+  stdout.writeln('Passed $checked typed reads with synthetic responses.');
+}
+
+Future<void> check<T>(
+  Map<String, dynamic> row,
+  GraphQLQuery<T> Function(bool) build,
+  (String, Object?, Object?) Function(T) read,
+) async {
+  final id = row['id'] as String;
+  for (final details in [false, true]) {
+    final data = row['data'][details ? 1 : 0] as Json;
+    Object? item = data['record'];
+    while (true) {
+      if (item is List) {
+        item = item.single;
+      } else if (item is Json && item.containsKey('child')) {
+        item = item['child'];
+      } else {
+        break;
+      }
+    }
+    final leaf = item as Json;
+    if (leaf['caption'] == null ||
+        leaf.containsKey('extra') != details ||
+        (details && leaf['extra'] == null)) {
+      throw StateError('Invalid reference response for $id');
+    }
+    final transport = Fixture(id, details, data);
+    final client = GraphQLClient(transport);
+    try {
+      final operation = build(details);
+      final result = await client.execute(operation);
+      final decoded = result.dataOrThrow;
+      final (type, caption, extra) = read(decoded);
+      if (type != leaf['__typename'] ||
+          !deepEquals(caption, leaf['caption']) ||
+          !deepEquals(jsonDecode(jsonEncode(extra)), leaf['extra']) ||
+          transport.calls != 1 ||
+          operation.decode(data) != decoded) {
+        throw StateError('Wrong typed result for $id with details=$details');
+      }
+      checked++;
+    } finally {
+      client.close();
+    }
+  }
+}
+
+final class Fixture(this.id, this.details, this.data)
+    implements GraphQLTransport {
+  final String id;
+  final bool details;
+  final Json data;
+  int calls = 0;
+
+  @override
+  Future<Json> send(GraphQLRequest request) async {
+    calls++;
+    final previous = wire.putIfAbsent(id, () => request.document);
+    if (request.operationName != 'Probe' ||
+        previous != request.document ||
+        !deepEquals(request.variables, {'details': details})) {
+      throw StateError('Changed request for $id');
+    }
+    return {'data': data};
+  }
+}

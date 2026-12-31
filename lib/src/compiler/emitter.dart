@@ -52,6 +52,9 @@ final class _Emitter {
   final _inputs = <String, String>{};
   late final _typeNames = _Names(
     reserved: [
+      // Dart treats a top-level main as the entry point even in a library.
+      // Member names and wire names are unaffected.
+      'main',
       if (_unknownEnums == UnknownEnumPolicy.preserve &&
           program.enums.isNotEmpty)
         'RegExp',
@@ -63,6 +66,8 @@ final class _Emitter {
     ],
   );
   bool _usesNullableDecoder = false;
+  bool _usesRequiredField = false;
+  bool _usesRawJson = false;
   bool _usesListDecoder = false;
   bool _usesInt = false;
   bool _usesFloat = false;
@@ -70,14 +75,18 @@ final class _Emitter {
   bool _nonStandardConstant = false;
 
   String emit() {
+    // Give collisions a deterministic winner, independent of how operations
+    // and fragments are grouped into files. Never reorder the wire document.
+    final operations = program.operations.toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
     final operationNames = {
-      for (final operation in program.operations)
+      for (final operation in operations)
         operation: _typeNames.claim(
           operation.name,
           reserved: _operationMembers,
         ),
     };
-    for (final name in program.enums.keys) {
+    for (final name in program.enums.keys.toList()..sort()) {
       _enums[name] = _typeNames.claim(
         name,
         reserved: {
@@ -91,7 +100,7 @@ final class _Emitter {
     final inputMembers = program.oneOfInputs.isEmpty
         ? _inputMembers
         : const {..._inputMembers, 'value'};
-    for (final name in program.inputs.keys) {
+    for (final name in program.inputs.keys.toList()..sort()) {
       _inputs[name] = _typeNames.claim(name, reserved: inputMembers);
     }
 
@@ -108,8 +117,8 @@ final class _Emitter {
     for (final entry in _fragmentNames.entries) {
       _writeFragment(entry.value, entry.key);
     }
-    for (final entry in program.enums.entries) {
-      _writeEnum(_enums[entry.key]!, entry.value);
+    for (final entry in _enums.entries) {
+      _writeEnum(entry.value, program.enums[entry.key]!);
     }
     if (_unknownEnums == UnknownEnumPolicy.preserve && _enums.isNotEmpty) {
       _output.writeln();
@@ -123,11 +132,11 @@ final class _Emitter {
       );
       _output.writeln('    _enumName.hasMatch(value);');
     }
-    for (final entry in program.inputs.entries) {
+    for (final name in _inputs.keys) {
       _writeInput(
-        entry.key,
-        entry.value,
-        oneOf: program.oneOfInputs.contains(entry.key),
+        name,
+        program.inputs[name]!,
+        oneOf: program.oneOfInputs.contains(name),
       );
     }
     if (_usesScalarEncoder) {
@@ -169,6 +178,10 @@ List<_R> _encodeList<_T, _R>(
       _output.writeln();
       _output.writeln('int _checkedInt(Object? value) => switch (value) {');
       _output.writeln('  int n when n >= -2147483648 && n <= 2147483647 => n,');
+      // JS and the VM disagree on the runtime type of JSON 1.0 and 1e0.
+      _output.writeln(
+        '  double n when n >= -2147483648 && n <= 2147483647 && n == n.truncateToDouble() => n.toInt(),',
+      );
       _output.writeln(
         "  _ => throw const FormatException('Expected a signed 32-bit GraphQL Int.'),",
       );
@@ -185,6 +198,29 @@ List<_R> _encodeList<_T, _R>(
       );
       _output.writeln('};');
     }
+    if (_usesRequiredField) {
+      _output.writeln(r'''
+Object? _requiredField(Map<String, Object?> data, String key) {
+  final value = data[key];
+  if (value == null && !data.containsKey(key)) {
+    throw FormatException('Missing GraphQL response field "$key".');
+  }
+  return value;
+}''');
+    }
+    if (_usesRawJson) {
+      _output.writeln('''
+Map<String, Object?> _freezeMap(Map<String, Object?> data) =>
+    Map<String, Object?>.unmodifiable({
+      for (final entry in data.entries) entry.key: _freezeJson(entry.value),
+    });
+
+Object? _freezeJson(Object? value) => switch (value) {
+  Map<String, Object?> map => _freezeMap(map),
+  List<Object?> items => List<Object?>.unmodifiable(items.map(_freezeJson)),
+  _ => value,
+};''');
+    }
     if (_usesNullableDecoder) {
       _output.writeln();
       _output.writeln('_T? _decodeNullable<_T>(');
@@ -197,9 +233,14 @@ List<_R> _encodeList<_T, _R>(
       _output.writeln('List<_T> _decodeList<_T>(');
       _output.writeln('  Object? value,');
       _output.writeln('  _T Function(Object? item) decode,');
-      _output.writeln(
-        ') => (value! as List<Object?>).map(decode).toList(growable: false);',
-      );
+      // Fill a fixed-size list eagerly before freezing. Feeding a lazy mapped
+      // iterable to List.unmodifiable makes decoding nested lists expensive.
+      _output.writeln(''') {
+  final raw = value! as List<Object?>;
+  return List<_T>.unmodifiable(
+    List<_T>.generate(raw.length, (i) => decode(raw[i]), growable: false),
+  );
+}''');
     }
     if (_usesScalarDecoder) {
       // Only the JSON argument must be an Object. An extension type returned
@@ -324,6 +365,8 @@ List<_R> _encodeList<_T, _R>(
   final _getters = <String, String>{};
 
   void _nameFragments(FragmentContracts fragments) {
+    final definitions = fragments.definitions.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
     // All implementations need the same spelling even if just one operation
     // uses a conflicting alias. Reserve those spellings for result classes too.
     final keys = <String>{};
@@ -334,8 +377,8 @@ List<_R> _encodeList<_T, _R>(
       }
     }
 
-    for (final fields in fragments.definitions.values) {
-      collect(fields);
+    for (final entry in definitions) {
+      collect(entry.value);
     }
     final getters = _memberNames(
       '',
@@ -350,7 +393,7 @@ List<_R> _encodeList<_T, _R>(
       _getters[key] = getters.claim(key);
     }
     _typeNames.reserve(_getters.values);
-    for (final entry in fragments.definitions.entries) {
+    for (final entry in definitions) {
       if (entry.value.isNotEmpty) {
         _fragmentNames[entry.value] = _typeNames.claim(
           'Fragment${_capitalized(entry.key)}',
@@ -367,8 +410,8 @@ List<_R> _encodeList<_T, _R>(
       }
     }
 
-    for (final fields in fragments.definitions.values) {
-      nameChildren(fields);
+    for (final entry in definitions) {
+      nameChildren(entry.value);
     }
   }
 
@@ -502,13 +545,11 @@ List<_R> _encodeList<_T, _R>(
     );
     _output.writeln('      $unknown(');
     _output.writeln('        gqlTypeName: type,');
-    _output.writeln(
-      '        rawData: Map<String, Object?>.unmodifiable($data),',
-    );
+    _usesRawJson = true;
+    _output.writeln('        rawData: _freezeMap($data),');
     for (final part in field.children) {
-      final source = '$data[${_nameLiteral(part.key)}]';
       _output.writeln(
-        '        ${names[part.key]}: ${_decode(part.type, source, null)},',
+        '        ${names[part.key]}: ${_decodeField(part, data)},',
       );
     }
     _output.writeln('      );');
@@ -588,8 +629,7 @@ List<_R> _encodeList<_T, _R>(
       _output.writeln('  factory fromJson(Map<String, Object?> $data) =>');
       _output.writeln('      $name(');
       for (final field in fields) {
-        final source = '$data[${_nameLiteral(field.key)}]';
-        final value = _decode(field.type, source, children[field.key]);
+        final value = _decodeField(field, data, children[field.key]);
         _output.writeln('        ${names[field.key]}: $value,');
       }
       _output.writeln('      );');
@@ -908,6 +948,16 @@ List<_R> _encodeList<_T, _R>(
     };
   }
 
+  String _decodeField(FieldModel field, String data, [String? resultName]) {
+    final key = _nameLiteral(field.key);
+    // Non-null decoders already reject null and missing fields. Only a
+    // nullable, unconditional selection needs a separate presence check.
+    final check = !field.type.isNonNull && !field.conditional;
+    if (check) _usesRequiredField = true;
+    final source = check ? '_requiredField($data, $key)' : '$data[$key]';
+    return _decode(field.type, source, resultName);
+  }
+
   String _decode(
     TypeNode type,
     String value,
@@ -930,8 +980,10 @@ List<_R> _encodeList<_T, _R>(
       }
       if (scalar == null && !_enums.containsKey(base)) {
         final dart = _dartType(type);
-        if (dart == 'Object?') return value;
-        if (dart == 'Object') return '$value!';
+        if (dart == 'Object?' || dart == 'Object') {
+          _usesRawJson = true;
+          return '_freezeJson($value)${type.isNonNull ? '!' : ''}';
+        }
         return type.isNonNull ? '$value! as $dart' : '$value as $dart';
       }
     }

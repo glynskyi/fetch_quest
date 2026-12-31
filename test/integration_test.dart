@@ -74,6 +74,7 @@ void main() {
             'data': {
               'book': {
                 'id': '42',
+                'revision': null,
                 'label': 'Żółty',
                 'status': 'DRAFT',
                 'authors': [
@@ -128,7 +129,8 @@ void main() {
           },
         });
         return http.Response(
-          '{"data":{"editBook":{"id":"42","label":"A","subtitle":null,"status":"PUBLISHED"}}}',
+          '{"data":{"editBook":{"id":"42","revision":null,"label":"A",'
+          '"subtitle":null,"status":"PUBLISHED"}}}',
           200,
         );
       });

@@ -313,3 +313,19 @@ The store controls expiration, optimistic updates, list membership and
 observer notifications. After creating or deleting an item, update or
 invalidate affected lists in your store or refresh with `networkOnly`.
 Subscription events do not update this cache automatically.
+
+## Observe a write in an existing screen
+
+When an existing `graphql` screen uses `watchQuery`, pass the owning
+client’s `writeQuery` to `GraphQLCacheAdapter` and its cache’s `readQuery`
+for reads. Writing through the client schedules a rebroadcast. Direct store
+writes can update normalized records without scheduling a UI notification.
+
+Run `dart run tool/check_cache.dart` from a checkout. The
+[interoperability fixture](../tool/cache_interop/cache_test.dart.in) uses
+graphql 5.2.4, ferry_cache 0.10.2 and ferry_exec 0.8.0. Its 17 tests include
+an existing cache-only graphql watcher that sees an updated title after
+one mutation and no network read. Both stores reject a missing unconditional
+nullable field before a write, accept an explicit null, and serve it from
+cache on the next read. Ferry store tests cover reads and writes only.
+Test notification behavior separately with your own app’s listeners.

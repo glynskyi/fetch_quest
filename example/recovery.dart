@@ -73,7 +73,9 @@ Future<void> main() async {
       });
       // The subscription reconnects after missing the 80 rpm sample.
       server.watch.notifyResubscribed();
-      server.events.add(_readings({'speed': _sample(5000, 24)}));
+      server.events.add(
+        _readings({'speed': _sample(5000, 24), 'cadence': null}),
+      );
     } else if (state.cadence?.value == 75) {
       // This snapshot has older speed but newer cadence.
       recovery.complete(

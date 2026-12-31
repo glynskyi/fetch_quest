@@ -112,6 +112,7 @@ void main() {
         '__typename': 'Book',
         'id': '42',
         'label': 'Dune',
+        'revision': null,
         'subtitle': null,
         'status': 'PUBLISHED',
         'authors': [{'__typename': 'Author', 'name': 'Frank Herbert'}],

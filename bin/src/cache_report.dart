@@ -5,6 +5,10 @@ final class _OperationCounts {
   int count = 0;
   int missing = 0;
   int conflicts = 0;
+  int disabled = 0;
+  int inserted = 0;
+  int selected = 0;
+  bool origins = false;
 
   void add(CacheKeyCoverage item) {
     count++;
@@ -15,7 +19,10 @@ final class _OperationCounts {
   String get description {
     final paths = count == 1 ? '1 path' : '$count paths';
     final blocked = conflicts == 1 ? '1 conflict' : '$conflicts conflicts';
-    return '$paths, $missing missing, $blocked';
+    final sources = origins
+        ? ', $selected selected, $inserted inserted, $disabled disabled'
+        : '';
+    return '$paths, $missing missing, $blocked$sources';
   }
 }
 
@@ -66,6 +73,11 @@ final class _KeySummary(this.info) {
           'count': counts.count,
           'missingCount': counts.missing,
           'conflictCount': counts.conflicts,
+          if (counts.origins) ...{
+            'selectedCount': counts.selected,
+            'insertedCount': counts.inserted,
+            'disabledCount': counts.disabled,
+          },
         },
     ],
   };
@@ -87,6 +99,8 @@ final class _CacheReport(ArgResults command, this._warn) {
         'audit-cache',
         'group-cache',
         'cache-operations',
+        'cache-origins',
+        'fail-on-disabled-cache-key',
         'fail-on-cache-risk',
         'fail-on-cache-advice',
         'fail-on-deprecated-cache-key',
@@ -97,7 +111,17 @@ final class _CacheReport(ArgResults command, this._warn) {
   final void Function(String) _warn;
   final bool _json = command.flag('json');
   final bool _group = command.flag('group-cache');
-  final bool _operations = command.flag('cache-operations');
+  final bool _origins =
+      command.flag('cache-origins') ||
+      command.flag('fail-on-disabled-cache-key');
+  final bool _listOperations = command.flag('cache-operations');
+  bool get _operations => _origins || _listOperations;
+  final bool _strictDisabled = command.flag('fail-on-disabled-cache-key');
+  final Set<String> _allowed = command
+      .multiOption('allow-disabled-cache-key')
+      .toSet();
+  var _disabled = 0;
+  final _unreviewed = <String>{};
   final bool _strict = command.flag('fail-on-cache-risk');
   final bool _strictAdvice = command.flag('fail-on-cache-advice');
   final bool _strictDeprecated = command.flag('fail-on-deprecated-cache-key');
@@ -115,6 +139,7 @@ final class _CacheReport(ArgResults command, this._warn) {
     if (_strictDeprecated && _keys.values.any((key) => key.deprecatedKey)) {
       return 'deprecatedCacheKey';
     }
+    if (_strictDisabled && _unreviewed.isNotEmpty) return 'disabledCacheKey';
     return 'valid';
   }
 
@@ -135,6 +160,26 @@ final class _CacheReport(ArgResults command, this._warn) {
   void usage(CacheKeyUsage item) {
     if (item.policy == 'candidate' || item.deprecated) {
       _keys[(item.type, item.field)] ??= _KeySummary(item);
+    }
+  }
+
+  void origin(CacheKeyCoverage item, CacheKeyOrigin origin) {
+    final usage = item.usage;
+    coverage(item);
+    final counts = _keys[(usage.type, usage.field)]!
+        .operations[(usage.operation, usage.kind)]!;
+    counts.origins = true;
+    switch (origin) {
+      case CacheKeyOrigin.selected:
+        counts.selected++;
+      case CacheKeyOrigin.inserted:
+        counts.inserted++;
+      case CacheKeyOrigin.missing:
+        break;
+      case CacheKeyOrigin.disabled:
+        counts.disabled++;
+        _disabled++;
+        if (!_allowed.contains(usage.type)) _unreviewed.add(usage.type);
     }
   }
 
@@ -175,6 +220,11 @@ final class _CacheReport(ArgResults command, this._warn) {
   }
 
   void printWarnings() {
+    if (_strictDisabled) {
+      for (final type in _unreviewed) {
+        _warn('$type.id is disabled and is outside the reviewed cache policy.');
+      }
+    }
     for (final key in _keys.values) {
       if (_operations) _warn(key.description);
       if (key.deprecatedKey) {
@@ -228,6 +278,8 @@ final class _CacheReport(ArgResults command, this._warn) {
       },
       if (deprecated.isNotEmpty)
         'deprecatedKeys': [for (final key in deprecated) key.definition],
+      if (_origins) 'disabledCount': _disabled,
+      if (_strictDisabled) 'unreviewedTypes': _unreviewed.toList()..sort(),
       if (_operations) 'keys': _keys.values.toList(),
     };
   }

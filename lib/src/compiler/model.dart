@@ -59,6 +59,7 @@ final class FieldModel {
     this.type,
     this.children, {
     this.variants,
+    this.conditional = false,
     this._composite = false,
   });
 
@@ -66,6 +67,10 @@ final class FieldModel {
   final TypeNode type;
   final List<FieldModel> children;
   final Variants? variants;
+
+  // A nullable value is still required on the wire unless directives can
+  // suppress every occurrence of this response key in the projection.
+  final bool conditional;
 
   final bool _composite;
   bool get composite => _composite || variants != null || children.isNotEmpty;

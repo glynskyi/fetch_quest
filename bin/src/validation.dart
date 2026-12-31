@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:fetch_quest/generator.dart';
 import 'package:fetch_quest/src/validation_failure.dart';
 import 'package:path/path.dart' as p;
@@ -14,6 +15,8 @@ typedef ScalarLocation = ({int line, int column})? Function(String name);
 final class ValidationReport {
   ValidationReport(ArgResults command, this._warn)
     : json = command.flag('json'),
+      collectErrors = command.flag('all-errors'),
+      _hashes = command.flag('operation-hashes') ? {} : null,
       _group = command.flag('group-scalars'),
       _cache = _CacheReport.from(command, _warn),
       _strict = command.flag('fail-on-scalar-risk'),
@@ -21,6 +24,18 @@ final class ValidationReport {
 
   final void Function(String) _warn;
   final bool json;
+  final bool collectErrors;
+  final Map<String, String>? _hashes;
+  final _errors = <(String, ValidationFailure)>[];
+
+  void Function(String, FormatException)? get onOperationError => collectErrors
+      ? (name, error) => _errors.add((name, error as ValidationFailure))
+      : null;
+  void Function(String, String)? get onOperationDocument => _hashes == null
+      ? null
+      : (name, document) {
+          _hashes[name] = sha256.convert(utf8.encode(document)).toString();
+        };
   List<String> inputPaths = const [];
   final bool _group;
   final bool _strict;
@@ -32,7 +47,9 @@ final class ValidationReport {
   void Function(CacheKeyUsage)? get onCacheKeyUsage =>
       _cache?._operations == true ? null : _cache?.usage;
   void Function(CacheKeyCoverage)? get onCacheKeyCoverage =>
-      _cache?._operations == true ? _cache?.coverage : null;
+      _cache?._operations == true && !_cache!._origins ? _cache.coverage : null;
+  void Function(CacheKeyCoverage, CacheKeyOrigin)? get onCacheKeyOrigin =>
+      _cache?._origins == true ? _cache?.origin : null;
 
   bool get _audit => _requested || _strict || _group;
 
@@ -126,6 +143,11 @@ final class ValidationReport {
       );
     }
     _cache?.printWarnings();
+    if (_hashes case final hashes?) {
+      for (final entry in hashes.entries) {
+        stdout.writeln('${entry.key} ${entry.value}');
+      }
+    }
     stdout.writeln(
       'Validated ${count(summary.operationCount, 'operation')} and '
       '${count(summary.fragmentCount, 'fragment')} in '
@@ -136,11 +158,28 @@ final class ValidationReport {
   }
 
   void writeFailure(ValidationFailure error) {
+    if (!json) {
+      if (_errors.isEmpty) stderr.writeln('fetch_quest: ${error.message}');
+      for (final (name, failure) in _errors) {
+        stderr.writeln('fetch_quest: $name: ${failure.message}');
+      }
+      return;
+    }
     _writeJson(
       error.code == ValidationCode.inputError ? 'inputError' : 'invalid',
       error: error,
     );
   }
+
+  Map<String, Object> _diagnostic(ValidationFailure error) => {
+    'code': error.code.name,
+    'file': ?_safeFile(error.file),
+    'line': ?error.line,
+    'column': ?error.column,
+    if (error.convertedSdl) 'convertedSdl': true,
+    'owner': ?error.owner,
+    'scalar': ?error.scalar,
+  };
 
   void _writeJson(
     String status, {
@@ -167,18 +206,17 @@ final class ValidationReport {
 
     final encoder = JsonUtf8Encoder(null, encodeRisk, 64 * 1024);
     encoder.startChunkedConversion(_JsonLine()).add({
-      'version': 1,
+      'version': collectErrors ? 2 : 1,
       'status': status,
-      if (error != null)
-        'error': {
-          'code': error.code.name,
-          'file': ?_safeFile(error.file),
-          'line': ?error.line,
-          'column': ?error.column,
-          if (error.convertedSdl) 'convertedSdl': true,
-          'owner': ?error.owner,
-          'scalar': ?error.scalar,
-        },
+      if (collectErrors)
+        'errors': [
+          if (_errors.isEmpty && error != null) _diagnostic(error),
+          for (final (name, failure) in _errors)
+            {'operation': name, ..._diagnostic(failure)},
+        ]
+      else if (error != null)
+        'error': _diagnostic(error),
+      if (_hashes != null) 'operationHashes': summary == null ? null : _hashes,
       'summary': summary == null
           ? null
           : {

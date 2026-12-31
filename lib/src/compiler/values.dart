@@ -6,6 +6,14 @@ import 'diagnostics.dart';
 import 'model.dart';
 import 'schema.dart';
 
+String _sdlName(DirectiveLocation location) => switch (location) {
+  DirectiveLocation.enumDefinition => 'ENUM',
+  _ =>
+    location.name
+        .replaceAllMapped(RegExp('[A-Z]'), (match) => '_${match[0]}')
+        .toUpperCase(),
+};
+
 Never _invalid(
   String message,
   NameNode at,
@@ -24,11 +32,51 @@ Never _invalid(
 /// Checks arguments and input object fields with GraphQL's input coercion
 /// rules. A location default relaxes only the outermost variable constraint.
 final class Values {
-  Values(this.schema, [this.variables = const {}]);
+  Values(this.schema, this.variables) : _schemaConstants = false;
+
+  Values.schema(this.schema) : variables = const {}, _schemaConstants = true;
+  final bool _schemaConstants;
 
   final Schema schema;
   final Map<String, VariableDefinitionNode> variables;
   final used = <String>{};
+
+  void directives(List<DirectiveNode> directives, DirectiveLocation location) {
+    if (directives.isEmpty) return;
+    final seen = <String>{};
+    for (final directive in directives) {
+      final name = directive.name.value;
+      // Servers can declare these, but the client reads a single response.
+      if (!_schemaConstants && (name == 'defer' || name == 'stream')) {
+        fail(
+          'Incremental delivery with @$name is unsupported.',
+          at: directive.name,
+        );
+      }
+      final rules = schema.directives[name];
+      if (rules == null) {
+        fail(
+          'Unknown directive @$name. Declare it in the schema.',
+          at: directive.name,
+        );
+      }
+      if (!rules.locations.contains(location)) {
+        fail(
+          'Invalid location ${_sdlName(location)} for @$name, '
+          'expected ${rules.locations.map(_sdlName).join(' | ')}.',
+          at: directive.name,
+        );
+      }
+      if (!seen.add(name) && !rules.repeatable) {
+        fail('Duplicate directive @$name.', at: directive.name);
+      }
+      arguments(
+        rules.arguments,
+        directive.arguments.map((a) => (name: a.name, value: a.value)),
+        directive.name,
+      );
+    }
+  }
 
   void arguments(
     InputDefinitions definitions,
@@ -188,6 +236,12 @@ final class Values {
       );
       return;
     }
+    // SDL is parsed in constant mode. A server-defined scalar may accept
+    // an object there, for example a federation import alias.
+    if (_schemaConstants && schema.isCustomScalar(name)) {
+      _checkScalarConstant(value, defaultPath);
+      return;
+    }
     final valid = switch (name) {
       'Int' => value is IntValueNode && _validInt(value.value),
       'ID' => value is IntValueNode || value is StringValueNode,
@@ -201,8 +255,8 @@ final class Values {
       _ when schema.enums.containsKey(name) =>
         value is EnumValueNode &&
             schema.enums[name]!.contains(value.name.value),
-      // Custom scalar coercion is server-defined. Require a variable for
-      // structured values so nested variable references are never skipped.
+      // Require variables for structured scalar inputs in operations so
+      // nested variable references are never silently skipped.
       _ => value is! ObjectValueNode && value is! ListValueNode,
     };
     if (!valid) {
@@ -228,6 +282,27 @@ final class Values {
         defaultPath,
         value: value,
       );
+    }
+  }
+
+  void _checkScalarConstant(ValueNode value, String? defaultPath) {
+    switch (value) {
+      case ObjectValueNode(:final fields):
+        final seen = <String>{};
+        for (final field in fields) {
+          if (!seen.add(field.name.value)) {
+            _invalid(
+              'Duplicate input field "${field.name.value}".',
+              field.name,
+              defaultPath,
+            );
+          }
+          _checkScalarConstant(field.value, defaultPath);
+        }
+      case ListValueNode(:final values):
+        for (final item in values) {
+          _checkScalarConstant(item, defaultPath);
+        }
     }
   }
 

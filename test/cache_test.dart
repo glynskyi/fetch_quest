@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
+import '../example/books.g.dart' show GetBook;
 import '../example/cache.g.dart';
 
 const _query = CachedBook(id: '42');
@@ -188,6 +189,46 @@ void main() {
     },
   );
 
+  test('incomplete nullable selections never poison a store and a hit with '
+      'an explicit null stays valid', () async {
+    const read = GetBook(id: '42');
+    const incomplete = {
+      'book': {..._book, 'revision': null, 'authors': <Object?>[]},
+    };
+    response = {'data': incomplete};
+    await expectLater(
+      client.executeCached(read, cache: cache),
+      throwsA(
+        isA<GraphQLProtocolException>()
+            .having((e) => e.rawResult?.data, 'partial data', incomplete)
+            .having(
+              (e) => e.cause,
+              'decoder',
+              isA<FormatException>().having(
+                (error) => error.message,
+                'response key',
+                contains('"subtitle"'),
+              ),
+            ),
+      ),
+    );
+    expect(writes, isEmpty);
+    expect(posts, hasLength(1));
+    // Simulate an incomplete entry left by a previous client.
+    writes[reads.single] = incomplete;
+    final complete = {
+      'book': {...incomplete['book']!, 'subtitle': null},
+    };
+    response = {'data': complete};
+    final result = await client.executeCached(read, cache: cache);
+    expect(result.dataOrThrow.book!.subtitle, isNull);
+    expect(failures, [CacheFailure.read]);
+    expect(writes.values.single, complete);
+    expect(posts, hasLength(2));
+    final hit = await client.executeCached(read, cache: cache);
+    expect(hit.data, result.data);
+    expect(posts, hasLength(2));
+  });
   test(
     'preserves decode failure and raw HTTP response before writing',
     () async {

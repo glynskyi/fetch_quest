@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cache_interop/api.fetch_quest.dart';
 import 'package:cache_interop/complete.fetch_quest.dart' as complete;
 import 'package:cache_interop/defaults.fetch_quest.dart' as defaults;
@@ -18,7 +20,7 @@ import 'package:gql/ast.dart'
         OperationDefinitionNode;
 import 'package:gql/language.dart' show parseString;
 import 'package:gql_exec/gql_exec.dart' as gql;
-import 'package:graphql/client.dart' show GraphQLCache;
+import 'package:graphql/client.dart' as graphql;
 import 'package:test/test.dart';
 
 JsonOperationRequest ferryRequest(gql.Request request) => JsonOperationRequest(
@@ -35,8 +37,56 @@ typedef Store = ({
 });
 
 void main() {
+  test(
+    'a Fetch Quest write rebroadcasts to an existing graphql screen',
+    () async {
+      final existing = graphql.GraphQLClient(
+        link: graphql.Link.function(
+          (_, [_]) => throw StateError('unexpected fetch'),
+        ),
+        cache: graphql.GraphQLCache(),
+      );
+      existing.cache.writeQuery(legacyQuery, data: seed);
+      final cache = GraphQLCacheAdapter(
+        read: existing.cache.readQuery,
+        write: existing.writeQuery,
+      );
+      final transport = BooksTransport();
+      final client = GraphQLClient(transport);
+      addTearDown(client.close);
+      final screen = existing.watchQuery(
+        graphql.WatchQueryOptions<Object?>(
+          document: legacyQuery.operation.document,
+          operationName: legacyQuery.operation.operationName,
+          variables: legacyQuery.variables,
+          fetchPolicy: graphql.FetchPolicy.cacheOnly,
+          fetchResults: true,
+        ),
+      );
+      final titles = StreamIterator(
+        screen.stream
+            .map((result) => result.data?['book']?['title'])
+            .where((title) => title != null)
+            .distinct(),
+      );
+      addTearDown(titles.cancel);
+      expect(await titles.moveNext(), isTrue);
+      expect(titles.current, 'First edition');
+      await client.executeCached(
+        const RenameBook(id: '42', title: 'Revised'),
+        cache: cache,
+      );
+      expect(
+        await titles.moveNext().timeout(const Duration(seconds: 5)),
+        isTrue,
+      );
+      expect(titles.current, 'Revised');
+      expect(transport.calls, ['RenameBook']);
+    },
+  );
+
   checkStore('package:graphql', () {
-    final store = GraphQLCache();
+    final store = graphql.GraphQLCache();
     return (read: store.readQuery, write: store.writeQuery);
   });
   checkStore('Ferry', () {
@@ -63,6 +113,36 @@ void checkStore(String name, Store Function() connect) {
         write: store.write,
         onError: failures.add,
       );
+    });
+
+    test('reject an absent author before writing but accept null', () async {
+      final transport = BooksTransport()..omitAuthor = true;
+      final client = GraphQLClient(transport);
+      addTearDown(client.close);
+      const query = GetBook(id: '42');
+      await expectLater(
+        client.executeCached(query, cache: cache),
+        throwsA(isA<GraphQLProtocolException>()),
+      );
+      expect(store.read(legacyQuery), isNull);
+      expect(failures, isEmpty);
+      transport
+        ..omitAuthor = false
+        ..author = null;
+      await client.executeCached(query, cache: cache);
+      expect(store.read(legacyQuery)?['book'], {
+        ...secondEdition,
+        'author': null,
+      });
+      expect(
+        (await client.executeCached(
+          query,
+          cache: cache,
+        )).dataOrThrow.book.author,
+        isNull,
+      );
+      expect(transport.calls, ['GetBook', 'GetBook']);
+      expect(failures, isEmpty);
     });
 
     test('share normalized books', () async {
@@ -513,6 +593,8 @@ Future<void> checkBooks(
 }
 
 final class BooksTransport implements GraphQLTransport {
+  bool omitAuthor = false;
+  String? author = 'Alex';
   final calls = <String?>[];
   bool available = true;
 
@@ -549,7 +631,7 @@ final class BooksTransport implements GraphQLTransport {
             '__typename': 'Book',
             'id': id,
             'title': rename ? request.variables['title'] : title,
-            'author': 'Alex',
+            'author': author,
             'publishedAt': '2026-01-01T00:00:00Z',
           };
     return {
@@ -558,7 +640,8 @@ final class BooksTransport implements GraphQLTransport {
           '__typename': rename || borrow ? 'Mutation' : 'Query',
         field.name.value: {
           for (final node in selections)
-            node.alias?.value ?? node.name.value: entity[node.name.value],
+            if (!omitAuthor || node.name.value != 'author')
+              node.alias?.value ?? node.name.value: entity[node.name.value],
         },
       },
     };

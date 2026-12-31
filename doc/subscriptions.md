@@ -355,13 +355,14 @@ before any event arrives. Resubscribing starts a read while the feed is quiet.
 | Source | Speed | Cadence | Emitted (km/h, rpm) |
 | --- | --- | --- | --- |
 | Initial query | 20 at 1 s | 75 at 1 s | 20, 75 |
-| Live event | 24 at 5 s | omitted | 24, 75 |
+| Live event | 24 at 5 s | null | 24, 75 |
 | Delayed recovery query | 21 at 3 s | 80 at 4 s | 24, 80 |
 | Conflicting event | 30 at 5 s | 90 at 4 s | No change |
 | Live event | null | 82 at 6 s | 24, 82 |
 
 Only a strictly newer sample replaces the current one. Zero is valid.
-An omitted or null sample leaves both the value and time unchanged.
+An explicit null leaves both the value and time unchanged. The server must
+include both selected fields even when it has no new sample.
 The first sample wins a tie. If corrections can share a timestamp, request
 a server revision to break ties. If null means deletion, keep a timestamp
 for the deletion so an older value cannot reappear.

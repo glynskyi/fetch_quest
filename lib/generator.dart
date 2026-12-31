@@ -10,7 +10,12 @@ import 'src/introspection.dart';
 import 'src/validation_failure.dart';
 
 export 'src/compiler/compiler.dart'
-    show CacheKeyAdvice, CacheKeyCoverage, CacheKeyUsage, CacheSelectionRisk;
+    show
+        CacheKeyAdvice,
+        CacheKeyCoverage,
+        CacheKeyUsage,
+        CacheKeyOrigin,
+        CacheSelectionRisk;
 export 'src/compiler/enum_policy.dart';
 export 'src/compiler/scalar_audit.dart' show ScalarEncodingRisk;
 export 'src/compiler/scalars.dart' show ScalarMapping;
@@ -59,6 +64,10 @@ String generate({
 /// to check their selection at each path as in [validateSources].
 /// [allowDeprecatedImplementations] has the same effect as in [generate].
 /// Throws [FormatException] on the first invalid or unsupported definition.
+/// [onCacheKeyOrigin] identifies explicit, automatic, missing and disabled keys.
+/// [onOperationDocument] receives the exact wire documents after validation.
+/// Supplying [onOperationError] collects the first error per independent operation
+/// before throwing the first one. Schema and document setup errors still fail fast.
 ValidationSummary validate({
   required String schema,
   required String document,
@@ -68,6 +77,10 @@ ValidationSummary validate({
   void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
   void Function(CacheKeyUsage usage)? onCacheKeyUsage,
   void Function(CacheKeyCoverage coverage)? onCacheKeyCoverage,
+  void Function(CacheKeyCoverage coverage, CacheKeyOrigin origin)?
+  onCacheKeyOrigin,
+  void Function(String operation, FormatException error)? onOperationError,
+  void Function(String operation, String document)? onOperationDocument,
   bool addCacheKeys = false,
   Map<String, List<String>> cacheKeys = const {},
   bool allowDeprecatedImplementations = false,
@@ -80,6 +93,9 @@ ValidationSummary validate({
   onCacheKeyAdvice: onCacheKeyAdvice,
   onCacheKeyUsage: onCacheKeyUsage,
   onCacheKeyCoverage: onCacheKeyCoverage,
+  onCacheKeyOrigin: onCacheKeyOrigin,
+  onOperationError: onOperationError,
+  onOperationDocument: onOperationDocument,
   addCacheKeys: addCacheKeys,
   cacheKeys: cacheKeys,
   allowDeprecatedImplementations: allowDeprecatedImplementations,
@@ -154,6 +170,10 @@ String generateSources({
 ///
 /// [allowDeprecatedImplementations] has the same effect as in [generateSources].
 /// Throws [FormatException] on the first validation failure.
+/// [onCacheKeyOrigin] identifies explicit, automatic, missing and disabled keys.
+/// [onOperationDocument] receives the exact wire documents after validation.
+/// Supplying [onOperationError] collects the first error per independent operation
+/// before throwing the first one. Schema and document setup errors still fail fast.
 ValidationSummary validateSources({
   required String schema,
   required Map<String, String> documents,
@@ -164,6 +184,10 @@ ValidationSummary validateSources({
   void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
   void Function(CacheKeyUsage usage)? onCacheKeyUsage,
   void Function(CacheKeyCoverage coverage)? onCacheKeyCoverage,
+  void Function(CacheKeyCoverage coverage, CacheKeyOrigin origin)?
+  onCacheKeyOrigin,
+  void Function(String operation, FormatException error)? onOperationError,
+  void Function(String operation, String document)? onOperationDocument,
   Map<String, ScalarMapping> scalars = const {},
   bool addCacheKeys = false,
   Map<String, List<String>> cacheKeys = const {},
@@ -183,6 +207,9 @@ ValidationSummary validateSources({
     onCacheKeyAdvice: onCacheKeyAdvice,
     onCacheKeyUsage: onCacheKeyUsage,
     onCacheKeyCoverage: onCacheKeyCoverage,
+    onCacheKeyOrigin: onCacheKeyOrigin,
+    onOperationError: onOperationError,
+    onOperationDocument: onOperationDocument,
     addCacheKeys: addCacheKeys,
     cacheKeys: cacheKeys,
     allowDeprecatedImplementations: allowDeprecatedImplementations,

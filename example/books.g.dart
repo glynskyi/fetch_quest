@@ -6,76 +6,6 @@
 
 import 'package:fetch_quest/fetch_quest.dart' as fq;
 
-final class const GetBook({
-  required final String id,
-}) extends _Model<GetBook> implements fq.GraphQLQuery<GetBookData> {
-  @override
-  List<Object?> get _values => [id];
-
-  @override
-  String get document =>
-      "query GetBook(\$id: ID!) { book(id: \$id) { ...BookSummary authors { name } } }\n"
-      "fragment BookSummary on Book { id revision label: title subtitle status }";
-
-  @override
-  String get operationName => "GetBook";
-
-  @override
-  Map<String, Object?> get variables => {
-    "id": id,
-  };
-
-  @override
-  GetBookData decode(Map<String, Object?> data) =>
-      GetBookData.fromJson(data);
-}
-
-final class const GetBookData({
-  required final GetBookDataBook? book,
-}) extends _Model<GetBookData> {
-  @override
-  List<Object?> get _values => [book];
-
-  factory fromJson(Map<String, Object?> data) =>
-      GetBookData(
-        book: _decodeNullable(data["book"], (value) => GetBookDataBook.fromJson(value! as Map<String, Object?>)),
-      );
-}
-
-final class const GetBookDataBook({
-  @override required final String id,
-  @override required final int? revision,
-  @override required final String label,
-  @override required final String? subtitle,
-  @override required final Status status,
-  required final List<GetBookDataBookAuthors> authors,
-}) extends _Model<GetBookDataBook> implements FragmentBookSummary {
-  @override
-  List<Object?> get _values => [id, revision, label, subtitle, status, authors];
-
-  factory fromJson(Map<String, Object?> data) =>
-      GetBookDataBook(
-        id: data["id"]! as String,
-        revision: _decodeNullable(data["revision"], _checkedInt),
-        label: data["label"]! as String,
-        subtitle: data["subtitle"] as String?,
-        status: Status.fromJson(data["status"]),
-        authors: _decodeList(data["authors"], (item) => GetBookDataBookAuthors.fromJson(item! as Map<String, Object?>)),
-      );
-}
-
-final class const GetBookDataBookAuthors({
-  required final String name,
-}) extends _Model<GetBookDataBookAuthors> {
-  @override
-  List<Object?> get _values => [name];
-
-  factory fromJson(Map<String, Object?> data) =>
-      GetBookDataBookAuthors(
-        name: data["name"]! as String,
-      );
-}
-
 final class const EditBook({
   required final String id,
   required final BookPatch patch,
@@ -127,10 +57,80 @@ final class const EditBookDataEditBook({
   factory fromJson(Map<String, Object?> data) =>
       EditBookDataEditBook(
         id: data["id"]! as String,
-        revision: _decodeNullable(data["revision"], _checkedInt),
+        revision: _decodeNullable(_requiredField(data, "revision"), _checkedInt),
         label: data["label"]! as String,
-        subtitle: data["subtitle"] as String?,
+        subtitle: _requiredField(data, "subtitle") as String?,
         status: Status.fromJson(data["status"]),
+      );
+}
+
+final class const GetBook({
+  required final String id,
+}) extends _Model<GetBook> implements fq.GraphQLQuery<GetBookData> {
+  @override
+  List<Object?> get _values => [id];
+
+  @override
+  String get document =>
+      "query GetBook(\$id: ID!) { book(id: \$id) { ...BookSummary authors { name } } }\n"
+      "fragment BookSummary on Book { id revision label: title subtitle status }";
+
+  @override
+  String get operationName => "GetBook";
+
+  @override
+  Map<String, Object?> get variables => {
+    "id": id,
+  };
+
+  @override
+  GetBookData decode(Map<String, Object?> data) =>
+      GetBookData.fromJson(data);
+}
+
+final class const GetBookData({
+  required final GetBookDataBook? book,
+}) extends _Model<GetBookData> {
+  @override
+  List<Object?> get _values => [book];
+
+  factory fromJson(Map<String, Object?> data) =>
+      GetBookData(
+        book: _decodeNullable(_requiredField(data, "book"), (value) => GetBookDataBook.fromJson(value! as Map<String, Object?>)),
+      );
+}
+
+final class const GetBookDataBook({
+  @override required final String id,
+  @override required final int? revision,
+  @override required final String label,
+  @override required final String? subtitle,
+  @override required final Status status,
+  required final List<GetBookDataBookAuthors> authors,
+}) extends _Model<GetBookDataBook> implements FragmentBookSummary {
+  @override
+  List<Object?> get _values => [id, revision, label, subtitle, status, authors];
+
+  factory fromJson(Map<String, Object?> data) =>
+      GetBookDataBook(
+        id: data["id"]! as String,
+        revision: _decodeNullable(_requiredField(data, "revision"), _checkedInt),
+        label: data["label"]! as String,
+        subtitle: _requiredField(data, "subtitle") as String?,
+        status: Status.fromJson(data["status"]),
+        authors: _decodeList(data["authors"], (item) => GetBookDataBookAuthors.fromJson(item! as Map<String, Object?>)),
+      );
+}
+
+final class const GetBookDataBookAuthors({
+  required final String name,
+}) extends _Model<GetBookDataBookAuthors> {
+  @override
+  List<Object?> get _values => [name];
+
+  factory fromJson(Map<String, Object?> data) =>
+      GetBookDataBookAuthors(
+        name: data["name"]! as String,
       );
 }
 
@@ -175,8 +175,16 @@ final class const BookPatch({
 
 int _checkedInt(Object? value) => switch (value) {
   int n when n >= -2147483648 && n <= 2147483647 => n,
+  double n when n >= -2147483648 && n <= 2147483647 && n == n.truncateToDouble() => n.toInt(),
   _ => throw const FormatException('Expected a signed 32-bit GraphQL Int.'),
 };
+Object? _requiredField(Map<String, Object?> data, String key) {
+  final value = data[key];
+  if (value == null && !data.containsKey(key)) {
+    throw FormatException('Missing GraphQL response field "$key".');
+  }
+  return value;
+}
 
 _T? _decodeNullable<_T>(
   Object? value,
@@ -186,7 +194,12 @@ _T? _decodeNullable<_T>(
 List<_T> _decodeList<_T>(
   Object? value,
   _T Function(Object? item) decode,
-) => (value! as List<Object?>).map(decode).toList(growable: false);
+) {
+  final raw = value! as List<Object?>;
+  return List<_T>.unmodifiable(
+    List<_T>.generate(raw.length, (i) => decode(raw[i]), growable: false),
+  );
+}
 
 abstract class const _Model<_T extends _Model<_T>>() {
   List<Object?> get _values => const [];
