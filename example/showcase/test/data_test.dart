@@ -2,6 +2,8 @@ import 'package:fetch_quest/fetch_quest.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:framecast/data/catalog.dart';
 
+import 'fixtures.dart';
+
 final class _Transport(final Map<String, Object?> response)
     implements GraphQLTransport {
   late final GraphQLRequest request;
@@ -22,7 +24,7 @@ void main() {
           'catalog': {
             'pageInfo': {'hasNextPage': true},
             'media': [
-              {'id': 42},
+              {...mediaDefaults(), 'id': 42},
             ],
           },
           'pulse': {
@@ -116,11 +118,13 @@ void main() {
       'extensions': {'requestId': 'test-42'},
       'data': {
         'catalog': {
+          'pageInfo': null,
           'media': [
             null,
             {
+              ...mediaDefaults(),
               'id': 7,
-              'title': {'romaji': 'On Air'},
+              'title': {'native': null, 'english': null, 'romaji': 'On Air'},
               'genres': [null, 'Drama'],
               'synopsis': '<b>Hello</b><br>Lights &amp; cameras.',
               'stats': {
@@ -176,8 +180,9 @@ void main() {
         _Transport({
           'data': {
             'catalog': {
+              'pageInfo': null,
               'media': [
-                {'id': 42, 'format': 'INTERACTIVE_SERIES'},
+                {...mediaDefaults(), 'id': 42, 'format': 'INTERACTIVE_SERIES'},
               ],
             },
           },
@@ -195,7 +200,7 @@ void main() {
   test('empty later pages omit pulse and are valid results', () async {
     final transport = _Transport({
       'data': {
-        'catalog': {'media': []},
+        'catalog': {'pageInfo': null, 'media': []},
       },
     });
     final response = await Catalog(GraphQLClient(transport))

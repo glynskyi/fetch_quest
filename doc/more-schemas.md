@@ -15,7 +15,7 @@ bash tool/more_schemas/run.sh --offline "$cache"
 To compare with a published version, add `--hosted` and the exact version. The runner checks the source, version and package location against pub.dev. Each run prints the temporary consumer directory and leaves it available for inspection. Look there for `pubspec.lock`, `fixtures.json`, the generated Dart libraries under `lib/` and the captured GraphQL documents in `wire.json`.
 
 ```sh
-bash tool/more_schemas/run.sh --download "$cache" --hosted 0.0.31
+bash tool/more_schemas/run.sh --download "$cache" --hosted 1.0.0
 ```
 
 ## What one run checks
@@ -30,6 +30,7 @@ bash tool/more_schemas/run.sh --download "$cache" --hosted 0.0.31
 | --- | --- | ---: | ---: | ---: | ---: |
 | 1.0.0 working tree | 3.50.0 / 3.14.0 | 100 | 200 | 400 | 100 |
 | 1.0.0 working tree | 3.50.4 / 3.14.4 | 100 | 200 | 400 | 100 |
+| 1.0.0 hosted | 3.50.4 / 3.14.4 | 100 | 200 | 400 | 100 |
 | 0.0.31 hosted control | 3.50.4 / 3.14.4 | 100 | 200 | 400 | 100 |
 
 The 1.0.0 runs produced byte-identical libraries across SDKs. The generated Dart changed for 198 of the 200 libraries compared with 0.0.31. All 100 outgoing documents were identical. In a separate upgrade check, the 0.0.31 libraries ran against the local 1.0.0 runtime without regeneration and passed all 400 reads on each SDK.
@@ -38,7 +39,7 @@ The 1.0.0 runs produced byte-identical libraries across SDKs. The generated Dart
 
 The sources are public project and client schemas found through GitHub code search. We chose self-contained schemas with a query that can retrieve an object without required arguments, and exercised one path per schema. The results count this fixed sample, so they cannot estimate success across arbitrary schemas. Custom scalar values are synthetic. The suite does not contact the projects' GraphQL services or establish whether they allow anonymous requests.
 
-The [fingerprint](https://github.com/glynskyi/fetch_quest/blob/main/tool/public_apis/fingerprint.cjs) sorts schema definitions and ignores descriptions and deprecation messages. The runner rejects repeated owners, files and shapes within the new set. It compares each shape with the [recorded shapes](https://github.com/glynskyi/fetch_quest/blob/main/tool/more_schemas/original.json) of the first 100 APIs. We checked both the 0.0.18 and 0.0.31 snapshots. One API changed shape between captures and still counts once. Each comparison found 200 distinct shapes.
+The [fingerprint](https://github.com/glynskyi/fetch_quest/blob/main/tool/public_apis/fingerprint.cjs) sorts schema definitions and ignores descriptions and deprecation messages. The runner rejects repeated owners, files and shapes within the new set. It compares each shape with the [recorded shapes](https://github.com/glynskyi/fetch_quest/blob/main/tool/more_schemas/original.json) of the first 100 APIs. We checked the 0.0.18, 0.0.31 and 1.0.0 snapshots. One API changed shape between captures and still counts once. Each comparison found 200 distinct shapes.
 
 To compare a fresh cache of the original `.intro` files, set `consumer` to the directory printed by a run and `original_cache` to that cache.
 

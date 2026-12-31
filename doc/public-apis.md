@@ -1,5 +1,30 @@
 # Public GraphQL interoperability
 
+## 1.0.0 live results
+
+On 31 December 2026 the [1.0.0 release source](https://github.com/glynskyi/fetch_quest/tree/v1.0.0)
+passed all 304 required requests with Flutter 3.50.4 and Dart 3.14.4.
+The run used the local release code before upload. We compared the published
+archives with the committed files after upload. The
+[additional 100 public SDL files](more-schemas.md) cover a separate set of
+projects. Comparing the combined structural fingerprints found **200 distinct
+schemas**.
+
+| Stage | Result |
+| --- | --- |
+| Raw public reads | 102 of 102 |
+| Introspection | 100 of 100 without fallback |
+| Generated libraries | 102 of 102 operations compiled under both enum policies |
+| Live typed reads | 102 of 102 |
+| Replay of those response bodies | 102 of 102 |
+
+Optional metadata succeeded on 68 of 69 attempts. GitLab returned HTTP 200
+with a GraphQL error on the optional OneOf query. Its regular schema and
+both reads still worked. The runner skipped this optional request for
+31 schemas that do not advertise support. These results describe the
+[listed operations and schema adjustments](#0018-live-results). They do
+not establish full validation coverage or ongoing service availability.
+
 ## 0.0.19 compatibility changes
 
 Fetch Quest now sends UTF-8 bytes with `Content-Type: application/json`.

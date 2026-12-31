@@ -50,7 +50,7 @@ final class const DiscoverData({
 
   factory fromJson(Map<String, Object?> data) =>
       DiscoverData(
-        catalog: _decodeNullable(data["catalog"], (value) => DiscoverDataCatalog.fromJson(value! as Map<String, Object?>)),
+        catalog: _decodeNullable(_requiredField(data, "catalog"), (value) => DiscoverDataCatalog.fromJson(value! as Map<String, Object?>)),
         pulse: _decodeNullable(data["pulse"], (value) => DiscoverDataPulse.fromJson(value! as Map<String, Object?>)),
         posts: _decodeNullable(data["posts"], (value) => DiscoverDataPosts.fromJson(value! as Map<String, Object?>)),
       );
@@ -65,8 +65,8 @@ final class const DiscoverDataCatalog({
 
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalog(
-        pageInfo: _decodeNullable(data["pageInfo"], (value) => DiscoverDataCatalogPageInfo.fromJson(value! as Map<String, Object?>)),
-        media: _decodeNullable(data["media"], (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => DiscoverDataCatalogMedia.fromJson(value! as Map<String, Object?>)))),
+        pageInfo: _decodeNullable(_requiredField(data, "pageInfo"), (value) => DiscoverDataCatalogPageInfo.fromJson(value! as Map<String, Object?>)),
+        media: _decodeNullable(_requiredField(data, "media"), (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => DiscoverDataCatalogMedia.fromJson(value! as Map<String, Object?>)))),
       );
 }
 
@@ -78,7 +78,7 @@ final class const DiscoverDataCatalogPageInfo({
 
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogPageInfo(
-        hasNextPage: data["hasNextPage"] as bool?,
+        hasNextPage: _requiredField(data, "hasNextPage") as bool?,
       );
 }
 
@@ -104,19 +104,19 @@ final class const DiscoverDataCatalogMedia({
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMedia(
         id: _checkedInt(data["id"]),
-        title: _decodeNullable(data["title"], (value) => DiscoverDataCatalogMediaTitle.fromJson(value! as Map<String, Object?>)),
-        coverImage: _decodeNullable(data["coverImage"], (value) => DiscoverDataCatalogMediaCoverImage.fromJson(value! as Map<String, Object?>)),
-        bannerImage: data["bannerImage"] as String?,
-        genres: _decodeNullable(data["genres"], (value) => _decodeList(value, (item) => item as String?)),
-        startDate: _decodeNullable(data["startDate"], (value) => DiscoverDataCatalogMediaStartDate.fromJson(value! as Map<String, Object?>)),
-        format: _decodeNullable(data["format"], (value) => MediaFormat.fromJson(value)),
-        episodes: _decodeNullable(data["episodes"], _checkedInt),
-        chapters: _decodeNullable(data["chapters"], _checkedInt),
-        score: _decodeNullable(data["score"], _checkedInt),
-        popularity: _decodeNullable(data["popularity"], _checkedInt),
-        synopsis: data["synopsis"] as String?,
-        siteUrl: data["siteUrl"] as String?,
-        stats: _decodeNullable(data["stats"], (value) => DiscoverDataCatalogMediaStats.fromJson(value! as Map<String, Object?>)),
+        title: _decodeNullable(_requiredField(data, "title"), (value) => DiscoverDataCatalogMediaTitle.fromJson(value! as Map<String, Object?>)),
+        coverImage: _decodeNullable(_requiredField(data, "coverImage"), (value) => DiscoverDataCatalogMediaCoverImage.fromJson(value! as Map<String, Object?>)),
+        bannerImage: _requiredField(data, "bannerImage") as String?,
+        genres: _decodeNullable(_requiredField(data, "genres"), (value) => _decodeList(value, (item) => item as String?)),
+        startDate: _decodeNullable(_requiredField(data, "startDate"), (value) => DiscoverDataCatalogMediaStartDate.fromJson(value! as Map<String, Object?>)),
+        format: _decodeNullable(_requiredField(data, "format"), (value) => MediaFormat.fromJson(value)),
+        episodes: _decodeNullable(_requiredField(data, "episodes"), _checkedInt),
+        chapters: _decodeNullable(_requiredField(data, "chapters"), _checkedInt),
+        score: _decodeNullable(_requiredField(data, "score"), _checkedInt),
+        popularity: _decodeNullable(_requiredField(data, "popularity"), _checkedInt),
+        synopsis: _requiredField(data, "synopsis") as String?,
+        siteUrl: _requiredField(data, "siteUrl") as String?,
+        stats: _decodeNullable(_requiredField(data, "stats"), (value) => DiscoverDataCatalogMediaStats.fromJson(value! as Map<String, Object?>)),
       );
 }
 
@@ -130,9 +130,9 @@ final class const DiscoverDataCatalogMediaTitle({
 
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMediaTitle(
-        english: data["english"] as String?,
-        romaji: data["romaji"] as String?,
-        native: data["native"] as String?,
+        english: _requiredField(data, "english") as String?,
+        romaji: _requiredField(data, "romaji") as String?,
+        native: _requiredField(data, "native") as String?,
       );
 }
 
@@ -144,7 +144,7 @@ final class const DiscoverDataCatalogMediaCoverImage({
 
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMediaCoverImage(
-        large: data["large"] as String?,
+        large: _requiredField(data, "large") as String?,
       );
 }
 
@@ -156,7 +156,7 @@ final class const DiscoverDataCatalogMediaStartDate({
 
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMediaStartDate(
-        year: _decodeNullable(data["year"], _checkedInt),
+        year: _decodeNullable(_requiredField(data, "year"), _checkedInt),
       );
 }
 
@@ -168,7 +168,7 @@ final class const DiscoverDataCatalogMediaStats({
 
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMediaStats(
-        scoreDistribution: _decodeNullable(data["scoreDistribution"], (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => DiscoverDataCatalogMediaStatsScoreDistribution.fromJson(value! as Map<String, Object?>)))),
+        scoreDistribution: _decodeNullable(_requiredField(data, "scoreDistribution"), (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => DiscoverDataCatalogMediaStatsScoreDistribution.fromJson(value! as Map<String, Object?>)))),
       );
 }
 
@@ -181,8 +181,8 @@ final class const DiscoverDataCatalogMediaStatsScoreDistribution({
 
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataCatalogMediaStatsScoreDistribution(
-        score: _decodeNullable(data["score"], _checkedInt),
-        amount: _decodeNullable(data["amount"], _checkedInt),
+        score: _decodeNullable(_requiredField(data, "score"), _checkedInt),
+        amount: _decodeNullable(_requiredField(data, "amount"), _checkedInt),
       );
 }
 
@@ -194,7 +194,7 @@ final class const DiscoverDataPulse({
 
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataPulse(
-        activities: _decodeNullable(data["activities"], (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => DiscoverDataPulseActivities.fromJson(value! as Map<String, Object?>)))),
+        activities: _decodeNullable(_requiredField(data, "activities"), (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => DiscoverDataPulseActivities.fromJson(value! as Map<String, Object?>)))),
       );
 }
 
@@ -228,7 +228,7 @@ final class const DiscoverDataPulseActivitiesListActivity({
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataPulseActivitiesListActivity(
         id: _checkedInt(data["id"]),
-        category: _decodeNullable(data["category"], (value) => ActivityType.fromJson(value)),
+        category: _decodeNullable(_requiredField(data, "category"), (value) => ActivityType.fromJson(value)),
         createdAt: _checkedInt(data["createdAt"]),
         likeCount: _checkedInt(data["likeCount"]),
         replyCount: _checkedInt(data["replyCount"]),
@@ -274,7 +274,7 @@ final class const DiscoverDataPulseActivitiesUnknown({
   factory fromJson(String type, Map<String, Object?> data) =>
       DiscoverDataPulseActivitiesUnknown(
         gqlTypeName: type,
-        rawData: Map<String, Object?>.unmodifiable(data),
+        rawData: _freezeMap(data),
       );
 }
 
@@ -286,7 +286,7 @@ final class const DiscoverDataPosts({
 
   factory fromJson(Map<String, Object?> data) =>
       DiscoverDataPosts(
-        activities: _decodeNullable(data["activities"], (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => DiscoverDataPostsActivities.fromJson(value! as Map<String, Object?>)))),
+        activities: _decodeNullable(_requiredField(data, "activities"), (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => DiscoverDataPostsActivities.fromJson(value! as Map<String, Object?>)))),
       );
 }
 
@@ -351,8 +351,15 @@ final class const DiscoverDataPostsActivitiesUnknown({
   factory fromJson(String type, Map<String, Object?> data) =>
       DiscoverDataPostsActivitiesUnknown(
         gqlTypeName: type,
-        rawData: Map<String, Object?>.unmodifiable(data),
+        rawData: _freezeMap(data),
       );
+}
+
+abstract interface class FragmentPostStats() {
+  int get id;
+  int get createdAt;
+  int get likeCount;
+  int get replyCount;
 }
 
 abstract interface class FragmentTitleDetails() {
@@ -371,13 +378,6 @@ abstract interface class FragmentTitleDetails() {
   String? get siteUrl;
 }
 
-abstract interface class FragmentPostStats() {
-  int get id;
-  int get createdAt;
-  int get likeCount;
-  int get replyCount;
-}
-
 abstract interface class FragmentTitleDetailsTitle() {
   String? get english;
   String? get romaji;
@@ -392,25 +392,34 @@ abstract interface class FragmentTitleDetailsStartDate() {
   int? get year;
 }
 
-sealed class MediaType() {
+sealed class ActivityType() {
   String get value;
   String toJson();
   bool get isKnown;
-  static const values = MediaTypeKnown.values;
-  static const ANIME = MediaTypeKnown.ANIME;
-  static const MANGA = MediaTypeKnown.MANGA;
+  static const values = ActivityTypeKnown.values;
+  static const TEXT = ActivityTypeKnown.TEXT;
+  static const ANIME_LIST = ActivityTypeKnown.ANIME_LIST;
+  static const MANGA_LIST = ActivityTypeKnown.MANGA_LIST;
+  static const MESSAGE = ActivityTypeKnown.MESSAGE;
+  static const MEDIA_LIST = ActivityTypeKnown.MEDIA_LIST;
 
-  static MediaType fromJson(Object? value) => switch (value) {
-    "ANIME" => ANIME,
-    "MANGA" => MANGA,
-    String raw when _validEnumName(raw) => MediaTypeUnknown._(raw),
-    _ => throw FormatException('Unknown MediaType value: $value'),
+  static ActivityType fromJson(Object? value) => switch (value) {
+    "TEXT" => TEXT,
+    "ANIME_LIST" => ANIME_LIST,
+    "MANGA_LIST" => MANGA_LIST,
+    "MESSAGE" => MESSAGE,
+    "MEDIA_LIST" => MEDIA_LIST,
+    String raw when _validEnumName(raw) => ActivityTypeUnknown._(raw),
+    _ => throw FormatException('Unknown ActivityType value: $value'),
   };
 }
 
-enum MediaTypeKnown(@override final String value) implements MediaType {
-  ANIME("ANIME"),
-  MANGA("MANGA");
+enum ActivityTypeKnown(@override final String value) implements ActivityType {
+  TEXT("TEXT"),
+  ANIME_LIST("ANIME_LIST"),
+  MANGA_LIST("MANGA_LIST"),
+  MESSAGE("MESSAGE"),
+  MEDIA_LIST("MEDIA_LIST");
 
   @override
   String toJson() => value;
@@ -419,13 +428,75 @@ enum MediaTypeKnown(@override final String value) implements MediaType {
   bool get isKnown => true;
 }
 
-final class const MediaTypeUnknown._(@override final String value) implements MediaType {
+final class const ActivityTypeUnknown._(@override final String value) implements ActivityType {
   @override
   bool get isKnown => false;
   @override
   String toJson() => value;
   @override
-  bool operator ==(Object other) => other is MediaTypeUnknown && value == other.value;
+  bool operator ==(Object other) => other is ActivityTypeUnknown && value == other.value;
+  @override
+  int get hashCode => value.hashCode;
+}
+
+sealed class MediaFormat() {
+  String get value;
+  String toJson();
+  bool get isKnown;
+  static const values = MediaFormatKnown.values;
+  static const TV = MediaFormatKnown.TV;
+  static const TV_SHORT = MediaFormatKnown.TV_SHORT;
+  static const MOVIE = MediaFormatKnown.MOVIE;
+  static const SPECIAL = MediaFormatKnown.SPECIAL;
+  static const OVA = MediaFormatKnown.OVA;
+  static const ONA = MediaFormatKnown.ONA;
+  static const MUSIC = MediaFormatKnown.MUSIC;
+  static const MANGA = MediaFormatKnown.MANGA;
+  static const NOVEL = MediaFormatKnown.NOVEL;
+  static const ONE_SHOT = MediaFormatKnown.ONE_SHOT;
+
+  static MediaFormat fromJson(Object? value) => switch (value) {
+    "TV" => TV,
+    "TV_SHORT" => TV_SHORT,
+    "MOVIE" => MOVIE,
+    "SPECIAL" => SPECIAL,
+    "OVA" => OVA,
+    "ONA" => ONA,
+    "MUSIC" => MUSIC,
+    "MANGA" => MANGA,
+    "NOVEL" => NOVEL,
+    "ONE_SHOT" => ONE_SHOT,
+    String raw when _validEnumName(raw) => MediaFormatUnknown._(raw),
+    _ => throw FormatException('Unknown MediaFormat value: $value'),
+  };
+}
+
+enum MediaFormatKnown(@override final String value) implements MediaFormat {
+  TV("TV"),
+  TV_SHORT("TV_SHORT"),
+  MOVIE("MOVIE"),
+  SPECIAL("SPECIAL"),
+  OVA("OVA"),
+  ONA("ONA"),
+  MUSIC("MUSIC"),
+  MANGA("MANGA"),
+  NOVEL("NOVEL"),
+  ONE_SHOT("ONE_SHOT");
+
+  @override
+  String toJson() => value;
+
+  @override
+  bool get isKnown => true;
+}
+
+final class const MediaFormatUnknown._(@override final String value) implements MediaFormat {
+  @override
+  bool get isKnown => false;
+  @override
+  String toJson() => value;
+  @override
+  bool operator ==(Object other) => other is MediaFormatUnknown && value == other.value;
   @override
   int get hashCode => value.hashCode;
 }
@@ -573,49 +644,25 @@ final class const MediaSortUnknown._(@override final String value) implements Me
   int get hashCode => value.hashCode;
 }
 
-sealed class MediaFormat() {
+sealed class MediaType() {
   String get value;
   String toJson();
   bool get isKnown;
-  static const values = MediaFormatKnown.values;
-  static const TV = MediaFormatKnown.TV;
-  static const TV_SHORT = MediaFormatKnown.TV_SHORT;
-  static const MOVIE = MediaFormatKnown.MOVIE;
-  static const SPECIAL = MediaFormatKnown.SPECIAL;
-  static const OVA = MediaFormatKnown.OVA;
-  static const ONA = MediaFormatKnown.ONA;
-  static const MUSIC = MediaFormatKnown.MUSIC;
-  static const MANGA = MediaFormatKnown.MANGA;
-  static const NOVEL = MediaFormatKnown.NOVEL;
-  static const ONE_SHOT = MediaFormatKnown.ONE_SHOT;
+  static const values = MediaTypeKnown.values;
+  static const ANIME = MediaTypeKnown.ANIME;
+  static const MANGA = MediaTypeKnown.MANGA;
 
-  static MediaFormat fromJson(Object? value) => switch (value) {
-    "TV" => TV,
-    "TV_SHORT" => TV_SHORT,
-    "MOVIE" => MOVIE,
-    "SPECIAL" => SPECIAL,
-    "OVA" => OVA,
-    "ONA" => ONA,
-    "MUSIC" => MUSIC,
+  static MediaType fromJson(Object? value) => switch (value) {
+    "ANIME" => ANIME,
     "MANGA" => MANGA,
-    "NOVEL" => NOVEL,
-    "ONE_SHOT" => ONE_SHOT,
-    String raw when _validEnumName(raw) => MediaFormatUnknown._(raw),
-    _ => throw FormatException('Unknown MediaFormat value: $value'),
+    String raw when _validEnumName(raw) => MediaTypeUnknown._(raw),
+    _ => throw FormatException('Unknown MediaType value: $value'),
   };
 }
 
-enum MediaFormatKnown(@override final String value) implements MediaFormat {
-  TV("TV"),
-  TV_SHORT("TV_SHORT"),
-  MOVIE("MOVIE"),
-  SPECIAL("SPECIAL"),
-  OVA("OVA"),
-  ONA("ONA"),
-  MUSIC("MUSIC"),
-  MANGA("MANGA"),
-  NOVEL("NOVEL"),
-  ONE_SHOT("ONE_SHOT");
+enum MediaTypeKnown(@override final String value) implements MediaType {
+  ANIME("ANIME"),
+  MANGA("MANGA");
 
   @override
   String toJson() => value;
@@ -624,60 +671,13 @@ enum MediaFormatKnown(@override final String value) implements MediaFormat {
   bool get isKnown => true;
 }
 
-final class const MediaFormatUnknown._(@override final String value) implements MediaFormat {
+final class const MediaTypeUnknown._(@override final String value) implements MediaType {
   @override
   bool get isKnown => false;
   @override
   String toJson() => value;
   @override
-  bool operator ==(Object other) => other is MediaFormatUnknown && value == other.value;
-  @override
-  int get hashCode => value.hashCode;
-}
-
-sealed class ActivityType() {
-  String get value;
-  String toJson();
-  bool get isKnown;
-  static const values = ActivityTypeKnown.values;
-  static const TEXT = ActivityTypeKnown.TEXT;
-  static const ANIME_LIST = ActivityTypeKnown.ANIME_LIST;
-  static const MANGA_LIST = ActivityTypeKnown.MANGA_LIST;
-  static const MESSAGE = ActivityTypeKnown.MESSAGE;
-  static const MEDIA_LIST = ActivityTypeKnown.MEDIA_LIST;
-
-  static ActivityType fromJson(Object? value) => switch (value) {
-    "TEXT" => TEXT,
-    "ANIME_LIST" => ANIME_LIST,
-    "MANGA_LIST" => MANGA_LIST,
-    "MESSAGE" => MESSAGE,
-    "MEDIA_LIST" => MEDIA_LIST,
-    String raw when _validEnumName(raw) => ActivityTypeUnknown._(raw),
-    _ => throw FormatException('Unknown ActivityType value: $value'),
-  };
-}
-
-enum ActivityTypeKnown(@override final String value) implements ActivityType {
-  TEXT("TEXT"),
-  ANIME_LIST("ANIME_LIST"),
-  MANGA_LIST("MANGA_LIST"),
-  MESSAGE("MESSAGE"),
-  MEDIA_LIST("MEDIA_LIST");
-
-  @override
-  String toJson() => value;
-
-  @override
-  bool get isKnown => true;
-}
-
-final class const ActivityTypeUnknown._(@override final String value) implements ActivityType {
-  @override
-  bool get isKnown => false;
-  @override
-  String toJson() => value;
-  @override
-  bool operator ==(Object other) => other is ActivityTypeUnknown && value == other.value;
+  bool operator ==(Object other) => other is MediaTypeUnknown && value == other.value;
   @override
   int get hashCode => value.hashCode;
 }
@@ -690,7 +690,25 @@ bool _validEnumName(String value) =>
 
 int _checkedInt(Object? value) => switch (value) {
   int n when n >= -2147483648 && n <= 2147483647 => n,
+  double n when n >= -2147483648 && n <= 2147483647 && n == n.truncateToDouble() => n.toInt(),
   _ => throw const FormatException('Expected a signed 32-bit GraphQL Int.'),
+};
+Object? _requiredField(Map<String, Object?> data, String key) {
+  final value = data[key];
+  if (value == null && !data.containsKey(key)) {
+    throw FormatException('Missing GraphQL response field "$key".');
+  }
+  return value;
+}
+Map<String, Object?> _freezeMap(Map<String, Object?> data) =>
+    Map<String, Object?>.unmodifiable({
+      for (final entry in data.entries) entry.key: _freezeJson(entry.value),
+    });
+
+Object? _freezeJson(Object? value) => switch (value) {
+  Map<String, Object?> map => _freezeMap(map),
+  List<Object?> items => List<Object?>.unmodifiable(items.map(_freezeJson)),
+  _ => value,
 };
 
 _T? _decodeNullable<_T>(
@@ -701,7 +719,12 @@ _T? _decodeNullable<_T>(
 List<_T> _decodeList<_T>(
   Object? value,
   _T Function(Object? item) decode,
-) => (value! as List<Object?>).map(decode).toList(growable: false);
+) {
+  final raw = value! as List<Object?>;
+  return List<_T>.unmodifiable(
+    List<_T>.generate(raw.length, (i) => decode(raw[i]), growable: false),
+  );
+}
 
 abstract class const _Model<_T extends _Model<_T>>() {
   List<Object?> get _values => const [];

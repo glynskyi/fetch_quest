@@ -8,6 +8,8 @@ import 'package:framecast/main.dart';
 import 'package:framecast/score_chart.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fixtures.dart';
+
 const _longTitle =
     'The Last Train from the Observatory at the Far Edge of the Universe';
 
@@ -39,8 +41,9 @@ final class _Transport implements GraphQLTransport {
           'media': [
             for (final (index, name) in ['Orbit', _longTitle].indexed)
               {
+                ...mediaDefaults(),
                 'id': index + 1,
-                'title': {'english': name},
+                'title': {'native': null, 'romaji': null, 'english': name},
                 'startDate': {'year': 2026},
                 'genres': ['Science Fiction', 'Adventure', 'Drama', 'Mystery'],
                 'synopsis': 'Journey ${index + 1} begins.',
@@ -133,10 +136,12 @@ void main() {
       ..nextResponse = {
         'data': {
           'catalog': {
+            'pageInfo': null,
             'media': [
               {
+                ...mediaDefaults(),
                 'id': 7,
-                'title': {'english': 'Dawn'},
+                'title': {'native': null, 'romaji': null, 'english': 'Dawn'},
               },
             ],
           },
@@ -165,7 +170,7 @@ void main() {
     expect(find.textContaining('returned no catalog'), findsOneWidget);
     transport.nextResponse = {
       'data': {
-        'catalog': {'media': []},
+        'catalog': {'pageInfo': null, 'media': []},
       },
       'errors': [
         {'message': 'Catalog unavailable'},
