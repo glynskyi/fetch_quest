@@ -10,3 +10,4 @@ scalars:
     fromJsonFunctionName: readClock
     toJsonFunctionName: writeClock
     rejectNullEncoding: true
+    wireFormat: HH:mm

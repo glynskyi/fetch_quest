@@ -4,6 +4,8 @@
 /// The date and time carry no time zone or UTC offset on the wire.
 library;
 
+import 'src/time_issue.dart';
+
 final _date = RegExp(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 final _time = RegExp(r'^[0-9]{2}:[0-9]{2}$');
 
@@ -47,19 +49,32 @@ String writeDate(DateTime date) {
   return '$year-${_two(date.month)}-${_two(date.day)}';
 }
 
+/// Checks the wire value of a minute-precision 24-hour time.
+///
+/// Use `wireFormat: HH:mm` on a custom scalar mapping to run this check
+/// before decoding and after encoding. No invalid value is echoed.
+void validateTime(Object? value) {
+  _timeParts(value);
+}
+
+({int hour, int minute}) _timeParts(Object? value) {
+  if (value is! String || value.length != 5 || !_time.hasMatch(value)) {
+    throw InvalidTimeInput(TimeIssue.format);
+  }
+  final hour = int.parse(value.substring(0, 2));
+  final minute = int.parse(value.substring(3));
+  if (hour > 23) throw InvalidTimeInput(TimeIssue.hour);
+  if (minute > 59) throw InvalidTimeInput(TimeIssue.minute);
+  return (hour: hour, minute: minute);
+}
+
 /// Decodes a 24-hour `HH:mm` time as whole minutes since midnight.
 ///
 /// Throws [FormatException] unless the input is a string from `00:00`
 /// through `23:59` with exactly two digits in each field.
 Duration readTime(Object? value) {
-  if (value is String && value.length == 5 && _time.hasMatch(value)) {
-    final hour = int.parse(value.substring(0, 2));
-    final minute = int.parse(value.substring(3));
-    if (hour < 24 && minute < 60) {
-      return Duration(hours: hour, minutes: minute);
-    }
-  }
-  throw const FormatException('Expected a valid HH:mm time.');
+  final (:hour, :minute) = _timeParts(value);
+  return Duration(hours: hour, minutes: minute);
 }
 
 /// Encodes a time of day as `HH:mm`, the inverse of [readTime].
@@ -67,10 +82,11 @@ Duration readTime(Object? value) {
 /// Throws [ArgumentError] for negative durations, values of a day or more,
 /// and values that would lose sub-minute precision.
 String writeTime(Duration time) {
-  if (time.isNegative ||
-      time >= const Duration(days: 1) ||
-      time.inMicroseconds % Duration.microsecondsPerMinute != 0) {
-    throw ArgumentError('Expected whole minutes from 00:00 through 23:59.');
+  if (time.isNegative || time >= const Duration(days: 1)) {
+    throw InvalidTimeArgument(TimeIssue.range);
+  }
+  if (time.inMicroseconds % Duration.microsecondsPerMinute != 0) {
+    throw InvalidTimeArgument(TimeIssue.precision);
   }
   return '${_two(time.inHours)}:${_two(time.inMinutes % 60)}';
 }
@@ -118,16 +134,15 @@ final class const TimeAdapter<T extends Object>({
 }) {
   /// Decodes `HH:mm`. Invalid input fails before [fromParts] is called.
   T read(Object? input) {
-    final time = readTime(input);
-    return fromParts(time.inHours, time.inMinutes % 60);
+    final (:hour, :minute) = _timeParts(input);
+    return fromParts(hour, minute);
   }
 
   /// Encodes the model's time, throwing [ArgumentError] for invalid fields.
   String write(T value) {
     final (:hour, :minute) = toParts(value);
-    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
-      throw ArgumentError('Expected hour 0–23 and minute 0–59.');
-    }
+    if (hour < 0 || hour > 23) throw InvalidTimeArgument(TimeIssue.hour);
+    if (minute < 0 || minute > 59) throw InvalidTimeArgument(TimeIssue.minute);
     return '${_two(hour)}:${_two(minute)}';
   }
 }

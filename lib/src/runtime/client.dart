@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'decoding.dart';
 import 'operation.dart';
 import 'result.dart';
 import 'retry_after.dart';
@@ -779,7 +780,9 @@ GraphQLResult<T> decodeResult<T>(
   } catch (error, stackTrace) {
     Error.throwWithStackTrace(
       GraphQLProtocolException(
-        'Could not decode the operation data.',
+        error is ResponseDecodingException
+            ? 'Could not decode the operation data. ${error.message}'
+            : 'Could not decode the operation data.',
         requestStage: GraphQLRequestStage.response,
         rawResult: response,
         cause: error,

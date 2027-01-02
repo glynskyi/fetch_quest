@@ -335,6 +335,37 @@ A decoding failure at `GraphQLRequestStage.response` retains the envelope in
 `rawResult`. A query fails its future, and a subscription emits an error and
 ends. Avoid logging the raw response because it may contain private data.
 
+## Check a custom time codec
+
+If the server specifies a minute-precision 24-hour string and your app
+already has a permissive codec, add both checks to that scalar's mapping
+and regenerate. Other time formats remain opt-in application decisions.
+
+```yaml
+scalars:
+  LocalTime:
+    type: ClockTime
+    import: models.dart
+    fromJsonFunctionName: readClock
+    toJsonFunctionName: writeClock
+    wireFormat: HH:mm
+    rejectNullEncoding: true
+```
+
+`wireFormat` checks non-null JSON values before calling `readClock` and
+after calling `writeClock`. It accepts `00:00` through `23:59`. A value
+like `09:60` fails with a minute-range diagnostic, even if your codec would
+normalize it. In Dart use `wireFormat: ScalarWireFormat.hourMinute`.
+`rejectNullEncoding` separately catches a supplied value encoded as null.
+Omitting a variable and sending an explicit null still bypass both checks.
+
+For a response failure inspect `ResponseDecodingException.fieldPath` and
+`scalar`. For a request failure inspect `ScalarEncodingException.path`.
+The public messages distinguish malformed strings and invalid clock
+fields without printing the supplied value. Only your model knows whether
+it lost precision before serialization. Use an adapter to check those
+fields before conversion.
+
 ## Keep your calendar models
 
 When a UI already uses a calendar type, use `DateAdapter<T>` or

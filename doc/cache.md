@@ -225,6 +225,11 @@ alone doesn't fail this check. With `add_cache_keys: true`, setting
 Use [`--fail-on-deprecated-cache-key`](validation.md#replace-a-deprecated-interface-key)
 to catch that case, including deprecated IDs selected through an interface.
 
+[Compare readers and writers](validation.md#compare-readers-and-writers)
+with `dart run fetch_quest check-cache example/cache_union/shelf.fetch_quest.yaml`.
+Include all manifests whose operations share this store in the same check.
+After changing keys, refresh older entries before relying on cache-first reads.
+
 ## Connect package:graphql
 
 Add `graphql` to your app if needed. Reuse your existing `GraphQLCache` or

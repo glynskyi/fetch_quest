@@ -326,6 +326,48 @@ operations, types, fields and source paths. Keep reports in your project.
 Human diagnostics go to stderr. Invalid inputs and failed checks return 1.
 Invalid CLI options return 64. Use `generate --check` separately for freshness.
 
+## Compare readers and writers
+
+Run `check-cache` from the package root with the manifests that share
+one store. A single manifest can contain both readers and writers.
+The [shelf manifest](../example/cache_union/shelf.fetch_quest.yaml) exercises
+a union with one keyed and one embedded member.
+
+```sh
+dart run fetch_quest check-cache example/cache_union/shelf.fetch_quest.yaml
+dart run fetch_quest validate --config example/cache_union/shelf.fetch_quest.yaml --operation-hashes --cache-origins --fail-on-disabled-cache-key --allow-disabled-cache-key Preview --json > after.json
+```
+
+Expect one compared type, `Book`, and zero inconsistencies. Both operations
+select `isbn` automatically. `Preview` is embedded on both sides. If you also
+disable `Book`, the second command still fails because the exception is
+specific to `Preview`. Compare `after.json` to the last reviewed report
+[by operation](#compare-request-documents) before updating persisted requests.
+
+For separate libraries, pass all manifests in one call.
+
+```sh
+dart run fetch_quest check-cache --json lib/read.fetch_quest.yaml lib/write.fetch_quest.yaml
+```
+
+Queries are readers. Mutations and subscriptions are potential writers.
+For each shared concrete object with a declared or candidate key on either
+side, the command compares field names and scalar types and checks every
+path for missing keys and `__typename`. Explicit and injected selections
+count equally. Composite field order is ignored. A key on just one side,
+a conditional identifier or an alias occupying the key can fail the check.
+Unconfigured custom `id` scalars count as candidates. Confirm the store can
+use them. Pass unrelated services in separate invocations.
+
+The JSON report lists `comparedTypes` and `issues`, with one-based manifest
+numbers, operation names, aliases, fields, missing selections and conflicts.
+Exit 0 means no mismatch among the compared types, 1 means incompatible or
+incomplete selections and 2 means invalid input. Check `comparedTypes` in CI
+if you expect overlap. Zero can mean every object is embedded, or no query
+and writer share a type. The check reads local files only. It cannot verify
+a store's key function, actual ID values, stale data or write behavior.
+[Test both stores](cache.md#check-what-each-union-reader-needs) with your own fixtures.
+
 ## Compare request documents
 
 Run both versions against the same operations. For example, from a checkout

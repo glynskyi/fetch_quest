@@ -1,3 +1,10 @@
+## 1.0.1
+
+- After regeneration, `ResponseDecodingException` identifies the failing field by alias and zero-based list index, for example `books[2].authors[0].name`. The client preserves the cause and raw result. [Diagnose a sparse response](https://github.com/glynskyi/fetch_quest/blob/main/doc/compatibility.md#upgrade-from-100).
+- [Validate custom time codecs](https://github.com/glynskyi/fetch_quest/blob/main/doc/scalars.md#check-a-custom-time-codec) with `wireFormat: HH:mm`. Distinguish invalid hours, minutes, format and precision without printing the input.
+- [Compare cache keys](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#compare-readers-and-writers) with `check-cache` before merging changes to queries, mutations and subscriptions. One check covers multiple manifests sharing a store.
+- Copy the new Codex or Claude Code setup prompt from the README to install the project skill and test one query. Builder 1.0.0 remains compatible.
+
 ## 1.0.0
 
 - **Regenerate and check callers.** The generator reserves Dart’s `main` entry point and allocates names deterministically across input file orders. Decoded lists and raw JSON containers are immutable. GraphQL Int accepts integral JSON numbers in range on VM, JS and Wasm.

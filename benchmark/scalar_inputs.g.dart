@@ -39,7 +39,7 @@ final class const UpdateDefaultData({
 
   factory fromJson(Map<String, Object?> data) =>
       UpdateDefaultData(
-        updateDefault: data["updateDefault"]! as bool,
+        updateDefault: fq.ResponseDecoder.field(data, "updateDefault", ($raw) => $raw! as bool),
       );
 }
 
@@ -73,7 +73,7 @@ final class const UpdateIntData({
 
   factory fromJson(Map<String, Object?> data) =>
       UpdateIntData(
-        updateInt: data["updateInt"]! as bool,
+        updateInt: fq.ResponseDecoder.field(data, "updateInt", ($raw) => $raw! as bool),
       );
 }
 
@@ -107,7 +107,7 @@ final class const UpdateStrictData({
 
   factory fromJson(Map<String, Object?> data) =>
       UpdateStrictData(
-        updateStrict: data["updateStrict"]! as bool,
+        updateStrict: fq.ResponseDecoder.field(data, "updateStrict", ($raw) => $raw! as bool),
       );
 }
 
@@ -160,10 +160,12 @@ Object? _encodeScalar<_T>(
   String scalar,
   String Function() path, {
   required bool rejectNull,
+  void Function(Object?)? validate,
 }) {
   final Object? encoded;
   try {
     encoded = encode(value);
+    if (encoded != null) validate?.call(encoded);
   } catch (cause, stack) {
     Error.throwWithStackTrace(
       fq.ScalarEncodingException(scalar: scalar, path: path(), cause: cause),

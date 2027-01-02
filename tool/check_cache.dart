@@ -108,6 +108,29 @@ scalars: lib/scalars.yaml
   ]) {
     run(dart, ['run', 'fetch_quest', 'generate', '--config', config]);
   }
+  // Both stores use the same union. A single policy can deliberately
+  // embed Disc. Mixing that reader with a keyed writer must fail.
+  for (final (manifests, expected, compared) in [
+    ([policies[1]], 0, 1),
+    ([policies[2]], 0, 2),
+    ([policies[1], policies[2]], 1, 2),
+  ]) {
+    final result = Process.runSync(dart, [
+      'run',
+      'fetch_quest',
+      'check-cache',
+      '--json',
+      for (final name in manifests) 'lib/$name',
+    ], workingDirectory: workspace.path);
+    final report = jsonDecode(result.stdout as String) as Map<String, dynamic>;
+    final issues = report['issues'] as List;
+    if (result.exitCode != expected ||
+        report['comparedTypes'] != compared ||
+        issues.length != expected ||
+        (expected == 1 && (issues.single as Map)['type'] != 'Disc')) {
+      throw StateError('Unexpected reader/writer comparison: $report');
+    }
+  }
   run(dart, ['analyze', '--fatal-infos']);
   run(dart, ['test']);
   stdout.writeln('GraphQL and Ferry cache interoperability checks passed.');

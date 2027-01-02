@@ -11,6 +11,7 @@ import 'src/validation_failure.dart';
 
 export 'src/compiler/compiler.dart'
     show
+        CacheObject,
         CacheKeyAdvice,
         CacheKeyCoverage,
         CacheKeyUsage,
@@ -18,7 +19,7 @@ export 'src/compiler/compiler.dart'
         CacheSelectionRisk;
 export 'src/compiler/enum_policy.dart';
 export 'src/compiler/scalar_audit.dart' show ScalarEncodingRisk;
-export 'src/compiler/scalars.dart' show ScalarMapping;
+export 'src/compiler/scalars.dart' show ScalarMapping, ScalarWireFormat;
 export 'src/introspection.dart' show importIntrospection;
 
 /// Counts of executable operations, named fragment definitions and input
@@ -75,6 +76,7 @@ ValidationSummary validate({
   void Function(ScalarEncodingRisk risk)? onScalarRisk,
   void Function(CacheSelectionRisk risk)? onCacheRisk,
   void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
+  void Function(CacheObject object)? onCacheObject,
   void Function(CacheKeyUsage usage)? onCacheKeyUsage,
   void Function(CacheKeyCoverage coverage)? onCacheKeyCoverage,
   void Function(CacheKeyCoverage coverage, CacheKeyOrigin origin)?
@@ -91,6 +93,7 @@ ValidationSummary validate({
   onScalarRisk: onScalarRisk,
   onCacheRisk: onCacheRisk,
   onCacheKeyAdvice: onCacheKeyAdvice,
+  onCacheObject: onCacheObject,
   onCacheKeyUsage: onCacheKeyUsage,
   onCacheKeyCoverage: onCacheKeyCoverage,
   onCacheKeyOrigin: onCacheKeyOrigin,
@@ -156,6 +159,8 @@ String generateSources({
 /// applying [addCacheKeys] and [cacheKeys] as in [generateSources].
 /// [onCacheKeyAdvice] reports missing custom scalar IDs on nested objects
 /// without an explicit key policy, even when [addCacheKeys] is enabled.
+/// [onCacheObject] includes every nested concrete type and response path,
+/// even on the side of a reader/writer comparison that defines no keys.
 /// [onCacheKeyUsage] reports the schema declaration and policy of each key
 /// on nested concrete objects, including keys already selected, candidate
 /// custom scalar IDs and eligible IDs disabled by an empty key list.
@@ -182,6 +187,7 @@ ValidationSummary validateSources({
   void Function(ScalarEncodingRisk risk)? onScalarRisk,
   void Function(CacheSelectionRisk risk)? onCacheRisk,
   void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
+  void Function(CacheObject object)? onCacheObject,
   void Function(CacheKeyUsage usage)? onCacheKeyUsage,
   void Function(CacheKeyCoverage coverage)? onCacheKeyCoverage,
   void Function(CacheKeyCoverage coverage, CacheKeyOrigin origin)?
@@ -205,6 +211,7 @@ ValidationSummary validateSources({
     includeDocuments: false,
     onCacheRisk: onCacheRisk,
     onCacheKeyAdvice: onCacheKeyAdvice,
+    onCacheObject: onCacheObject,
     onCacheKeyUsage: onCacheKeyUsage,
     onCacheKeyCoverage: onCacheKeyCoverage,
     onCacheKeyOrigin: onCacheKeyOrigin,

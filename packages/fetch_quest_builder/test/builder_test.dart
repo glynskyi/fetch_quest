@@ -123,7 +123,7 @@ scalars:
             allOf(
               contains('@region(code:'),
               contains('package:fetch_quest/temporal.dart'),
-              matches(r'_decodeScalar\(data\["today"\], \w+\.readDate\)'),
+              matches(r'_decodeScalar\(\$raw, \w+\.readDate\)'),
             ),
           ),
         },

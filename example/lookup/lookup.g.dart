@@ -35,7 +35,7 @@ final class const LookupData({
 
   factory fromJson(Map<String, Object?> data) =>
       LookupData(
-        title: _requiredField(data, "title") as String?,
+        title: fq.ResponseDecoder.field(data, "title", ($raw) => $raw as String?),
       );
 }
 
@@ -59,13 +59,6 @@ final class const BookKeyIsbn(final String value) extends BookKey {
 
   @override
   Map<String, Object?> toJson() => {"isbn": value};
-}
-Object? _requiredField(Map<String, Object?> data, String key) {
-  final value = data[key];
-  if (value == null && !data.containsKey(key)) {
-    throw FormatException('Missing GraphQL response field "$key".');
-  }
-  return value;
 }
 
 abstract class const _Model<_T extends _Model<_T>>() {

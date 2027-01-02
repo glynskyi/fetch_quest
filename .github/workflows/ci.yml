@@ -16,7 +16,7 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
-      - run: dart test test/release_validation_test.dart test/fetch_schema_cli_test.dart test/cache_cli_test.dart test/config_test.dart test/scalar_audit_cli_test.dart test/scalar_report_test.dart test/scalar_annotations_test.dart test/scalar_helpers_test.dart
+      - run: dart test test/release_validation_test.dart test/fetch_schema_cli_test.dart test/cache_cli_test.dart test/cache_consistency_test.dart test/config_test.dart test/scalar_audit_cli_test.dart test/scalar_report_test.dart test/scalar_annotations_test.dart test/scalar_helpers_test.dart
       - run: dart test tool/install_skill_test.dart
 
   check:
@@ -134,6 +134,8 @@ jobs:
       - run: dart run fetch_quest validate --cache-operations --json --add-cache-keys --schema example/cache_union/schema.graphql example/cache_union/shelf.graphql
       - run: dart run fetch_quest validate --cache-operations --json --add-cache-keys --cache-key Book=isbn --cache-key Preview= --fail-on-cache-risk --fail-on-cache-advice --fail-on-deprecated-cache-key --schema example/cache_union/schema.graphql example/cache_union/shelf.graphql
       - run: dart run fetch_quest validate --cache-operations --json --add-cache-keys --cache-key Book=uid --cache-key Album=uid --fail-on-cache-risk --fail-on-cache-advice --fail-on-deprecated-cache-key --schema example/cache_interface/schema.graphql example/cache_interface/catalog.graphql
+      - run: dart run fetch_quest check-cache --json example/cache_union/shelf.fetch_quest.yaml
+      - run: dart run fetch_quest validate --config example/cache_union/shelf.fetch_quest.yaml --operation-hashes --cache-origins --fail-on-disabled-cache-key --allow-disabled-cache-key Preview --json
       - run: dart run example/cache.dart
       - run: dart run example/multiplex.dart
       - run: dart run example/mutation_outcome.dart

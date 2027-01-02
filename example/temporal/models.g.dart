@@ -5,6 +5,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 
 import 'package:fetch_quest/fetch_quest.dart' as fq;
+import 'package:fetch_quest/temporal.dart' as _scalar1;
 import 'models.dart' as _scalar0;
 
 final class const NextDeparture({
@@ -23,7 +24,7 @@ final class const NextDeparture({
   @override
   Map<String, Object?> get variables => {
     "day": _encodeScalar(day, _scalar0.writeDay, "Date", () => "NextDeparture.\$day", rejectNull: true),
-    "after": _encodeScalar(after, _scalar0.writeClock, "Time", () => "NextDeparture.\$after", rejectNull: true),
+    "after": _encodeScalar(after, _scalar0.writeClock, "Time", () => "NextDeparture.\$after", rejectNull: true, validate: _scalar1.validateTime),
   };
 
   @override
@@ -39,7 +40,7 @@ final class const NextDepartureData({
 
   factory fromJson(Map<String, Object?> data) =>
       NextDepartureData(
-        departure: NextDepartureDataDeparture.fromJson(data["departure"]! as Map<String, Object?>),
+        departure: fq.ResponseDecoder.field(data, "departure", ($raw) => NextDepartureDataDeparture.fromJson($raw! as Map<String, Object?>)),
       );
 }
 
@@ -52,8 +53,8 @@ final class const NextDepartureDataDeparture({
 
   factory fromJson(Map<String, Object?> data) =>
       NextDepartureDataDeparture(
-        day: _decodeScalar(data["day"], _scalar0.readDay),
-        time: _decodeScalar(data["time"], _scalar0.readClock),
+        day: fq.ResponseDecoder.field(data, "day", ($raw) => _decodeScalar($raw, _scalar0.readDay), scalar: "Date"),
+        time: fq.ResponseDecoder.field(data, "time", ($raw) => _decodeScalar($raw, _scalar0.readClock, validate: _scalar1.validateTime), scalar: "Time"),
       );
 }
 
@@ -87,7 +88,7 @@ final class const UpdateReminderData({
 
   factory fromJson(Map<String, Object?> data) =>
       UpdateReminderData(
-        updateReminder: UpdateReminderDataUpdateReminder.fromJson(data["updateReminder"]! as Map<String, Object?>),
+        updateReminder: fq.ResponseDecoder.field(data, "updateReminder", ($raw) => UpdateReminderDataUpdateReminder.fromJson($raw! as Map<String, Object?>)),
       );
 }
 
@@ -99,7 +100,7 @@ final class const UpdateReminderDataUpdateReminder({
 
   factory fromJson(Map<String, Object?> data) =>
       UpdateReminderDataUpdateReminder(
-        time: _decodeNullable(_requiredField(data, "time"), (value) => _decodeScalar(value, _scalar0.readClock)),
+        time: fq.ResponseDecoder.field(data, "time", ($raw) => _decodeNullable($raw, (value) => _decodeScalar(value, _scalar0.readClock, validate: _scalar1.validateTime)), scalar: "Time"),
       );
 }
 
@@ -133,7 +134,7 @@ final class const WatchDeparturesData({
 
   factory fromJson(Map<String, Object?> data) =>
       WatchDeparturesData(
-        departureChanged: WatchDeparturesDataDepartureChanged.fromJson(data["departureChanged"]! as Map<String, Object?>),
+        departureChanged: fq.ResponseDecoder.field(data, "departureChanged", ($raw) => WatchDeparturesDataDepartureChanged.fromJson($raw! as Map<String, Object?>)),
       );
 }
 
@@ -146,8 +147,8 @@ final class const WatchDeparturesDataDepartureChanged({
 
   factory fromJson(Map<String, Object?> data) =>
       WatchDeparturesDataDepartureChanged(
-        day: _decodeScalar(data["day"], _scalar0.readDay),
-        time: _decodeScalar(data["time"], _scalar0.readClock),
+        day: fq.ResponseDecoder.field(data, "day", ($raw) => _decodeScalar($raw, _scalar0.readDay), scalar: "Date"),
+        time: fq.ResponseDecoder.field(data, "time", ($raw) => _decodeScalar($raw, _scalar0.readClock, validate: _scalar1.validateTime), scalar: "Time"),
       );
 }
 
@@ -160,7 +161,7 @@ final class const ReminderPatch({
   Map<String, Object?> toJson() => _toJson(() => "ReminderPatch");
   Map<String, Object?> _toJson(String Function() $path) => {
     if (time case fq.Present(:final value))
-      "time": value == null ? null : _encodeScalar(value, _scalar0.writeClock, "Time", () => "${$path()}.time", rejectNull: true),
+      "time": value == null ? null : _encodeScalar(value, _scalar0.writeClock, "Time", () => "${$path()}.time", rejectNull: true, validate: _scalar1.validateTime),
   };
 }
 Object? _encodeScalar<_T>(
@@ -169,10 +170,12 @@ Object? _encodeScalar<_T>(
   String scalar,
   String Function() path, {
   required bool rejectNull,
+  void Function(Object?)? validate,
 }) {
   final Object? encoded;
   try {
     encoded = encode(value);
+    if (encoded != null) validate?.call(encoded);
   } catch (cause, stack) {
     Error.throwWithStackTrace(
       fq.ScalarEncodingException(scalar: scalar, path: path(), cause: cause),
@@ -184,13 +187,6 @@ Object? _encodeScalar<_T>(
   }
   return encoded;
 }
-Object? _requiredField(Map<String, Object?> data, String key) {
-  final value = data[key];
-  if (value == null && !data.containsKey(key)) {
-    throw FormatException('Missing GraphQL response field "$key".');
-  }
-  return value;
-}
 
 _T? _decodeNullable<_T>(
   Object? value,
@@ -199,8 +195,12 @@ _T? _decodeNullable<_T>(
 
 _R _decodeScalar<_T extends Object, _R>(
   Object? value,
-  _R Function(_T value) decode,
-) => decode(value! as _T);
+  _R Function(_T value) decode, {
+  void Function(Object?)? validate,
+}) {
+  validate?.call(value);
+  return decode(value! as _T);
+}
 
 abstract class const _Model<_T extends _Model<_T>>() {
   List<Object?> get _values => const [];

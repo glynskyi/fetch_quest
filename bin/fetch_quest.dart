@@ -11,11 +11,13 @@ import 'package:glob/list_local_fs.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart' show yamlWarningCallback;
 
+import 'src/cache_consistency.dart';
 import 'src/fetch_schema.dart';
 import 'src/validation.dart';
 
 const _usage = '''
 Usage:
+  dart run fetch_quest check-cache [--json] <reader.fetch_quest.yaml> [<writer.fetch_quest.yaml> ...]
   dart run fetch_quest fetch-schema --endpoint <url> --output <schema.json> [--token-env <name>] [--header-env Name=ENV_NAME] [--timeout-seconds <seconds>]
   dart run fetch_quest import-schema --input <snapshot.json> --output <schema.graphqls> [--check]
   dart run fetch_quest generate --config <name>.fetch_quest.yaml [--check]
@@ -23,6 +25,8 @@ Usage:
   dart run fetch_quest generate --schema <file> --output <file> [--scalars <yaml>] [--unknown-enums reject|preserve] [--allow-deprecated-implementations] [--add-cache-keys] [--cache-key Type=field,...] [--check] <operations...>
   dart run fetch_quest validate --schema <file> [--scalars <yaml>] [--allow-deprecated-implementations] [--add-cache-keys] [--cache-key Type=field,...] [--json] [--audit-scalars] [--group-scalars] [--fail-on-scalar-risk] [--audit-cache] [--group-cache] [--cache-operations] [--fail-on-cache-risk] [--fail-on-cache-advice] [--fail-on-deprecated-cache-key] [--cache-origins] [--fail-on-disabled-cache-key] [--allow-disabled-cache-key Type] [--operation-hashes] [--all-errors] <operations...>
 
+  check-cache            Compare object keys in queries, mutations and subscriptions
+                         across one or more manifests sharing a cache.
   --endpoint             HTTPS GraphQL endpoint. HTTP only on loopback.
   --token-env            Read a bearer token from this environment variable.
   --header-env           Add a header from an environment variable. Repeatable.
@@ -73,6 +77,12 @@ ArgParser _commandParser() => ArgParser()
 Future<void> main(List<String> arguments) async {
   final parser = ArgParser()
     ..addFlag('help', abbr: 'h', negatable: false)
+    ..addCommand(
+      'check-cache',
+      ArgParser()
+        ..addFlag('json', negatable: false)
+        ..addFlag('help', abbr: 'h', negatable: false),
+    )
     ..addCommand('fetch-schema', fetchSchemaParser())
     ..addCommand(
       'generate',
@@ -134,7 +144,7 @@ Future<void> main(List<String> arguments) async {
     }
     if (command == null || results.rest.isNotEmpty) {
       throw const FormatException(
-        'Choose generate, validate, fetch-schema or import-schema.',
+        'Choose generate, validate, check-cache, fetch-schema or import-schema.',
       );
     }
     if (command.name == 'validate') {
@@ -149,7 +159,11 @@ Future<void> main(List<String> arguments) async {
         );
       }
     }
-    if (command.name == 'fetch-schema') {
+    if (command.name == 'check-cache') {
+      if (command.rest.isEmpty) {
+        throw const FormatException('Pass one or more Fetch Quest manifests.');
+      }
+    } else if (command.name == 'fetch-schema') {
       download = FetchSchema(command);
     } else if (command.name == 'import-schema') {
       if ((command.option('input') ?? '').isEmpty ||
@@ -252,6 +266,20 @@ Future<void> main(List<String> arguments) async {
   // The YAML parser can print source excerpts directly to stdout, including
   // values from a manifest or mapping. Keep JSON output a single safe object.
   final previousWarning = yamlWarningCallback;
+  if (command.name == 'check-cache') {
+    final root = Directory.current.resolveSymbolicLinksSync();
+    yamlWarningCallback = (_, [_]) {};
+    try {
+      exitCode = await checkCache(
+        command.rest,
+        (manifest) => _loadProject(manifest, root),
+        json: command.flag('json'),
+      );
+    } finally {
+      yamlWarningCallback = previousWarning;
+    }
+    return;
+  }
   if (report?.json ?? false) yamlWarningCallback = (_, [_]) {};
   try {
     if (download != null) {
@@ -270,36 +298,7 @@ Future<void> main(List<String> arguments) async {
       });
     } else if (command.option('config') case final manifest?) {
       final root = Directory.current.resolveSymbolicLinksSync();
-      final config = p.split(p.normalize(manifest)).join('/');
-      Never invalidPath(String message) => throw ValidationFailure(
-        message,
-        ValidationCode.invalidConfig,
-        file: config,
-      );
-      final project = await FetchQuestProject.load(
-        config,
-        read: (path) async {
-          final file = File(path);
-          if (!p.isWithin(root, await file.resolveSymbolicLinks())) {
-            invalidPath('Input is outside the package: $path.');
-          }
-          return file.readAsString();
-        },
-        // Local listing requires the platform context, including on Windows.
-        find: (glob) => Glob(glob.pattern, caseSensitive: true)
-            .list(followLinks: false)
-            .where((file) => file is File)
-            .map((file) {
-              // A literal POSIX backslash would alias a Windows separator
-              // when the project loader normalizes finder paths.
-              if (!Platform.isWindows && file.path.contains('\\')) {
-                invalidPath(
-                  'Rename the file containing a literal backslash: ${file.path}.',
-                );
-              }
-              return p.split(p.relative(file.path)).join('/');
-            }),
-      );
+      final project = await _loadProject(manifest, root);
       if (report != null) {
         report.inputPaths = project.inputPaths;
         final summary = project.validate(
@@ -518,4 +517,37 @@ void _writeOutput(
   } finally {
     staging.deleteSync(recursive: true);
   }
+}
+
+Future<FetchQuestProject> _loadProject(String manifest, String root) {
+  final config = p.split(p.normalize(manifest)).join('/');
+  Never invalidPath(String message) => throw ValidationFailure(
+    message,
+    ValidationCode.invalidConfig,
+    file: config,
+  );
+  return FetchQuestProject.load(
+    config,
+    read: (path) async {
+      final file = File(path);
+      if (!p.isWithin(root, await file.resolveSymbolicLinks())) {
+        invalidPath('Input is outside the package: $path.');
+      }
+      return file.readAsString();
+    },
+    // Local listing requires the platform context, including on Windows.
+    find: (glob) => Glob(glob.pattern, caseSensitive: true)
+        .list(followLinks: false)
+        .where((file) => file is File)
+        .map((file) {
+          // A literal POSIX backslash would alias a Windows separator
+          // when the project loader normalizes finder paths.
+          if (!Platform.isWindows && file.path.contains('\\')) {
+            invalidPath(
+              'Rename the file containing a literal backslash: ${file.path}.',
+            );
+          }
+          return p.split(p.relative(file.path)).join('/');
+        }),
+  );
 }

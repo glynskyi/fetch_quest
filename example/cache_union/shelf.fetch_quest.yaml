@@ -1,0 +1,6 @@
+schema: example/cache_union/schema.graphql
+operations: [example/cache_union/shelf.graphql]
+add_cache_keys: true
+cache_keys:
+  Book: [isbn]
+  Preview: []

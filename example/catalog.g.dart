@@ -36,7 +36,7 @@ final class const SearchData({
 
   factory fromJson(Map<String, Object?> data) =>
       SearchData(
-        search: _decodeList(data["search"], (item) => SearchDataSearch.fromJson(item! as Map<String, Object?>)),
+        search: fq.ResponseDecoder.field(data, "search", ($raw) => fq.ResponseDecoder.list($raw, (item) => SearchDataSearch.fromJson(item! as Map<String, Object?>))),
       );
 }
 
@@ -44,12 +44,10 @@ sealed class SearchDataSearch {
   String get gqlTypeName;
 
   factory fromJson(Map<String, Object?> data) =>
-      switch (data["__typename"]) {
+      switch (fq.ResponseDecoder.typeName(data, "__typename")) {
         "Author" => SearchDataSearchAuthor.fromJson(data),
         "Book" => SearchDataSearchBook.fromJson(data),
-        String type when type.isNotEmpty =>
-          SearchDataSearchUnknown.fromJson(type, data),
-        _ => throw const FormatException('Missing or invalid __typename for SearchDataSearch.'),
+        final type => SearchDataSearchUnknown.fromJson(type, data),
       };
 }
 
@@ -64,7 +62,7 @@ final class const SearchDataSearchAuthor({
 
   factory fromJson(Map<String, Object?> data) =>
       SearchDataSearchAuthor(
-        name: data["name"]! as String,
+        name: fq.ResponseDecoder.field(data, "name", ($raw) => $raw! as String),
       );
 }
 
@@ -79,7 +77,7 @@ final class const SearchDataSearchBook({
 
   factory fromJson(Map<String, Object?> data) =>
       SearchDataSearchBook(
-        title: data["title"] as String?,
+        title: fq.ResponseDecoder.field(data, "title", ($raw) => $raw as String?, conditional: true),
       );
 }
 
@@ -120,7 +118,7 @@ final class const WatchCatalogData({
 
   factory fromJson(Map<String, Object?> data) =>
       WatchCatalogData(
-        updated: WatchCatalogDataUpdated.fromJson(data["updated"]! as Map<String, Object?>),
+        updated: fq.ResponseDecoder.field(data, "updated", ($raw) => WatchCatalogDataUpdated.fromJson($raw! as Map<String, Object?>)),
       );
 }
 
@@ -129,12 +127,10 @@ sealed class WatchCatalogDataUpdated {
   String get id;
 
   factory fromJson(Map<String, Object?> data) =>
-      switch (data["__typename"]) {
+      switch (fq.ResponseDecoder.typeName(data, "__typename")) {
         "Author" => WatchCatalogDataUpdatedAuthor.fromJson(data),
         "Book" => WatchCatalogDataUpdatedBook.fromJson(data),
-        String type when type.isNotEmpty =>
-          WatchCatalogDataUpdatedUnknown.fromJson(type, data),
-        _ => throw const FormatException('Missing or invalid __typename for WatchCatalogDataUpdated.'),
+        final type => WatchCatalogDataUpdatedUnknown.fromJson(type, data),
       };
 }
 
@@ -150,8 +146,8 @@ final class const WatchCatalogDataUpdatedAuthor({
 
   factory fromJson(Map<String, Object?> data) =>
       WatchCatalogDataUpdatedAuthor(
-        id: data["id"]! as String,
-        name: data["name"]! as String,
+        id: fq.ResponseDecoder.field(data, "id", ($raw) => $raw! as String),
+        name: fq.ResponseDecoder.field(data, "name", ($raw) => $raw! as String),
       );
 }
 
@@ -168,9 +164,9 @@ final class const WatchCatalogDataUpdatedBook({
 
   factory fromJson(Map<String, Object?> data) =>
       WatchCatalogDataUpdatedBook(
-        id: data["id"]! as String,
-        title: data["title"]! as String,
-        availability: _decodeNullable(_requiredField(data, "availability"), (value) => Availability.fromJson(value)),
+        id: fq.ResponseDecoder.field(data, "id", ($raw) => $raw! as String),
+        title: fq.ResponseDecoder.field(data, "title", ($raw) => $raw! as String),
+        availability: fq.ResponseDecoder.field(data, "availability", ($raw) => _decodeNullable($raw, (value) => Availability.fromJson(value))),
       );
 }
 
@@ -186,7 +182,7 @@ final class const WatchCatalogDataUpdatedUnknown({
       WatchCatalogDataUpdatedUnknown(
         gqlTypeName: type,
         rawData: _freezeMap(data),
-        id: data["id"]! as String,
+        id: fq.ResponseDecoder.field(data, "id", ($raw) => $raw! as String),
       );
 }
 
@@ -233,13 +229,6 @@ bool _validEnumName(String value) =>
     !value.startsWith('__') &&
     value != 'true' && value != 'false' && value != 'null' &&
     _enumName.hasMatch(value);
-Object? _requiredField(Map<String, Object?> data, String key) {
-  final value = data[key];
-  if (value == null && !data.containsKey(key)) {
-    throw FormatException('Missing GraphQL response field "$key".');
-  }
-  return value;
-}
 Map<String, Object?> _freezeMap(Map<String, Object?> data) =>
     Map<String, Object?>.unmodifiable({
       for (final entry in data.entries) entry.key: _freezeJson(entry.value),
@@ -255,16 +244,6 @@ _T? _decodeNullable<_T>(
   Object? value,
   _T Function(Object? value) decode,
 ) => value == null ? null : decode(value);
-
-List<_T> _decodeList<_T>(
-  Object? value,
-  _T Function(Object? item) decode,
-) {
-  final raw = value! as List<Object?>;
-  return List<_T>.unmodifiable(
-    List<_T>.generate(raw.length, (i) => decode(raw[i]), growable: false),
-  );
-}
 
 abstract class const _Model<_T extends _Model<_T>>() {
   List<Object?> get _values => const [];

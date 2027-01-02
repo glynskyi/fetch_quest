@@ -119,6 +119,7 @@ void main() {
 }
 
 const _runner = r'''
+import 'package:fetch_quest/fetch_quest.dart' as fq;
 import 'PREFIX_enum.dart' as status;
 import 'PREFIX_input.dart' as input;
 import 'PREFIX_ops.dart';
@@ -169,6 +170,16 @@ void main() {
   missing('caption', () => read.decode({'book': {'title': null}, 'nodes': null}));
   missing('state', () => read.decode({'book': {'caption': null}, 'nodes': null}));
   missing('nodes', () => read.decode({'book': book}));
+  try {
+    read.decode({
+      'book': book,
+      'nodes': [null, [node, null, {'__typename': 'Book', 'edition': 1}]],
+    });
+    throw StateError('Accepted sparse data');
+  } on fq.ResponseDecodingException catch (error) {
+    assert(error.missing && error.fieldPath == 'nodes[1][2].label');
+    assert(error.path[1] == 1 && error.path[2] == 2);
+  }
   const guard = Guard(more: false);
   assert(guard.decode({}).book == null);
   missing('title', () => const Guard(more: true).decode({'book': <String, Object?>{}}));

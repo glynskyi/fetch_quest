@@ -37,7 +37,7 @@ final class const GetReadingsData({
 
   factory fromJson(Map<String, Object?> data) =>
       GetReadingsData(
-        readings: GetReadingsDataReadings.fromJson(data["readings"]! as Map<String, Object?>),
+        readings: fq.ResponseDecoder.field(data, "readings", ($raw) => GetReadingsDataReadings.fromJson($raw! as Map<String, Object?>)),
       );
 }
 
@@ -50,8 +50,8 @@ final class const GetReadingsDataReadings({
 
   factory fromJson(Map<String, Object?> data) =>
       GetReadingsDataReadings(
-        speed: _decodeNullable(_requiredField(data, "speed"), (value) => GetReadingsDataReadingsSpeed.fromJson(value! as Map<String, Object?>)),
-        cadence: _decodeNullable(_requiredField(data, "cadence"), (value) => GetReadingsDataReadingsCadence.fromJson(value! as Map<String, Object?>)),
+        speed: fq.ResponseDecoder.field(data, "speed", ($raw) => _decodeNullable($raw, (value) => GetReadingsDataReadingsSpeed.fromJson(value! as Map<String, Object?>))),
+        cadence: fq.ResponseDecoder.field(data, "cadence", ($raw) => _decodeNullable($raw, (value) => GetReadingsDataReadingsCadence.fromJson(value! as Map<String, Object?>))),
       );
 }
 
@@ -64,8 +64,8 @@ final class const GetReadingsDataReadingsSpeed({
 
   factory fromJson(Map<String, Object?> data) =>
       GetReadingsDataReadingsSpeed(
-        elapsedMs: _checkedInt(data["elapsedMs"]),
-        value: _checkedInt(data["value"]),
+        elapsedMs: fq.ResponseDecoder.field(data, "elapsedMs", ($raw) => _checkedInt($raw)),
+        value: fq.ResponseDecoder.field(data, "value", ($raw) => _checkedInt($raw)),
       );
 }
 
@@ -78,8 +78,8 @@ final class const GetReadingsDataReadingsCadence({
 
   factory fromJson(Map<String, Object?> data) =>
       GetReadingsDataReadingsCadence(
-        elapsedMs: _checkedInt(data["elapsedMs"]),
-        value: _checkedInt(data["value"]),
+        elapsedMs: fq.ResponseDecoder.field(data, "elapsedMs", ($raw) => _checkedInt($raw)),
+        value: fq.ResponseDecoder.field(data, "value", ($raw) => _checkedInt($raw)),
       );
 }
 
@@ -115,7 +115,7 @@ final class const WatchReadingsData({
 
   factory fromJson(Map<String, Object?> data) =>
       WatchReadingsData(
-        readings: WatchReadingsDataReadings.fromJson(data["readings"]! as Map<String, Object?>),
+        readings: fq.ResponseDecoder.field(data, "readings", ($raw) => WatchReadingsDataReadings.fromJson($raw! as Map<String, Object?>)),
       );
 }
 
@@ -128,8 +128,8 @@ final class const WatchReadingsDataReadings({
 
   factory fromJson(Map<String, Object?> data) =>
       WatchReadingsDataReadings(
-        speed: _decodeNullable(_requiredField(data, "speed"), (value) => WatchReadingsDataReadingsSpeed.fromJson(value! as Map<String, Object?>)),
-        cadence: _decodeNullable(_requiredField(data, "cadence"), (value) => WatchReadingsDataReadingsCadence.fromJson(value! as Map<String, Object?>)),
+        speed: fq.ResponseDecoder.field(data, "speed", ($raw) => _decodeNullable($raw, (value) => WatchReadingsDataReadingsSpeed.fromJson(value! as Map<String, Object?>))),
+        cadence: fq.ResponseDecoder.field(data, "cadence", ($raw) => _decodeNullable($raw, (value) => WatchReadingsDataReadingsCadence.fromJson(value! as Map<String, Object?>))),
       );
 }
 
@@ -142,8 +142,8 @@ final class const WatchReadingsDataReadingsSpeed({
 
   factory fromJson(Map<String, Object?> data) =>
       WatchReadingsDataReadingsSpeed(
-        elapsedMs: _checkedInt(data["elapsedMs"]),
-        value: _checkedInt(data["value"]),
+        elapsedMs: fq.ResponseDecoder.field(data, "elapsedMs", ($raw) => _checkedInt($raw)),
+        value: fq.ResponseDecoder.field(data, "value", ($raw) => _checkedInt($raw)),
       );
 }
 
@@ -156,8 +156,8 @@ final class const WatchReadingsDataReadingsCadence({
 
   factory fromJson(Map<String, Object?> data) =>
       WatchReadingsDataReadingsCadence(
-        elapsedMs: _checkedInt(data["elapsedMs"]),
-        value: _checkedInt(data["value"]),
+        elapsedMs: fq.ResponseDecoder.field(data, "elapsedMs", ($raw) => _checkedInt($raw)),
+        value: fq.ResponseDecoder.field(data, "value", ($raw) => _checkedInt($raw)),
       );
 }
 
@@ -171,13 +171,6 @@ int _checkedInt(Object? value) => switch (value) {
   double n when n >= -2147483648 && n <= 2147483647 && n == n.truncateToDouble() => n.toInt(),
   _ => throw const FormatException('Expected a signed 32-bit GraphQL Int.'),
 };
-Object? _requiredField(Map<String, Object?> data, String key) {
-  final value = data[key];
-  if (value == null && !data.containsKey(key)) {
-    throw FormatException('Missing GraphQL response field "$key".');
-  }
-  return value;
-}
 
 _T? _decodeNullable<_T>(
   Object? value,

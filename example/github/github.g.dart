@@ -39,7 +39,7 @@ final class const RepositoryCardData({
 
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardData(
-        repository: _decodeNullable(_requiredField(data, "repository"), (value) => RepositoryCardDataRepository.fromJson(value! as Map<String, Object?>)),
+        repository: fq.ResponseDecoder.field(data, "repository", ($raw) => _decodeNullable($raw, (value) => RepositoryCardDataRepository.fromJson(value! as Map<String, Object?>))),
       );
 }
 
@@ -56,12 +56,12 @@ final class const RepositoryCardDataRepository({
 
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardDataRepository(
-        nameWithOwner: data["nameWithOwner"]! as String,
-        isPrivate: data["isPrivate"]! as bool,
-        stars: _checkedInt(data["stars"]),
-        owner: RepositoryCardDataRepositoryOwner.fromJson(data["owner"]! as Map<String, Object?>),
-        issues: RepositoryCardDataRepositoryIssues.fromJson(data["issues"]! as Map<String, Object?>),
-        pullRequests: RepositoryCardDataRepositoryPullRequests.fromJson(data["pullRequests"]! as Map<String, Object?>),
+        nameWithOwner: fq.ResponseDecoder.field(data, "nameWithOwner", ($raw) => $raw! as String),
+        isPrivate: fq.ResponseDecoder.field(data, "isPrivate", ($raw) => $raw! as bool),
+        stars: fq.ResponseDecoder.field(data, "stars", ($raw) => _checkedInt($raw)),
+        owner: fq.ResponseDecoder.field(data, "owner", ($raw) => RepositoryCardDataRepositoryOwner.fromJson($raw! as Map<String, Object?>)),
+        issues: fq.ResponseDecoder.field(data, "issues", ($raw) => RepositoryCardDataRepositoryIssues.fromJson($raw! as Map<String, Object?>)),
+        pullRequests: fq.ResponseDecoder.field(data, "pullRequests", ($raw) => RepositoryCardDataRepositoryPullRequests.fromJson($raw! as Map<String, Object?>)),
       );
 }
 
@@ -70,12 +70,10 @@ sealed class RepositoryCardDataRepositoryOwner {
   String get login;
 
   factory fromJson(Map<String, Object?> data) =>
-      switch (data["__typename"]) {
+      switch (fq.ResponseDecoder.typeName(data, "__typename")) {
         "Organization" => RepositoryCardDataRepositoryOwnerOrganization.fromJson(data),
         "User" => RepositoryCardDataRepositoryOwnerUser.fromJson(data),
-        String type when type.isNotEmpty =>
-          RepositoryCardDataRepositoryOwnerUnknown.fromJson(type, data),
-        _ => throw const FormatException('Missing or invalid __typename for RepositoryCardDataRepositoryOwner.'),
+        final type => RepositoryCardDataRepositoryOwnerUnknown.fromJson(type, data),
       };
 }
 
@@ -91,8 +89,8 @@ final class const RepositoryCardDataRepositoryOwnerOrganization({
 
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardDataRepositoryOwnerOrganization(
-        login: data["login"]! as String,
-        name: _requiredField(data, "name") as String?,
+        login: fq.ResponseDecoder.field(data, "login", ($raw) => $raw! as String),
+        name: fq.ResponseDecoder.field(data, "name", ($raw) => $raw as String?),
       );
 }
 
@@ -108,8 +106,8 @@ final class const RepositoryCardDataRepositoryOwnerUser({
 
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardDataRepositoryOwnerUser(
-        login: data["login"]! as String,
-        name: _requiredField(data, "name") as String?,
+        login: fq.ResponseDecoder.field(data, "login", ($raw) => $raw! as String),
+        name: fq.ResponseDecoder.field(data, "name", ($raw) => $raw as String?),
       );
 }
 
@@ -125,7 +123,7 @@ final class const RepositoryCardDataRepositoryOwnerUnknown({
       RepositoryCardDataRepositoryOwnerUnknown(
         gqlTypeName: type,
         rawData: _freezeMap(data),
-        login: data["login"]! as String,
+        login: fq.ResponseDecoder.field(data, "login", ($raw) => $raw! as String),
       );
 }
 
@@ -137,7 +135,7 @@ final class const RepositoryCardDataRepositoryIssues({
 
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardDataRepositoryIssues(
-        nodes: _decodeNullable(_requiredField(data, "nodes"), (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => RepositoryCardDataRepositoryIssuesNodes.fromJson(value! as Map<String, Object?>)))),
+        nodes: fq.ResponseDecoder.field(data, "nodes", ($raw) => _decodeNullable($raw, (value) => fq.ResponseDecoder.list(value, (item) => _decodeNullable(item, (value) => RepositoryCardDataRepositoryIssuesNodes.fromJson(value! as Map<String, Object?>))))),
       );
 }
 
@@ -149,7 +147,7 @@ final class const RepositoryCardDataRepositoryIssuesNodes({
 
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardDataRepositoryIssuesNodes(
-        number: _checkedInt(data["number"]),
+        number: fq.ResponseDecoder.field(data, "number", ($raw) => _checkedInt($raw)),
       );
 }
 
@@ -161,7 +159,7 @@ final class const RepositoryCardDataRepositoryPullRequests({
 
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardDataRepositoryPullRequests(
-        nodes: _decodeNullable(_requiredField(data, "nodes"), (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => RepositoryCardDataRepositoryPullRequestsNodes.fromJson(value! as Map<String, Object?>)))),
+        nodes: fq.ResponseDecoder.field(data, "nodes", ($raw) => _decodeNullable($raw, (value) => fq.ResponseDecoder.list(value, (item) => _decodeNullable(item, (value) => RepositoryCardDataRepositoryPullRequestsNodes.fromJson(value! as Map<String, Object?>))))),
       );
 }
 
@@ -173,7 +171,7 @@ final class const RepositoryCardDataRepositoryPullRequestsNodes({
 
   factory fromJson(Map<String, Object?> data) =>
       RepositoryCardDataRepositoryPullRequestsNodes(
-        number: _checkedInt(data["number"]),
+        number: fq.ResponseDecoder.field(data, "number", ($raw) => _checkedInt($raw)),
       );
 }
 
@@ -213,7 +211,7 @@ final class const WorkItemData({
 
   factory fromJson(Map<String, Object?> data) =>
       WorkItemData(
-        repository: _decodeNullable(_requiredField(data, "repository"), (value) => WorkItemDataRepository.fromJson(value! as Map<String, Object?>)),
+        repository: fq.ResponseDecoder.field(data, "repository", ($raw) => _decodeNullable($raw, (value) => WorkItemDataRepository.fromJson(value! as Map<String, Object?>))),
       );
 }
 
@@ -227,9 +225,9 @@ final class const WorkItemDataRepository({
 
   factory fromJson(Map<String, Object?> data) =>
       WorkItemDataRepository(
-        nameWithOwner: data["nameWithOwner"]! as String,
-        isPrivate: data["isPrivate"]! as bool,
-        item: _decodeNullable(_requiredField(data, "item"), (value) => WorkItemDataRepositoryItem.fromJson(value! as Map<String, Object?>)),
+        nameWithOwner: fq.ResponseDecoder.field(data, "nameWithOwner", ($raw) => $raw! as String),
+        isPrivate: fq.ResponseDecoder.field(data, "isPrivate", ($raw) => $raw! as bool),
+        item: fq.ResponseDecoder.field(data, "item", ($raw) => _decodeNullable($raw, (value) => WorkItemDataRepositoryItem.fromJson(value! as Map<String, Object?>))),
       );
 }
 
@@ -237,12 +235,10 @@ sealed class WorkItemDataRepositoryItem {
   String get gqlTypeName;
 
   factory fromJson(Map<String, Object?> data) =>
-      switch (data["__typename"]) {
+      switch (fq.ResponseDecoder.typeName(data, "__typename")) {
         "Issue" => WorkItemDataRepositoryItemIssue.fromJson(data),
         "PullRequest" => WorkItemDataRepositoryItemPullRequest.fromJson(data),
-        String type when type.isNotEmpty =>
-          WorkItemDataRepositoryItemUnknown.fromJson(type, data),
-        _ => throw const FormatException('Missing or invalid __typename for WorkItemDataRepositoryItem.'),
+        final type => WorkItemDataRepositoryItemUnknown.fromJson(type, data),
       };
 }
 
@@ -258,8 +254,8 @@ final class const WorkItemDataRepositoryItemIssue({
 
   factory fromJson(Map<String, Object?> data) =>
       WorkItemDataRepositoryItemIssue(
-        number: _checkedInt(data["number"]),
-        closed: data["closed"]! as bool,
+        number: fq.ResponseDecoder.field(data, "number", ($raw) => _checkedInt($raw)),
+        closed: fq.ResponseDecoder.field(data, "closed", ($raw) => $raw! as bool),
       );
 }
 
@@ -275,8 +271,8 @@ final class const WorkItemDataRepositoryItemPullRequest({
 
   factory fromJson(Map<String, Object?> data) =>
       WorkItemDataRepositoryItemPullRequest(
-        number: _checkedInt(data["number"]),
-        merged: data["merged"]! as bool,
+        number: fq.ResponseDecoder.field(data, "number", ($raw) => _checkedInt($raw)),
+        merged: fq.ResponseDecoder.field(data, "merged", ($raw) => $raw! as bool),
       );
 }
 
@@ -304,13 +300,6 @@ int _checkedInt(Object? value) => switch (value) {
   double n when n >= -2147483648 && n <= 2147483647 && n == n.truncateToDouble() => n.toInt(),
   _ => throw const FormatException('Expected a signed 32-bit GraphQL Int.'),
 };
-Object? _requiredField(Map<String, Object?> data, String key) {
-  final value = data[key];
-  if (value == null && !data.containsKey(key)) {
-    throw FormatException('Missing GraphQL response field "$key".');
-  }
-  return value;
-}
 Map<String, Object?> _freezeMap(Map<String, Object?> data) =>
     Map<String, Object?>.unmodifiable({
       for (final entry in data.entries) entry.key: _freezeJson(entry.value),
@@ -326,16 +315,6 @@ _T? _decodeNullable<_T>(
   Object? value,
   _T Function(Object? value) decode,
 ) => value == null ? null : decode(value);
-
-List<_T> _decodeList<_T>(
-  Object? value,
-  _T Function(Object? item) decode,
-) {
-  final raw = value! as List<Object?>;
-  return List<_T>.unmodifiable(
-    List<_T>.generate(raw.length, (i) => decode(raw[i]), growable: false),
-  );
-}
 
 abstract class const _Model<_T extends _Model<_T>>() {
   List<Object?> get _values => const [];

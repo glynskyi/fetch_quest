@@ -66,9 +66,7 @@ final class _Emitter {
     ],
   );
   bool _usesNullableDecoder = false;
-  bool _usesRequiredField = false;
   bool _usesRawJson = false;
-  bool _usesListDecoder = false;
   bool _usesInt = false;
   bool _usesFloat = false;
   bool _nonStandardMember = false;
@@ -151,10 +149,12 @@ Object? _encodeScalar<_T>(
   String scalar,
   String Function() path, {
   required bool rejectNull,
+  void Function(Object?)? validate,
 }) {
   final Object? encoded;
   try {
     encoded = encode(value);
+    if (encoded != null) validate?.call(encoded);
   } catch (cause, stack) {
     $error.throwWithStackTrace(
       fq.ScalarEncodingException(scalar: scalar, path: path(), cause: cause),
@@ -198,16 +198,6 @@ List<_R> _encodeList<_T, _R>(
       );
       _output.writeln('};');
     }
-    if (_usesRequiredField) {
-      _output.writeln(r'''
-Object? _requiredField(Map<String, Object?> data, String key) {
-  final value = data[key];
-  if (value == null && !data.containsKey(key)) {
-    throw FormatException('Missing GraphQL response field "$key".');
-  }
-  return value;
-}''');
-    }
     if (_usesRawJson) {
       _output.writeln('''
 Map<String, Object?> _freezeMap(Map<String, Object?> data) =>
@@ -228,28 +218,18 @@ Object? _freezeJson(Object? value) => switch (value) {
       _output.writeln('  _T Function(Object? value) decode,');
       _output.writeln(') => value == null ? null : decode(value);');
     }
-    if (_usesListDecoder) {
-      _output.writeln();
-      _output.writeln('List<_T> _decodeList<_T>(');
-      _output.writeln('  Object? value,');
-      _output.writeln('  _T Function(Object? item) decode,');
-      // Fill a fixed-size list eagerly before freezing. Feeding a lazy mapped
-      // iterable to List.unmodifiable makes decoding nested lists expensive.
-      _output.writeln(''') {
-  final raw = value! as List<Object?>;
-  return List<_T>.unmodifiable(
-    List<_T>.generate(raw.length, (i) => decode(raw[i]), growable: false),
-  );
-}''');
-    }
     if (_usesScalarDecoder) {
       // Only the JSON argument must be an Object. An extension type returned
       // by the codec need not implement Object.
       _output.writeln();
       _output.writeln('_R _decodeScalar<_T extends Object, _R>(');
       _output.writeln('  Object? value,');
-      _output.writeln('  _R Function(_T value) decode,');
-      _output.writeln(') => decode(value! as _T);');
+      _output.writeln('  _R Function(_T value) decode, {');
+      _output.writeln('  void Function(Object?)? validate,');
+      _output.writeln('}) {');
+      _output.writeln('  validate?.call(value);');
+      _output.writeln('  return decode(value! as _T);');
+      _output.writeln('}');
     }
     // Each class passes itself as _T. A supertype shared by all models would
     // change the type Dart infers for a list of variants or fragment results.
@@ -499,7 +479,7 @@ Object? _freezeJson(Object? value) => switch (value) {
     _output.writeln();
     _output.writeln('  factory fromJson(Map<String, Object?> data) =>');
     _output.writeln(
-      '      switch (data[${_nameLiteral(variants.discriminator)}]) {',
+      '      switch (fq.ResponseDecoder.typeName(data, ${_nameLiteral(variants.discriminator)})) {',
     );
     for (final entry in cases.entries) {
       _output.writeln(
@@ -507,11 +487,7 @@ Object? _freezeJson(Object? value) => switch (value) {
       );
     }
     final data = _enums.values.contains('data') ? r'$data' : 'data';
-    _output.writeln('        String type when type.isNotEmpty =>');
-    _output.writeln('          $unknown.fromJson(type, data),');
-    _output.writeln(
-      "        _ => throw const FormatException('Missing or invalid __typename for $name.'),",
-    );
+    _output.writeln('        final type => $unknown.fromJson(type, data),');
     _output.writeln('      };');
     _output.writeln('}');
     for (final entry in cases.entries) {
@@ -923,7 +899,7 @@ Object? _freezeJson(Object? value) => switch (value) {
         final encode = '${_prefix(scalar.import)}.${scalar.toJsonFunctionName}';
         return checked(
           '_encodeScalar($value, $encode, "$base", () => "$path", '
-          'rejectNull: ${type.isNonNull || scalar.rejectNullEncoding})',
+          'rejectNull: ${type.isNonNull || scalar.rejectNullEncoding}${_validator(scalar)})',
         );
       }
       return '$value${access}_toJson(() => "$path")';
@@ -950,13 +926,20 @@ Object? _freezeJson(Object? value) => switch (value) {
 
   String _decodeField(FieldModel field, String data, [String? resultName]) {
     final key = _nameLiteral(field.key);
-    // Non-null decoders already reject null and missing fields. Only a
-    // nullable, unconditional selection needs a separate presence check.
-    final check = !field.type.isNonNull && !field.conditional;
-    if (check) _usesRequiredField = true;
-    final source = check ? '_requiredField($data, $key)' : '$data[$key]';
-    return _decode(field.type, source, resultName);
+    final decode = _decode(field.type, r'$raw', resultName);
+    final type = baseType(field.type);
+    final options = [
+      if (field.conditional) ', conditional: true',
+      if (_scalars.containsKey(type)) ', scalar: "$type"',
+    ].join();
+    return 'fq.ResponseDecoder.field($data, $key, (\$raw) => $decode$options)';
   }
+
+  String _validator(ScalarMapping scalar) => switch (scalar.wireFormat) {
+    null => '',
+    ScalarWireFormat.hourMinute =>
+      ', validate: ${_prefix('package:fetch_quest/temporal.dart')}.validateTime',
+  };
 
   String _decode(
     TypeNode type,
@@ -976,7 +959,7 @@ Object? _freezeJson(Object? value) => switch (value) {
       final scalar = _scalars[base];
       if (scalar != null && isNonNull) {
         _usesScalarDecoder = true;
-        return '_decodeScalar($value, ${_prefix(scalar.import)}.${scalar.fromJsonFunctionName})';
+        return '_decodeScalar($value, ${_prefix(scalar.import)}.${scalar.fromJsonFunctionName}${_validator(scalar)})';
       }
       if (scalar == null && !_enums.containsKey(base)) {
         final dart = _dartType(type);
@@ -993,10 +976,9 @@ Object? _freezeJson(Object? value) => switch (value) {
       return '_decodeNullable($value, (value) => $decode)';
     }
     if (type is ListTypeNode) {
-      _usesListDecoder = true;
       final local = _namedType(type, resultName) == 'item' ? r'$item' : 'item';
       final decode = _decode(type.type, local, resultName);
-      return '_decodeList($value, ($local) => $decode)';
+      return 'fq.ResponseDecoder.list($value, ($local) => $decode)';
     }
     return switch (type) {
       NamedTypeNode() when resultName != null =>

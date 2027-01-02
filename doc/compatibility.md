@@ -1,11 +1,45 @@
 # Fetch Quest 1.0 compatibility
 
-Use core `^1.0.0` and, for build_runner, `fetch_quest_builder: ^1.0.0`. Both
+Use core `^1.0.1` and, for build_runner, `fetch_quest_builder: ^1.0.0`. Both
 require Flutter 3.50.0 or later with Dart 3.14 or later in the 3.x series.
 Even a CLI-only project resolves dependencies through Flutter. The adapter
 supports `build >=4.0.11 <6.0.0`. We exercise build_runner 2.16.2+1 and
 2.17.2 separately. A project with incompatible builder dependencies can
 still [run the CLI](../README.md#quickstart).
+
+## Upgrade from 1.0.0
+
+Upgrade the runtime to `^1.0.1` first. Builder `1.0.0` already accepts it.
+Existing 1.0.0 generated clients continue to run. Regenerate to use the
+new response diagnostics and commit the new generated sources and lockfile
+together. Libraries shipping those sources must require core `^1.0.1`.
+
+Suppose a subscription selects `shelf { label: title }` and returns
+`{"shelf":[{"label":"A"},{}]}`. The decoder reports `shelf[1].label`.
+If `title` is nullable, a fixture can use `{"label":null}` for the second
+entry. A skipped field may be absent. Preserve the actual server response
+when diagnosing a missing key and confirm its contract before changing it.
+
+```dart
+try {
+  await client.execute(operation);
+} on GraphQLProtocolException catch (error) {
+  if (error.cause case ResponseDecodingException failure) {
+    print(failure.fieldPath); // shelf[1].label
+    print(failure.path);      // [shelf, 1, label]
+  }
+  rethrow;
+}
+```
+
+The same cause is available on stream errors. Direct `decode` and
+`fromJson` calls now throw `ResponseDecodingException` (a `FormatException`)
+for field failures, including failed casts. Its `missing` flag distinguishes
+an absent key from an invalid value. Treat `cause` and `rawResult` as private.
+A cache-first read can repair a sparse entry with one network fetch. A
+malformed network result must fail before the cache write. Close the client
+on sign-out to suppress queued events. See [cache policies](cache.md#choose-a-policy)
+and the [session switch example](../example/session_switch.dart).
 
 ## Upgrade from 0.0.31
 

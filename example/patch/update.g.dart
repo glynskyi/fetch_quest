@@ -39,7 +39,7 @@ final class const UpdateShowsData({
 
   factory fromJson(Map<String, Object?> data) =>
       UpdateShowsData(
-        updateShows: _decodeList(data["updateShows"], (item) => UpdateShowsDataUpdateShows.fromJson(item! as Map<String, Object?>)),
+        updateShows: fq.ResponseDecoder.field(data, "updateShows", ($raw) => fq.ResponseDecoder.list($raw, (item) => UpdateShowsDataUpdateShows.fromJson(item! as Map<String, Object?>))),
       );
 }
 
@@ -52,8 +52,8 @@ final class const UpdateShowsDataUpdateShows({
 
   factory fromJson(Map<String, Object?> data) =>
       UpdateShowsDataUpdateShows(
-        id: data["id"]! as String,
-        capacity: _decodeNullable(_requiredField(data, "capacity"), (value) => _decodeScalar(value, _scalar1.readSeats)),
+        id: fq.ResponseDecoder.field(data, "id", ($raw) => $raw! as String),
+        capacity: fq.ResponseDecoder.field(data, "capacity", ($raw) => _decodeNullable($raw, (value) => _decodeScalar(value, _scalar1.readSeats)), scalar: "SeatCount"),
       );
 }
 
@@ -77,10 +77,12 @@ Object? _encodeScalar<_T>(
   String scalar,
   String Function() path, {
   required bool rejectNull,
+  void Function(Object?)? validate,
 }) {
   final Object? encoded;
   try {
     encoded = encode(value);
+    if (encoded != null) validate?.call(encoded);
   } catch (cause, stack) {
     Error.throwWithStackTrace(
       fq.ScalarEncodingException(scalar: scalar, path: path(), cause: cause),
@@ -96,33 +98,20 @@ List<_R> _encodeList<_T, _R>(
   List<_T> values,
   _R Function(_T item, int index) encode,
 ) => [for (var i = 0; i < values.length; i++) encode(values[i], i)];
-Object? _requiredField(Map<String, Object?> data, String key) {
-  final value = data[key];
-  if (value == null && !data.containsKey(key)) {
-    throw FormatException('Missing GraphQL response field "$key".');
-  }
-  return value;
-}
 
 _T? _decodeNullable<_T>(
   Object? value,
   _T Function(Object? value) decode,
 ) => value == null ? null : decode(value);
 
-List<_T> _decodeList<_T>(
-  Object? value,
-  _T Function(Object? item) decode,
-) {
-  final raw = value! as List<Object?>;
-  return List<_T>.unmodifiable(
-    List<_T>.generate(raw.length, (i) => decode(raw[i]), growable: false),
-  );
-}
-
 _R _decodeScalar<_T extends Object, _R>(
   Object? value,
-  _R Function(_T value) decode,
-) => decode(value! as _T);
+  _R Function(_T value) decode, {
+  void Function(Object?)? validate,
+}) {
+  validate?.call(value);
+  return decode(value! as _T);
+}
 
 abstract class const _Model<_T extends _Model<_T>>() {
   List<Object?> get _values => const [];

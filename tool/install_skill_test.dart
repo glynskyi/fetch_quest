@@ -12,6 +12,26 @@ void main() {
     addTearDown(() => project.deleteSync(recursive: true));
   });
 
+  test('README pins a project-only prompt for each agent before the CLI', () {
+    final readme = File('README.md')
+        .readAsStringSync()
+        .replaceAll('\r\n', '\n');
+    final version = RegExp(
+      r'^version: (\S+)',
+      multiLine: true,
+    ).firstMatch(File('pubspec.yaml').readAsStringSync())![1];
+    expect(readme, contains('**Already using a GraphQL client?**'));
+    final intro = readme.split('**Already using a GraphQL client?**').first;
+    final prompt = RegExp(r'```text\n([\s\S]*?)```').firstMatch(intro)![1]!;
+    expect(prompt, contains('tag v$version'));
+    expect(prompt, contains('https://github.com/glynskyi/fetch_quest.git'));
+    expect(prompt, contains('skills/fetch-quest/SKILL.md'));
+    for (final agent in ['codex', 'claude']) {
+      expect(prompt, contains('dart tool/install_skill.dart $agent "\$APP"'));
+    }
+    expect(prompt, isNot(contains('--user')));
+  });
+
   ProcessResult install(String agent, {bool user = false}) {
     return Process.runSync(
       Platform.resolvedExecutable,

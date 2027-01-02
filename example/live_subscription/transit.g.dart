@@ -35,7 +35,7 @@ final class const WatchLinesData({
 
   factory fromJson(Map<String, Object?> data) =>
       WatchLinesData(
-        vehicles: _decodeNullable(_requiredField(data, "vehicles"), (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => WatchLinesDataVehicles.fromJson(value! as Map<String, Object?>)))),
+        vehicles: fq.ResponseDecoder.field(data, "vehicles", ($raw) => _decodeNullable($raw, (value) => fq.ResponseDecoder.list(value, (item) => _decodeNullable(item, (value) => WatchLinesDataVehicles.fromJson(value! as Map<String, Object?>))))),
       );
 }
 
@@ -47,7 +47,7 @@ final class const WatchLinesDataVehicles({
 
   factory fromJson(Map<String, Object?> data) =>
       WatchLinesDataVehicles(
-        line: _decodeNullable(_requiredField(data, "line"), (value) => WatchLinesDataVehiclesLine.fromJson(value! as Map<String, Object?>)),
+        line: fq.ResponseDecoder.field(data, "line", ($raw) => _decodeNullable($raw, (value) => WatchLinesDataVehiclesLine.fromJson(value! as Map<String, Object?>))),
       );
 }
 
@@ -59,7 +59,7 @@ final class const WatchLinesDataVehiclesLine({
 
   factory fromJson(Map<String, Object?> data) =>
       WatchLinesDataVehiclesLine(
-        publicCode: _requiredField(data, "publicCode") as String?,
+        publicCode: fq.ResponseDecoder.field(data, "publicCode", ($raw) => $raw as String?),
       );
 }
 
@@ -84,28 +84,11 @@ double _checkedFloat(Object? value) => switch (value) {
   num n when n.isFinite => n.toDouble(),
   _ => throw const FormatException('Expected a finite GraphQL Float.'),
 };
-Object? _requiredField(Map<String, Object?> data, String key) {
-  final value = data[key];
-  if (value == null && !data.containsKey(key)) {
-    throw FormatException('Missing GraphQL response field "$key".');
-  }
-  return value;
-}
 
 _T? _decodeNullable<_T>(
   Object? value,
   _T Function(Object? value) decode,
 ) => value == null ? null : decode(value);
-
-List<_T> _decodeList<_T>(
-  Object? value,
-  _T Function(Object? item) decode,
-) {
-  final raw = value! as List<Object?>;
-  return List<_T>.unmodifiable(
-    List<_T>.generate(raw.length, (i) => decode(raw[i]), growable: false),
-  );
-}
 
 abstract class const _Model<_T extends _Model<_T>>() {
   List<Object?> get _values => const [];

@@ -36,7 +36,7 @@ final class const CachedBookData({
 
   factory fromJson(Map<String, Object?> data) =>
       CachedBookData(
-        book: _decodeNullable(_requiredField(data, "book"), (value) => CachedBookDataBook.fromJson(value! as Map<String, Object?>)),
+        book: fq.ResponseDecoder.field(data, "book", ($raw) => _decodeNullable($raw, (value) => CachedBookDataBook.fromJson(value! as Map<String, Object?>))),
       );
 }
 
@@ -49,8 +49,8 @@ final class const CachedBookDataBook({
 
   factory fromJson(Map<String, Object?> data) =>
       CachedBookDataBook(
-        label: data["label"]! as String,
-        status: Status.fromJson(data["status"]),
+        label: fq.ResponseDecoder.field(data, "label", ($raw) => $raw! as String),
+        status: fq.ResponseDecoder.field(data, "status", ($raw) => Status.fromJson($raw)),
       );
 }
 
@@ -84,7 +84,7 @@ final class const PublishBookData({
 
   factory fromJson(Map<String, Object?> data) =>
       PublishBookData(
-        editBook: PublishBookDataEditBook.fromJson(data["editBook"]! as Map<String, Object?>),
+        editBook: fq.ResponseDecoder.field(data, "editBook", ($raw) => PublishBookDataEditBook.fromJson($raw! as Map<String, Object?>)),
       );
 }
 
@@ -96,7 +96,7 @@ final class const PublishBookDataEditBook({
 
   factory fromJson(Map<String, Object?> data) =>
       PublishBookDataEditBook(
-        status: Status.fromJson(data["status"]),
+        status: fq.ResponseDecoder.field(data, "status", ($raw) => Status.fromJson($raw)),
       );
 }
 
@@ -111,13 +111,6 @@ enum Status(final String value) {
     "PUBLISHED" => PUBLISHED,
     _ => throw FormatException('Unknown Status value: $value'),
   };
-}
-Object? _requiredField(Map<String, Object?> data, String key) {
-  final value = data[key];
-  if (value == null && !data.containsKey(key)) {
-    throw FormatException('Missing GraphQL response field "$key".');
-  }
-  return value;
 }
 
 _T? _decodeNullable<_T>(

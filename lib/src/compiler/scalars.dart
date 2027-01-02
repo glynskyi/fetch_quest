@@ -3,6 +3,12 @@ import 'package:source_span/source_span.dart';
 import '../validation_failure.dart';
 import 'diagnostics.dart';
 
+/// Additional validation for the JSON exchanged with a custom scalar codec.
+enum ScalarWireFormat {
+  /// A 24-hour time from `00:00` through `23:59` with two digits per field.
+  hourMinute,
+}
+
 /// Maps one custom GraphQL scalar to a non-nullable Dart [type].
 ///
 /// [import] exports both conversion functions. The decoder takes one JSON
@@ -23,6 +29,9 @@ final class const ScalarMapping({
   /// Non-null positions always reject null results. Omitted values and
   /// explicit null inputs bypass the encoder regardless of this setting.
   final bool rejectNullEncoding = false,
+
+  /// Check non-null JSON values before decoding and after encoding.
+  final ScalarWireFormat? wireFormat,
 }) {
   /// The resolved import URI for [type].
   String get typeLibrary =>
@@ -42,6 +51,7 @@ final class YamlScalarMapping({
   required super.fromJsonFunctionName,
   required super.toJsonFunctionName,
   required super.rejectNullEncoding,
+  required super.wireFormat,
 }) extends ScalarMapping;
 
 extension ScalarLocations on Map<String, ScalarMapping> {

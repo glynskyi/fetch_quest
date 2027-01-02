@@ -267,6 +267,34 @@ scalars:
       expect(added['cacheAudit']['riskCount'], 0);
       expect(added['cacheAudit']['disabledCount'], 2);
       expect(added['operationHashes'], isNot(guarded['operationHashes']));
+
+      // Reviewing one embedded union member must not suppress the other.
+      final partial = await check(
+        [
+          ...gates,
+          '--add-cache-keys',
+          '--cache-key',
+          'Book=',
+          '--allow-disabled-cache-key',
+          'Preview',
+        ],
+        direct: true,
+        code: 1,
+      );
+      expect(partial['status'], 'disabledCacheKey');
+      expect(partial['cacheAudit']['unreviewedTypes'], ['Book']);
+      final reviewed = await check([
+        ...gates,
+        '--add-cache-keys',
+        '--cache-key',
+        'Book=',
+        '--allow-disabled-cache-key',
+        'Preview',
+        '--allow-disabled-cache-key',
+        'Book',
+      ], direct: true);
+      expect(reviewed['operationHashes'], partial['operationHashes']);
+      expect(reviewed['operationHashes'], isNot(added['operationHashes']));
     },
   );
 }

@@ -40,7 +40,7 @@ final class const EditBookData({
 
   factory fromJson(Map<String, Object?> data) =>
       EditBookData(
-        editBook: EditBookDataEditBook.fromJson(data["editBook"]! as Map<String, Object?>),
+        editBook: fq.ResponseDecoder.field(data, "editBook", ($raw) => EditBookDataEditBook.fromJson($raw! as Map<String, Object?>)),
       );
 }
 
@@ -56,11 +56,11 @@ final class const EditBookDataEditBook({
 
   factory fromJson(Map<String, Object?> data) =>
       EditBookDataEditBook(
-        id: data["id"]! as String,
-        revision: _decodeNullable(_requiredField(data, "revision"), _checkedInt),
-        label: data["label"]! as String,
-        subtitle: _requiredField(data, "subtitle") as String?,
-        status: Status.fromJson(data["status"]),
+        id: fq.ResponseDecoder.field(data, "id", ($raw) => $raw! as String),
+        revision: fq.ResponseDecoder.field(data, "revision", ($raw) => _decodeNullable($raw, _checkedInt)),
+        label: fq.ResponseDecoder.field(data, "label", ($raw) => $raw! as String),
+        subtitle: fq.ResponseDecoder.field(data, "subtitle", ($raw) => $raw as String?),
+        status: fq.ResponseDecoder.field(data, "status", ($raw) => Status.fromJson($raw)),
       );
 }
 
@@ -96,7 +96,7 @@ final class const GetBookData({
 
   factory fromJson(Map<String, Object?> data) =>
       GetBookData(
-        book: _decodeNullable(_requiredField(data, "book"), (value) => GetBookDataBook.fromJson(value! as Map<String, Object?>)),
+        book: fq.ResponseDecoder.field(data, "book", ($raw) => _decodeNullable($raw, (value) => GetBookDataBook.fromJson(value! as Map<String, Object?>))),
       );
 }
 
@@ -113,12 +113,12 @@ final class const GetBookDataBook({
 
   factory fromJson(Map<String, Object?> data) =>
       GetBookDataBook(
-        id: data["id"]! as String,
-        revision: _decodeNullable(_requiredField(data, "revision"), _checkedInt),
-        label: data["label"]! as String,
-        subtitle: _requiredField(data, "subtitle") as String?,
-        status: Status.fromJson(data["status"]),
-        authors: _decodeList(data["authors"], (item) => GetBookDataBookAuthors.fromJson(item! as Map<String, Object?>)),
+        id: fq.ResponseDecoder.field(data, "id", ($raw) => $raw! as String),
+        revision: fq.ResponseDecoder.field(data, "revision", ($raw) => _decodeNullable($raw, _checkedInt)),
+        label: fq.ResponseDecoder.field(data, "label", ($raw) => $raw! as String),
+        subtitle: fq.ResponseDecoder.field(data, "subtitle", ($raw) => $raw as String?),
+        status: fq.ResponseDecoder.field(data, "status", ($raw) => Status.fromJson($raw)),
+        authors: fq.ResponseDecoder.field(data, "authors", ($raw) => fq.ResponseDecoder.list($raw, (item) => GetBookDataBookAuthors.fromJson(item! as Map<String, Object?>))),
       );
 }
 
@@ -130,7 +130,7 @@ final class const GetBookDataBookAuthors({
 
   factory fromJson(Map<String, Object?> data) =>
       GetBookDataBookAuthors(
-        name: data["name"]! as String,
+        name: fq.ResponseDecoder.field(data, "name", ($raw) => $raw! as String),
       );
 }
 
@@ -178,28 +178,11 @@ int _checkedInt(Object? value) => switch (value) {
   double n when n >= -2147483648 && n <= 2147483647 && n == n.truncateToDouble() => n.toInt(),
   _ => throw const FormatException('Expected a signed 32-bit GraphQL Int.'),
 };
-Object? _requiredField(Map<String, Object?> data, String key) {
-  final value = data[key];
-  if (value == null && !data.containsKey(key)) {
-    throw FormatException('Missing GraphQL response field "$key".');
-  }
-  return value;
-}
 
 _T? _decodeNullable<_T>(
   Object? value,
   _T Function(Object? value) decode,
 ) => value == null ? null : decode(value);
-
-List<_T> _decodeList<_T>(
-  Object? value,
-  _T Function(Object? item) decode,
-) {
-  final raw = value! as List<Object?>;
-  return List<_T>.unmodifiable(
-    List<_T>.generate(raw.length, (i) => decode(raw[i]), growable: false),
-  );
-}
 
 abstract class const _Model<_T extends _Model<_T>>() {
   List<Object?> get _values => const [];

@@ -1,6 +1,6 @@
 # Validate, configure and run Fetch Quest
 
-Tested with [core 1.0.0](https://pub.dev/packages/fetch_quest/versions/1.0.0) and [builder 1.0.0](https://pub.dev/packages/fetch_quest_builder/versions/1.0.0). These releases require Flutter ≥3.50.0 and Dart ^3.14.0, including CLI-only use. Check the target releases' pubspecs and changelogs for newer requirements. Report a solver conflict before proposing an SDK or dependency upgrade. For a requested future release, verify publication and builder compatibility first.
+Tested with [core 1.0.1](https://pub.dev/packages/fetch_quest/versions/1.0.1) and [builder 1.0.0](https://pub.dev/packages/fetch_quest_builder/versions/1.0.0). These releases require Flutter ≥3.50.0 and Dart ^3.14.0, including CLI-only use. Check the target releases' pubspecs and changelogs for newer requirements. Report a solver conflict before proposing an SDK or dependency upgrade. For a requested future release, verify publication and builder compatibility first.
 
 ## Start with the project's files
 
@@ -102,6 +102,8 @@ Omit the runner command for CLI-only consumers. To test the check in an isolated
 | Custom scalar | Add `scalars: lib/scalars.yaml` to the manifest. Map the scalar to a Dart type and public top-level codec functions. Imports resolve from the generated library. Validate actual format, ranges, timezone policy and null behavior with boundary tests. |
 | Normalized cache | Run `dart run fetch_quest validate --config lib/api.fetch_quest.yaml --cache-operations --json`. Match the store's key policy first. Opting into `add_cache_keys: true` changes sent documents, which can invalidate persisted operation hashes. Test the actual readers and writers as described in [migration](migrate.md). |
 | CI policies | Audit with `--audit-scalars` and `--audit-cache`. Enable `--fail-on-scalar-risk`, `--fail-on-cache-risk`, `--fail-on-cache-advice` and `--fail-on-deprecated-cache-key` as appropriate. Disabled IDs may pass every check while an existing reader misses. |
+
+With core 1.0.1 or later, consider `wireFormat: HH:mm` for an existing time codec only when the server requires that exact format. A null result requires its own `rejectNullEncoding` policy. Run `dart run fetch_quest check-cache --json` followed by the paths of all manifests sharing a store and inspect `comparedTypes` as well as `issues`. After regeneration, use `ResponseDecodingException.fieldPath` to locate a failing response, including aliases and list indices. Keep raw values and nested causes private.
 
 For an ISO-8601 `Instant` scalar, a mapping in `lib/scalars.yaml` can look like this. Adapt the codec to the server's actual format.
 

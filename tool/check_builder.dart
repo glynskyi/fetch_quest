@@ -194,10 +194,9 @@ scalars: lib/$config.yaml
   // Restore the 0.0.7 Int decoder without changing inputs or clearing the
   // incremental build graph. That release used a cast and no range helper.
   final previous = cold
-      .replaceFirst('_checkedInt(data["pages"])', 'data["pages"]! as int')
+      .replaceFirst(r'_checkedInt($raw)', r'$raw! as int')
       .replaceFirst(RegExp(r'\nint _checkedInt\([^}]+\};\n'), '');
-  if (!previous.contains('data["pages"]! as int') ||
-      previous.contains('_checkedInt')) {
+  if (!previous.contains(r'$raw! as int') || previous.contains('_checkedInt')) {
     throw StateError('Could not reconstruct the 0.0.7 Int decoder');
   }
   for (final (scenario, stale, reason) in [

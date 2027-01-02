@@ -35,7 +35,7 @@ final class const GetBookData({
 
   factory fromJson(Map<String, Object?> data) =>
       GetBookData(
-        book: _decodeNullable(_requiredField(data, "book"), (value) => GetBookDataBook.fromJson(value! as Map<String, Object?>)),
+        book: fq.ResponseDecoder.field(data, "book", ($raw) => _decodeNullable($raw, (value) => GetBookDataBook.fromJson(value! as Map<String, Object?>))),
       );
 }
 
@@ -47,7 +47,7 @@ final class const GetBookDataBook({
 
   factory fromJson(Map<String, Object?> data) =>
       GetBookDataBook(
-        title: data["title"]! as String,
+        title: fq.ResponseDecoder.field(data, "title", ($raw) => $raw! as String),
       );
 }
 
@@ -71,13 +71,6 @@ final class const BookKeyIsbn(final String value) extends BookKey {
 
   @override
   Map<String, Object?> toJson() => {"isbn": value};
-}
-Object? _requiredField(Map<String, Object?> data, String key) {
-  final value = data[key];
-  if (value == null && !data.containsKey(key)) {
-    throw FormatException('Missing GraphQL response field "$key".');
-  }
-  return value;
 }
 
 _T? _decodeNullable<_T>(

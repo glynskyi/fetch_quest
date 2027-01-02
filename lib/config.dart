@@ -229,6 +229,7 @@ final class FetchQuestProject {
   /// [onCacheRisk] reports missing cache fields in the executable documents.
   /// [onCacheKeyAdvice] reports missing custom scalar IDs as in [validateSources].
   /// [onCacheKeyUsage] reports key declarations and policies as in [validateSources].
+  /// [onCacheObject] includes nested objects that have no declared key.
   /// [onCacheKeyCoverage] reports their selection at each response path.
   /// [onCacheKeyOrigin], [onOperationDocument] and [onOperationError] follow
   /// the same reporting rules as [validateSources].
@@ -237,6 +238,7 @@ final class FetchQuestProject {
     void Function(ScalarEncodingRisk risk)? onScalarRisk,
     void Function(CacheSelectionRisk risk)? onCacheRisk,
     void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
+    void Function(CacheObject object)? onCacheObject,
     void Function(CacheKeyUsage usage)? onCacheKeyUsage,
     void Function(CacheKeyCoverage coverage)? onCacheKeyCoverage,
     void Function(CacheKeyCoverage coverage, CacheKeyOrigin origin)?
@@ -248,6 +250,7 @@ final class FetchQuestProject {
     onScalarRisk: onScalarRisk,
     onCacheRisk: onCacheRisk,
     onCacheKeyAdvice: onCacheKeyAdvice,
+    onCacheObject: onCacheObject,
     onCacheKeyUsage: onCacheKeyUsage,
     onCacheKeyCoverage: onCacheKeyCoverage,
     onCacheKeyOrigin: onCacheKeyOrigin,
@@ -357,6 +360,7 @@ Map<String, ScalarMapping> parseScalarMappings(
       'fromJsonFunctionName',
       'toJsonFunctionName',
       'rejectNullEncoding',
+      'wireFormat',
     };
     for (final keyNode in props.nodes.keys.cast<YamlNode>()) {
       final key = keyNode.value;
@@ -386,6 +390,14 @@ Map<String, ScalarMapping> parseScalarMappings(
       typeImport: props.containsKey('typeImport') ? read('typeImport') : null,
       fromJsonFunctionName: read('fromJsonFunctionName'),
       toJsonFunctionName: read('toJsonFunctionName'),
+      wireFormat: switch (props['wireFormat']) {
+        null when !props.containsKey('wireFormat') => null,
+        'HH:mm' => ScalarWireFormat.hourMinute,
+        _ => fail(
+          'Expected HH:mm for scalars.$name.wireFormat.',
+          settings['wireFormat'],
+        ),
+      },
       rejectNullEncoding: switch (props['rejectNullEncoding']) {
         null when !props.containsKey('rejectNullEncoding') => false,
         final bool enabled => enabled,

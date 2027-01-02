@@ -2,7 +2,7 @@
 
 Ask your agent to try validation, set up a first query or switch one operation while keeping the existing client. The [skill](../skills/fetch-quest/SKILL.md) contains instructions and examples. Installing it adds no Dart packages, hooks, background services or credentials.
 
-**Fetch Quest 1.0.** The examples target core and builder 1.0.0. The agent checks the versions in your app. Installing a skill never changes the app's dependency constraints.
+**Fetch Quest 1.0.** The examples target core 1.0.1 and builder 1.0.0. The agent checks the versions in your app. Installing a skill never changes the app's dependency constraints.
 
 ## Install in one project
 

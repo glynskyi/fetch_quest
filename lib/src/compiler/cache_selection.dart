@@ -1,5 +1,17 @@
 part of 'compiler.dart';
 
+/// A concrete nested object reached through a response path. This includes
+/// union members and types without any eligible or configured ID.
+///
+/// [CacheKeyUsage] records for a given `type` and `path` identify its keys.
+/// `path` starts with the operation name and preserves aliases.
+typedef CacheObject = ({
+  String operation,
+  String kind,
+  String path,
+  String type,
+});
+
 /// A key that is not guaranteed in a wire response.
 ///
 /// `path` starts with the operation and follows response names, including
@@ -99,6 +111,7 @@ final class _CachePolicy {
     required this.add,
     required this.checkKeys,
     required this.advise,
+    required this.trackObjects,
     required this.trackUsage,
     required this.trackCoverage,
     required this.trackOrigin,
@@ -133,6 +146,8 @@ final class _CachePolicy {
   final bool add;
   final bool checkKeys;
   final bool advise;
+  final bool trackObjects;
+  final objects = <CacheObject>{};
   final bool trackUsage;
   final bool trackCoverage;
   final bool trackOrigin;
@@ -437,6 +452,20 @@ extension on _OperationCompiler {
 
     final members = schema.sortedPossibleTypes(type);
     _chargeCache(members.length);
+    if (policy.trackObjects) {
+      for (final member in members) {
+        if (policy.objects.add((
+          operation: _operation,
+          kind: _kind,
+          path: path,
+          type: member,
+        ))) {
+          policy.chargeText(
+            _operation.length + _kind.length + path.length + member.length,
+          );
+        }
+      }
+    }
     if (policy.trackUsage) {
       for (final member in members) {
         _recordKeyUsage(member, path);

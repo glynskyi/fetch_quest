@@ -20,6 +20,7 @@ Program compile(
   Map<String, List<String>> cacheKeys = const {},
   void Function(CacheSelectionRisk risk)? onCacheRisk,
   void Function(CacheKeyAdvice advice)? onCacheKeyAdvice,
+  void Function(CacheObject object)? onCacheObject,
   void Function(CacheKeyUsage usage)? onCacheKeyUsage,
   void Function(CacheKeyCoverage coverage)? onCacheKeyCoverage,
   void Function(CacheKeyCoverage coverage, CacheKeyOrigin origin)?
@@ -50,7 +51,11 @@ Program compile(
   final checkKeys = addCacheKeys || onCacheRisk != null;
   final trackCoverage = onCacheKeyCoverage != null || onCacheKeyOrigin != null;
   final trackUsage = onCacheKeyUsage != null || trackCoverage;
-  final inspectCache = checkKeys || onCacheKeyAdvice != null || trackUsage;
+  final inspectCache =
+      onCacheObject != null ||
+      checkKeys ||
+      onCacheKeyAdvice != null ||
+      trackUsage;
   final cache = inspectCache || cacheKeys.isNotEmpty
       ? _CachePolicy(
           schema,
@@ -58,6 +63,7 @@ Program compile(
           add: addCacheKeys,
           checkKeys: checkKeys,
           advise: onCacheKeyAdvice != null,
+          trackObjects: onCacheObject != null,
           trackUsage: trackUsage,
           trackCoverage: trackCoverage,
           trackOrigin: onCacheKeyOrigin != null,
@@ -128,6 +134,11 @@ Program compile(
   for (final fragment in fragments) {
     if (!usedFragments.contains(fragment.name.value)) {
       fail('Unused fragment "${fragment.name.value}".', at: fragment.name);
+    }
+  }
+  if (onCacheObject != null) {
+    for (final object in cache!.objects) {
+      onCacheObject(object);
     }
   }
   if (onCacheKeyUsage != null) {

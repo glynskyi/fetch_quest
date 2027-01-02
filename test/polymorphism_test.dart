@@ -89,7 +89,11 @@ void main() {
   test('unknown implementations validate common fields eagerly', () {
     expect(
       () => WatchCatalogDataUpdated.fromJson({'__typename': 'Magazine'}),
-      throwsA(isA<TypeError>()),
+      throwsA(
+        isA<ResponseDecodingException>()
+            .having((e) => e.fieldPath, 'path', 'id')
+            .having((e) => e.missing, 'missing', isTrue),
+      ),
     );
   });
 

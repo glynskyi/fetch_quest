@@ -6,9 +6,9 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
-const _baseline = '0.0.31';
+const _baseline = '1.0.0';
 const _digest =
-    '0d4826d4756d1e9bbc2b8e9db69ee34ce76f0008b86c34051fdbb39c4b63787f';
+    'fea222078a2a1dadbe54711d90b0c77ec15e53306335af6e62bbf2eabe2ce506';
 
 void main(List<String> args) {
   if (args.any((arg) => arg != '--offline' && arg != '--hosted')) {

@@ -123,6 +123,35 @@ void main() {
     }
   });
 
+  test('explains invalid times without quoting inputs', () {
+    for (final (input, message) in [
+      ('9:00', 'two digits'),
+      ('24:00', '00 to 23'),
+      ('09:60', '00 to 59'),
+    ]) {
+      expect(
+        () => readTime(input),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'reason',
+            allOf(contains(message), isNot(contains(input))),
+          ),
+        ),
+      );
+    }
+    expect(
+      () => writeTime(const Duration(seconds: 1)),
+      throwsA(
+        isA<ArgumentError>().having(
+          (e) => e.message,
+          'reason',
+          contains('whole'),
+        ),
+      ),
+    );
+  });
+
   group('generated timetable client', () {
     final day = DateTime.utc(2040, 2, 29);
     final query = NextDeparture(day: day, after: const Duration(hours: 9));
@@ -220,7 +249,33 @@ void main() {
             'day',
             day,
           ),
-          emitsError(invalidResponse),
+          emitsError(
+            invalidResponse
+                .having(
+                  (e) => e.message,
+                  'message',
+                  allOf(
+                    contains('departureChanged.time'),
+                    contains('00 to 23'),
+                    isNot(contains('25:61')),
+                  ),
+                )
+                .having(
+                  (e) => e.cause,
+                  'cause',
+                  isA<ResponseDecodingException>()
+                      .having((e) => e.scalar, 'scalar', 'Time')
+                      .having((e) => e.path, 'path', [
+                        'departureChanged',
+                        'time',
+                      ])
+                      .having(
+                        (e) => e.cause,
+                        'original',
+                        isA<FormatException>(),
+                      ),
+                ),
+          ),
           emitsDone,
         ]),
       );

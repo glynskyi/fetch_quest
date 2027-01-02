@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../time_issue.dart';
 import 'equality.dart';
 import 'transport_cause.dart' if (dart.library.io) 'transport_cause_io.dart';
 
@@ -312,15 +313,12 @@ final class GraphQLTransportException implements Exception {
 /// and field path without formatting the input value or original exception.
 final class ScalarEncodingException extends FormatException {
   /// Reports a thrown encoder error or an unexpected null result.
-  ScalarEncodingException({
-    required this.scalar,
-    required this.path,
-    this.cause,
-  }) : super(
-         cause == null
-             ? 'Scalar $scalar encoded as null at $path.'
-             : 'Failed to encode scalar $scalar at $path.',
-       );
+  ScalarEncodingException({required this.scalar, required this.path, this.cause})
+    : super(
+        cause == null
+            ? 'Scalar $scalar encoded as null at $path.'
+            : 'Failed to encode scalar $scalar at $path.${timeIssueDetail(cause)}',
+      );
 
   /// The custom GraphQL scalar name.
   final String scalar;

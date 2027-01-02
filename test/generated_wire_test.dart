@@ -2,6 +2,7 @@
 // on the VM, JavaScript and Wasm.
 import 'dart:convert';
 
+import 'package:fetch_quest/fetch_quest.dart';
 import 'package:test/test.dart';
 
 import '../example/books.g.dart';
@@ -26,6 +27,59 @@ int? _revision(Object? value) => _query
     .revision;
 
 void main() {
+  test('diagnostics retain the response alias and the failing list index', () {
+    const book = {..._book, 'revision': 1};
+    for (final (field, value, path, missing) in [
+      ('label', 42, 'book.label', false),
+      (
+        'authors',
+        [
+          <String, Object?>{'name': 'ok'},
+          <String, Object?>{},
+        ],
+        'book.authors[1].name',
+        true,
+      ),
+      ('authors', [null], 'book.authors[0]', false),
+      (
+        'authors',
+        [
+          <String, Object?>{'name': null},
+        ],
+        'book.authors[0].name',
+        false,
+      ),
+    ]) {
+      expect(
+        () => _query.decode({
+          'book': {...book, field: value},
+        }),
+        throwsA(
+          isA<ResponseDecodingException>()
+              .having((e) => e.fieldPath, 'path', path)
+              .having((e) => e.missing, 'missing', missing)
+              .having((e) => e.message, 'message', contains(path)),
+        ),
+      );
+    }
+  });
+
+  test('errors at an abstract type include the discriminator exactly once', () {
+    try {
+      const Search(details: false).decode({
+        'search': [
+          {'__typename': 'Unknown'},
+          {'__typename': 12345},
+        ],
+      });
+      fail('Accepted a non-string discriminator');
+    } on ResponseDecodingException catch (error) {
+      expect(error.path, ['search', 1, '__typename']);
+      expect(error.path.clear, throwsUnsupportedError);
+      expect(error.toString(), isNot(contains('12345')));
+    }
+  });
+
   test('Int accepts integral JSON numbers within the signed 32-bit range', () {
     for (final (token, expected) in const [
       ('1', 1),
