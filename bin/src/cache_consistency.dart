@@ -12,6 +12,7 @@ Future<int> checkCache(
   List<String> manifests,
   Future<FetchQuestProject> Function(String) load, {
   required bool json,
+  required List<String> expectedTypes,
 }) async {
   final byType = SplayTreeMap<String, List<_Selection>>();
   for (final (index, manifest) in manifests.indexed) {
@@ -71,13 +72,13 @@ Future<int> checkCache(
   }
 
   final issues = <Map<String, Object>>[];
-  var compared = 0;
+  final compared = <String>[];
   for (final MapEntry(key: type, value: rows) in byType.entries) {
     if (!rows.any((s) => s.reader) || !rows.any((s) => !s.reader)) continue;
     // Unkeyed on both sides means embedded. A selected and an automatically
     // inserted key are equivalent. Sort composite keys by field name.
     if (!rows.any((s) => s.fields.isNotEmpty)) continue;
-    compared++;
+    compared.add(type);
     final keys = rows.first.signature;
     final different = rows.any((s) => s.signature != keys);
     final incomplete = rows.any((s) => s.missing.isNotEmpty);
@@ -104,23 +105,34 @@ Future<int> checkCache(
       }
     }
   }
+  final missing = expectedTypes.toSet().difference(compared.toSet()).toList()
+    ..sort();
+  final ok = issues.isEmpty && missing.isEmpty;
   if (json) {
     stdout.writeln(
       jsonEncode({
         'version': 1,
-        'ok': issues.isEmpty,
-        'comparedTypes': compared,
+        'ok': ok,
+        'comparedTypes': compared.length,
+        'comparedTypeNames': compared,
+        'missingExpectedTypes': missing,
         'issues': issues,
       }),
     );
   } else {
+    for (final name in missing) {
+      stderr.writeln(
+        'Expected shared cache type $name was not compared. '
+        'Check its reader, writer and key policy.',
+      );
+    }
     stdout.writeln(
-      'Compared $compared shared keyed types. '
+      'Compared ${compared.length} shared keyed types. '
       '${issues.length} inconsistent. Queries are readers. '
       'Mutations and subscriptions are writers.',
     );
   }
-  return issues.isEmpty ? 0 : 1;
+  return ok ? 0 : 1;
 }
 
 final class _Selection(this.manifest, this.object) {

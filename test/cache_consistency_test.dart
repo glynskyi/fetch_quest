@@ -74,6 +74,8 @@ cache_keys: $keys
         'version': 1,
         'ok': true,
         'comparedTypes': 1,
+        'comparedTypeNames': ['Book'],
+        'missingExpectedTypes': <String>[],
         'issues': <Object>[],
       });
       project('read', _reader, keys: '{Book: [year, isbn]}');
@@ -141,6 +143,66 @@ cache_keys: $keys
     project('read', read, keys: '{Book: [], Author: []}');
     expect((await check(0))['comparedTypes'], 0);
   });
+
+  test(
+    'expected types detect a disappearing key even at the same count',
+    () async {
+      Future<Map<String, dynamic>> requireBook(int status) async {
+        final result = await cli(dir, [
+          'check-cache',
+          '--expect-type',
+          'Book',
+          '--expect-type',
+          'Book',
+          '--json',
+          'read.fetch_quest.yaml',
+          'write.fetch_quest.yaml',
+        ]);
+        expect(
+          result.exitCode,
+          status,
+          reason: '${result.stdout} ${result.stderr}',
+        );
+        return jsonDecode(result.stdout as String) as Map<String, dynamic>;
+      }
+
+      expect((await requireBook(0))['comparedTypeNames'], ['Book']);
+      project('read', 'query Q { search { __typename } }', keys: '{Book: []}');
+      project(
+        'write',
+        'mutation M { saveHit { __typename } }',
+        keys: '{Book: []}',
+      );
+      expect(await requireBook(1), {
+        'version': 1,
+        'ok': false,
+        'comparedTypes': 1,
+        'comparedTypeNames': ['Author'],
+        'missingExpectedTypes': ['Book'],
+        'issues': <Object>[],
+      });
+      final result = await cli(dir, [
+        'check-cache',
+        '--expect-type',
+        'Unknown',
+        '--expect-type',
+        'Author',
+        'read.fetch_quest.yaml',
+      ]);
+      expect(result.exitCode, 1);
+      expect(result.stderr, contains('shared cache type Author'));
+      expect(result.stderr, contains('shared cache type Unknown'));
+      expect(
+        (await cli(dir, [
+          'check-cache',
+          '--expect-type',
+          '1!',
+          'read.fetch_quest.yaml',
+        ])).exitCode,
+        64,
+      );
+    },
+  );
 
   test('an object with no default ID still participates', () async {
     file('schema.graphql').writeAsStringSync(_schema.replaceAll('id: ID!', ''));

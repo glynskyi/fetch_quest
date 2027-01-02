@@ -1,3 +1,10 @@
+## 1.0.2
+
+- [Compare operation inputs](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#compare-operation-inputs) with `compare-operations`. Identify changed variables and nested input fields by operation, even when the request document is unchanged.
+- [Check a fixture](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#check-a-mock-response) with `check-fixture`. Get every missing response path in one run, including aliases, list indices and union variants. Reuse `FetchQuestProject.inspect()` for offline Dart tests.
+- Require specific shared cache types with `check-cache --expect-type Book`. JSON reports include the names compared and any missing expectations.
+- The shorter Codex and Claude Code prompt sets up the skill across the project and records how to use it for subsequent GraphQL changes. Existing generated code and builder 1.0.0 remain compatible.
+
 ## 1.0.1
 
 - After regeneration, `ResponseDecodingException` identifies the failing field by alias and zero-based list index, for example `books[2].authors[0].name`. The client preserves the cause and raw result. [Diagnose a sparse response](https://github.com/glynskyi/fetch_quest/blob/main/doc/compatibility.md#upgrade-from-100).

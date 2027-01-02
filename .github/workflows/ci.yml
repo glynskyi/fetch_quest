@@ -16,7 +16,7 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
-      - run: dart test test/release_validation_test.dart test/fetch_schema_cli_test.dart test/cache_cli_test.dart test/cache_consistency_test.dart test/config_test.dart test/scalar_audit_cli_test.dart test/scalar_report_test.dart test/scalar_annotations_test.dart test/scalar_helpers_test.dart
+      - run: dart test test/release_validation_test.dart test/fetch_schema_cli_test.dart test/cache_cli_test.dart test/cache_consistency_test.dart test/project_inspection_test.dart test/config_test.dart test/scalar_audit_cli_test.dart test/scalar_report_test.dart test/scalar_annotations_test.dart test/scalar_helpers_test.dart
       - run: dart test tool/install_skill_test.dart
 
   check:

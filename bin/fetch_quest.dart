@@ -13,11 +13,14 @@ import 'package:yaml/yaml.dart' show yamlWarningCallback;
 
 import 'src/cache_consistency.dart';
 import 'src/fetch_schema.dart';
+import 'src/inspection.dart';
 import 'src/validation.dart';
 
 const _usage = '''
 Usage:
-  dart run fetch_quest check-cache [--json] <reader.fetch_quest.yaml> [<writer.fetch_quest.yaml> ...]
+  dart run fetch_quest check-fixture --config <manifest> --operation <name> --input <response.json> [--data-only] [--json]
+  dart run fetch_quest compare-operations [--json] <before.fetch_quest.yaml> <after.fetch_quest.yaml>
+  dart run fetch_quest check-cache [--expect-type Type] [--json] <reader.fetch_quest.yaml> [<writer.fetch_quest.yaml> ...]
   dart run fetch_quest fetch-schema --endpoint <url> --output <schema.json> [--token-env <name>] [--header-env Name=ENV_NAME] [--timeout-seconds <seconds>]
   dart run fetch_quest import-schema --input <snapshot.json> --output <schema.graphqls> [--check]
   dart run fetch_quest generate --config <name>.fetch_quest.yaml [--check]
@@ -27,6 +30,9 @@ Usage:
 
   check-cache            Compare object keys in queries, mutations and subscriptions
                          across one or more manifests sharing a cache.
+  --expect-type          Require this shared keyed object in check-cache. Repeatable.
+  check-fixture          Check all missing response fields. Use --data-only for the inner map.
+  compare-operations     Review input changes separately from wire document changes.
   --endpoint             HTTPS GraphQL endpoint. HTTP only on loopback.
   --token-env            Read a bearer token from this environment variable.
   --header-env           Add a header from an environment variable. Repeatable.
@@ -74,12 +80,31 @@ ArgParser _commandParser() => ArgParser()
   )
   ..addFlag('help', abbr: 'h', negatable: false);
 
+final _name = RegExp(r'^[_a-zA-Z][_a-zA-Z0-9]*$');
+
 Future<void> main(List<String> arguments) async {
   final parser = ArgParser()
     ..addFlag('help', abbr: 'h', negatable: false)
     ..addCommand(
+      'check-fixture',
+      ArgParser()
+        ..addOption('config')
+        ..addOption('operation')
+        ..addOption('input')
+        ..addFlag('data-only', negatable: false)
+        ..addFlag('json', negatable: false)
+        ..addFlag('help', abbr: 'h', negatable: false),
+    )
+    ..addCommand(
+      'compare-operations',
+      ArgParser()
+        ..addFlag('json', negatable: false)
+        ..addFlag('help', abbr: 'h', negatable: false),
+    )
+    ..addCommand(
       'check-cache',
       ArgParser()
+        ..addMultiOption('expect-type', splitCommas: false)
         ..addFlag('json', negatable: false)
         ..addFlag('help', abbr: 'h', negatable: false),
     )
@@ -144,22 +169,42 @@ Future<void> main(List<String> arguments) async {
     }
     if (command == null || results.rest.isNotEmpty) {
       throw const FormatException(
-        'Choose generate, validate, check-cache, fetch-schema or import-schema.',
+        'Choose generate, validate, check-cache, check-fixture, compare-operations, fetch-schema or import-schema.',
       );
     }
     if (command.name == 'validate') {
       final allow = command.multiOption('allow-disabled-cache-key');
       if (allow.isNotEmpty &&
           (!command.flag('fail-on-disabled-cache-key') ||
-              allow.any(
-                (name) => !RegExp(r'^[_a-zA-Z][_a-zA-Z0-9]*$').hasMatch(name),
-              ))) {
+              allow.any((name) => !_name.hasMatch(name)))) {
         throw const FormatException(
           'Use --allow-disabled-cache-key with an object name and --fail-on-disabled-cache-key.',
         );
       }
     }
-    if (command.name == 'check-cache') {
+    if (command.name == 'check-fixture') {
+      if (command.rest.isNotEmpty ||
+          (command.option('config') ?? '').isEmpty ||
+          (command.option('input') ?? '').isEmpty ||
+          !_name.hasMatch(command.option('operation') ?? '')) {
+        throw const FormatException(
+          'Pass --config, --operation and --input to check-fixture.',
+        );
+      }
+    } else if (command.name == 'compare-operations') {
+      if (command.rest.length != 2) {
+        throw const FormatException(
+          'Pass the previous and current manifests to compare-operations.',
+        );
+      }
+    } else if (command.name == 'check-cache') {
+      if (command
+          .multiOption('expect-type')
+          .any((type) => !_name.hasMatch(type))) {
+        throw const FormatException(
+          'Pass a GraphQL object name for each --expect-type.',
+        );
+      }
       if (command.rest.isEmpty) {
         throw const FormatException('Pass one or more Fetch Quest manifests.');
       }
@@ -266,15 +311,24 @@ Future<void> main(List<String> arguments) async {
   // The YAML parser can print source excerpts directly to stdout, including
   // values from a manifest or mapping. Keep JSON output a single safe object.
   final previousWarning = yamlWarningCallback;
-  if (command.name == 'check-cache') {
+  if (const {
+    'check-cache',
+    'check-fixture',
+    'compare-operations',
+  }.contains(command.name)) {
     final root = Directory.current.resolveSymbolicLinksSync();
+    Future<FetchQuestProject> load(String manifest) =>
+        _loadProject(manifest, root);
     yamlWarningCallback = (_, [_]) {};
     try {
-      exitCode = await checkCache(
-        command.rest,
-        (manifest) => _loadProject(manifest, root),
-        json: command.flag('json'),
-      );
+      exitCode = command.name == 'check-cache'
+          ? await checkCache(
+              command.rest,
+              load,
+              json: command.flag('json'),
+              expectedTypes: command.multiOption('expect-type'),
+            )
+          : await inspect(command, load);
     } finally {
       yamlWarningCallback = previousWarning;
     }

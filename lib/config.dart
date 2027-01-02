@@ -8,8 +8,17 @@ import 'package:yaml/yaml.dart';
 
 import 'generator.dart';
 import 'src/compiler/diagnostics.dart' as diagnostics;
+import 'src/compiler/inspection.dart';
 import 'src/compiler/scalars.dart';
 import 'src/validation_failure.dart';
+
+export 'src/compiler/inspection.dart'
+    show
+        FixtureIssue,
+        InputChange,
+        InputDefinition,
+        OperationChange,
+        ProjectInspection;
 
 /// One schema and the complete set of documents for one Dart library.
 ///
@@ -264,6 +273,21 @@ final class FetchQuestProject {
     addCacheKeys: _addCacheKeys,
     cacheKeys: _cacheKeys,
   );
+
+  /// Validates and prepares this project for offline fixture and migration checks.
+  ///
+  /// Reuse the result across fixtures to avoid recompiling the same schema.
+  ProjectInspection inspect({void Function(String)? onWarning}) =>
+      inspectProject(
+        schema: _schema,
+        schemaName: _schemaName,
+        documents: _documents,
+        scalars: _scalars,
+        allowDeprecatedImplementations: _allowDeprecatedImplementations,
+        addCacheKeys: _addCacheKeys,
+        cacheKeys: _cacheKeys,
+        onWarning: onWarning,
+      );
 
   /// Validates the complete project and returns the generated Dart library.
   /// [onWarning] receives diagnostics about missing introspection metadata.

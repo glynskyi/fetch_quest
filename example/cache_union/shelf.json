@@ -1,0 +1,8 @@
+{
+  "data": {
+    "shelf": [
+      {"__typename": "Book", "isbn": "001", "title": "A Small Planet", "pinned": true},
+      {"__typename": "Preview", "excerpt": "A long way from home"}
+    ]
+  }
+}

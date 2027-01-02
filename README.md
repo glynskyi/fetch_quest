@@ -1,4 +1,4 @@
-<img src="doc/brand/fetch-quest-like.webp" alt="Fetch Quest retriever pointing up with a violet gem. Like, please!" width="108" align="right">
+<img src="https://raw.githubusercontent.com/glynskyi/fetch_quest/main/doc/brand/fetch-quest-like.webp" alt="Fetch Quest retriever pointing up with a violet gem. Like, please!" width="108" align="right">
 
 # Fetch Quest
 
@@ -126,6 +126,8 @@ In an app, reuse a client for the session. [Set headers and deadlines](https://g
 ## Migrate one query
 
 Keep the existing client, widgets and normalized cache while you compare one read. With graphql_codegen, [preview a manifest](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md#preview-a-graphql_codegen-configuration) from a local build.yaml. Generate into a separate file and replay a fixture through both decoders. Compare variables, partial errors and network request counts before switching a caller. Send each mutation through one client.
+
+Before switching, [compare operation inputs](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#compare-operation-inputs) to find new required variables. [Check a mock response](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#check-a-mock-response) to see all missing fields at once. If both clients share a store, [require the cache types](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#compare-readers-and-writers) you expect them to update.
 
 | What we tested | Result |
 | --- | --- |

@@ -359,14 +359,107 @@ a conditional identifier or an alias occupying the key can fail the check.
 Unconfigured custom `id` scalars count as candidates. Confirm the store can
 use them. Pass unrelated services in separate invocations.
 
-The JSON report lists `comparedTypes` and `issues`, with one-based manifest
-numbers, operation names, aliases, fields, missing selections and conflicts.
-Exit 0 means no mismatch among the compared types, 1 means incompatible or
-incomplete selections and 2 means invalid input. Check `comparedTypes` in CI
-if you expect overlap. Zero can mean every object is embedded, or no query
-and writer share a type. The check reads local files only. It cannot verify
+A count can stay the same even when a different type takes the place of
+`Book`. Require the concrete types that must keep sharing keys in CI.
+
+```sh
+dart run fetch_quest check-cache --expect-type Book --json example/cache_union/shelf.fetch_quest.yaml
+```
+
+Repeat `--expect-type` for each required type. Other shared types are still
+checked. Expecting `Preview` in this example fails because both sides disable
+its key. A missing reader, missing writer or misspelled type also fails.
+
+The JSON report keeps `comparedTypes` as a count. `comparedTypeNames` lists
+the sorted names, `missingExpectedTypes` lists absent expectations and
+`issues` describes key mismatches, including one-based manifest numbers,
+operation names, aliases and missing selections. A compared type can still
+have an issue. Exit 0 means every expectation and comparison passed, 1
+signals a mismatch or missing expectation and 2 means invalid input.
+The check reads local files only. It cannot verify
 a store's key function, actual ID values, stale data or write behavior.
 [Test both stores](cache.md#check-what-each-union-reader-needs) with your own fixtures.
+
+## Compare operation inputs
+
+Run this from a package containing both old and new manifests. Give each
+manifest the schema and documents from its own revision. Both must validate.
+
+```sh
+dart run fetch_quest compare-operations before/api.fetch_quest.yaml after/api.fetch_quest.yaml
+```
+
+Suppose `Rename` used to pass a literal title and now takes `$title: String!`.
+The report identifies the caller that needs a value without printing the literal.
+
+```text
+Rename  inputs changed
+  $title  absent -> String! (required)
+Changed operations: 1. Review existing callers: 1.
+```
+
+Add `--json` to get `changes` sorted by operation name. Each entry has
+`beforeKind`, `afterKind`, `requiresReview`, `documentChanged`, `inputs`
+and `changedInputTypes`. A null kind means the operation was absent.
+A selection edit, including a change in a shared fragment, can change the
+document without changing any input. A new required `Filter.category` can
+change the inputs even if the document has identical bytes.
+
+- Exit 1 flags an existing operation that was removed, changed kind or
+  changed its input contract. Even an optional addition requests review.
+  Compare `before` and `after` at each input path. Null means absent.
+  A non-null input with a default can still be omitted. Reachable nested
+  fields, list nullability, OneOf status and enum membership are checked.
+- Exit 0 allows new operations and document-only changes. Review those
+  separately for response compatibility and persisted request hashes.
+  Operation renames appear as removal and addition.
+- Exit 2 indicates an invalid manifest or GraphQL project. Run `validate`
+  on the reported manifest number to see local diagnostics.
+
+The input comparison tracks default presence. It does not compare literal
+default values, Dart codec implementations or schema-only response changes.
+Regenerate and analyze real callers after review.
+
+## Check a mock response
+
+Start with the included [response](../example/cache_union/shelf.json).
+From a checkout, run the following command.
+
+```sh
+dart run fetch_quest check-fixture --config example/cache_union/shelf.fetch_quest.yaml --operation ReadShelf --input example/cache_union/shelf.json --json
+```
+
+The fixture passes. In a copy, remove `title` and `pinned` from the book.
+One run now reports `shelf[0].title` and `shelf[0].pinned` as `missingField`.
+The preview only needs its own selected fields. The command accepts a JSON
+object containing `data`. Pass `--data-only` for the inner map. For a stream,
+check the GraphQL response inside each event's payload.
+
+Paths follow response aliases and zero-based indices. A nullable selection
+still needs its key, but it can hold an explicit null. Absent conditional
+fields are skipped. The check follows the generated discriminator for
+abstract types and checks the common fields for an unknown variant. It
+stops at a missing parent or malformed container and continues with siblings.
+Only decoder fields are checked. Cache-only additions, extra fields, scalar
+values, custom codecs and the response's `errors` need separate tests.
+
+Exit 0 means no issues. Exit 1 returns all `issues` with a `path` and
+`code` (`missingField`, `unexpectedNull`, `expectedList`, `expectedObject`
+or `invalidTypeName`). Exit 2 means invalid input, including a missing
+operation, an unreadable fixture or a response without a data object.
+Both commands return 64 for incorrect CLI usage.
+
+For multiple fixtures, load a `FetchQuestProject` from
+`package:fetch_quest/config.dart` and reuse the inspection in Dart tests.
+
+```dart
+final current = project.inspect();
+final issues = current.checkFixture('ReadShelf', data);
+final changes = current.changesFrom(previousProject.inspect());
+```
+
+The runtime decoder still fails at the first malformed field. The inspection
+runs offline without invoking codecs or sending a request.
 
 ## Compare request documents
 

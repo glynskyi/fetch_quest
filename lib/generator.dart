@@ -6,8 +6,7 @@ import 'src/compiler/emitter.dart';
 import 'src/compiler/enum_policy.dart';
 import 'src/compiler/scalar_audit.dart';
 import 'src/compiler/scalars.dart';
-import 'src/introspection.dart';
-import 'src/validation_failure.dart';
+import 'src/compiler/source.dart';
 
 export 'src/compiler/compiler.dart'
     show
@@ -135,7 +134,7 @@ String generateSources({
   Map<String, List<String>> cacheKeys = const {},
   bool allowDeprecatedImplementations = false,
 }) {
-  final source = _loadSchema(schema, schemaName, onWarning);
+  final source = loadSchema(schema, schemaName, onWarning);
   validateMappings(scalars);
   final program = compile(
     source.text,
@@ -199,7 +198,7 @@ ValidationSummary validateSources({
   Map<String, List<String>> cacheKeys = const {},
   bool allowDeprecatedImplementations = false,
 }) {
-  final source = _loadSchema(schema, schemaName, onWarning);
+  final source = loadSchema(schema, schemaName, onWarning);
   validateMappings(scalars);
   final documentCount = documents.length;
   final program = compile(
@@ -228,27 +227,4 @@ ValidationSummary validateSources({
   );
   if (onScalarRisk != null) auditScalarInputs(program, scalars, onScalarRisk);
   return summary;
-}
-
-({String text, bool convertedSdl}) _loadSchema(
-  String schema,
-  String schemaName,
-  void Function(String message)? onWarning,
-) {
-  if (!schemaName.toLowerCase().endsWith('.json')) {
-    if (RegExp(r'^\s*\{\s*"').hasMatch(schema)) {
-      throw ValidationFailure(
-        '$schemaName: Expected GraphQL SDL. For introspection JSON use a '
-        '.json schema path or call importIntrospection first.',
-        ValidationCode.graphqlSyntax,
-        file: schemaName,
-      );
-    }
-    return (text: schema, convertedSdl: false);
-  }
-  final snapshot = importIntrospection(schema, schemaName: schemaName);
-  for (final warning in snapshot.warnings) {
-    onWarning?.call('$schemaName: $warning');
-  }
-  return (text: snapshot.sdl, convertedSdl: true);
 }

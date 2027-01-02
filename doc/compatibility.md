@@ -1,11 +1,20 @@
 # Fetch Quest 1.0 compatibility
 
-Use core `^1.0.1` and, for build_runner, `fetch_quest_builder: ^1.0.0`. Both
+Use core `^1.0.2` and, for build_runner, `fetch_quest_builder: ^1.0.0`. Both
 require Flutter 3.50.0 or later with Dart 3.14 or later in the 3.x series.
 Even a CLI-only project resolves dependencies through Flutter. The adapter
 supports `build >=4.0.11 <6.0.0`. We exercise build_runner 2.16.2+1 and
 2.17.2 separately. A project with incompatible builder dependencies can
 still [run the CLI](../README.md#quickstart).
+
+## Upgrade from 1.0.1
+
+Update core to `^1.0.2`. Existing generated libraries and builder 1.0.0 work unchanged.
+The new [input and fixture checks](validation.md#compare-operation-inputs) are optional.
+For consumers that strictly decode `check-cache --json`, allow the new
+`comparedTypeNames` and `missingExpectedTypes` arrays. The `comparedTypes`
+field remains an integer. Add `--expect-type` once per type whose coverage
+must survive a change in key policy.
 
 ## Upgrade from 1.0.0
 
