@@ -429,10 +429,63 @@ becoming `Filter.limit: Int = 20`. The command exits 1 and includes
 report omits the literals. Adding or removing a default still appears in
 `inputs`. Object field order is ignored. List order matters.
 
-In Dart, call `after.changesFrom(before, compareDefaults: true)`.
-This compares declared literals on variables and reachable input fields.
-It excludes field argument defaults, application codecs and schema-only
-response changes. Regenerate and analyze real callers after review.
+The same flag checks arguments omitted from a selected field in both
+revisions. For `titles: books`, changing `books(first: Int! = 10)` to use 20
+reports `titles(first:)`. Adding or removing an argument default also
+counts. An explicit literal, `null` or a variable binding in either revision
+excludes that argument. This is a static check. It cannot tell whether an
+app will omit a bound variable at runtime. On an interface, defaults are
+checked on the concrete fields that resolve the request.
+
+## Compare selected outputs
+
+A query can keep the same persisted hash while its result becomes unsafe
+to decode. Compare both contracts before regenerating.
+
+```sh
+dart run fetch_quest compare-operations before/api.fetch_quest.yaml after/api.fetch_quest.yaml --compare-outputs --compare-defaults
+```
+
+Suppose `query Shelf { catalog { titles: books { title } } }` stays the same
+and the server changes the default page size and allows nulls in the list.
+
+```text
+Shelf  inputs and outputs changed
+  catalog.titles(first:) changed default value
+  catalog.titles  [Book!]! -> [Book] [breaking nullabilityChanged]
+Changed operations: 1. Review existing callers: 1.
+```
+
+Only previously selected response keys are compared. Aliases and fields
+reached through fragments keep their response paths. A path such as
+`hits<Book>.title` applies only to the `Book` branch. The comparison follows
+queries, mutations and subscriptions and checks every list level.
+
+| Change to a selected output | Result |
+| --- | --- |
+| A key disappears, becomes conditional, permits nulls, changes named type or gains or loses a list layer | Breaking |
+| An enum value or concrete member disappears | Breaking |
+| An enum gains a value | Breaking for a previous `reject` decoder, warning for `preserve` |
+| A field becomes unconditional, nulls are disallowed or an interface or union gains a member | Warning |
+
+A breaking change or input review exits 1. Warnings alone exit 0. Check
+exhaustive switches when regenerating, including on warnings. A new
+selection can change the document without breaking the previous reader.
+Use `--json` for an optional `outputs` array on each affected operation.
+Entries have `path`, `code`, `severity`, `before` and `after`, plus sorted
+`addedMembers` or `removedMembers` when applicable. Missing fields have
+`after: null`. Use `--github-actions` instead of `--json` to emit annotations
+in a workflow step. Both modes omit source text and default literals.
+
+A missing schema field can make the new project invalid. The command still
+exits 2. When possible, `removedFields` in the error report identifies
+declarations that disappeared from the previous selection. Fix the project
+and rerun to get the complete comparison.
+
+In Dart, call `after.changesFrom(before, compareDefaults: true, compareOutputs: true)`
+on two `ProjectInspection` instances. Both options default to false.
+The check does not run application codecs or compare Dart scalar mappings.
+Regenerate and analyze callers after review.
 
 ## Check a mock response
 

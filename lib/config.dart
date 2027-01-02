@@ -18,6 +18,8 @@ export 'src/compiler/inspection.dart'
         InputChange,
         InputDefinition,
         OperationChange,
+        OutputChange,
+        OutputSeverity,
         ProjectInspection;
 
 /// One schema and the complete set of documents for one Dart library.
@@ -283,11 +285,24 @@ final class FetchQuestProject {
         schemaName: _schemaName,
         documents: _documents,
         scalars: _scalars,
+        rejectUnknownEnums: _policy == UnknownEnumPolicy.reject,
         allowDeprecatedImplementations: _allowDeprecatedImplementations,
         addCacheKeys: _addCacheKeys,
         cacheKeys: _cacheKeys,
         onWarning: onWarning,
       );
+
+  /// Lists fields selected by [previous] whose declarations no longer exist
+  /// in this schema. Useful when removed fields prevent [inspect] from
+  /// compiling the new operations. This does not validate those operations.
+  List<({String operation, OutputChange output})> removedFieldsSince(
+    ProjectInspection previous,
+  ) => removedSchemaFields(
+    previous,
+    _schema,
+    _schemaName,
+    allowDeprecatedImplementations: _allowDeprecatedImplementations,
+  );
 
   /// Validates the complete project and returns the generated Dart library.
   /// [onWarning] receives diagnostics about missing introspection metadata.

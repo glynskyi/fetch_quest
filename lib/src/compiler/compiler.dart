@@ -11,11 +11,21 @@ import 'values.dart';
 
 part 'cache_selection.dart';
 
+// Populated only by inspect(). Associate each concrete response field with
+// its schema declaration before aliases and conditional nullability hide it.
+typedef SelectedField = ({
+  String owner,
+  FieldDefinitionNode declaration,
+  List<InputValueDefinitionNode> arguments,
+  List<ArgumentNode> bindings,
+});
+
 Program compile(
   String sdl,
   String schemaName,
   Map<String, String> documents, {
   bool includeDocuments = true,
+  Map<FieldModel, SelectedField>? selections,
   bool addCacheKeys = false,
   Map<String, List<String>> cacheKeys = const {},
   void Function(CacheSelectionRisk risk)? onCacheRisk,
@@ -113,6 +123,7 @@ Program compile(
       fragmentMap,
       reachable,
       inspectCache ? cache : null,
+      selections,
     );
     try {
       results.add(
@@ -249,7 +260,10 @@ final class _OperationCompiler {
     this.allFragments,
     this.reachable,
     this.cache,
+    this.selections,
   );
+
+  final Map<FieldModel, SelectedField>? selections;
 
   final _CachePolicy? cache;
   int _cacheCost = 0;
@@ -735,25 +749,28 @@ final class _OperationCompiler {
       // Resolve the concrete declaration and guards while filtering the
       // group. Any unconditional occurrence preserves declared nullability.
       final occurrences = leaf ? null : <_Occurrence>[];
-      FieldNode? first;
-      TypeNode? concreteType;
+      _Occurrence? selected;
       var conditional = true;
       for (final field in entry.value) {
         if (field.applies?.contains(concrete) == false) continue;
-        first ??= field.node;
-        occurrences?.add(field);
-        if (field.owner == concrete) {
-          concreteType ??= _definitions[field.node]!.type;
+        if (selected == null ||
+            (field.owner == concrete && selected.owner != concrete)) {
+          selected = field;
         }
+        occurrences?.add(field);
         if (!field.conditional) conditional = false;
       }
-      if (first == null) continue;
-      final declared = concreteType ?? _definitions[first]!.type;
+      if (selected == null) continue;
+      final first = selected.node;
+      final declared = _definitions[first]!.type;
       final type = conditional ? _nullable(declared) : declared;
       if (occurrences == null) {
         fields.add(
           FieldModel(entry.key, type, const [], conditional: conditional),
         );
+        if (selections != null && !contract && concrete.isNotEmpty) {
+          _record(fields.last, selected, concrete);
+        }
         continue;
       }
       final name = baseType(type);
@@ -831,8 +848,25 @@ final class _OperationCompiler {
           ),
         );
       }
+      if (selections != null && !contract) {
+        _record(fields.last, selected, concrete);
+      }
     }
     return fields;
+  }
+
+  void _record(FieldModel model, _Occurrence selected, String concrete) {
+    final declaration = _definitions[selected.node]!;
+    // An interface and its implementing fields can have distinct defaults.
+    // The response uses the declared type, but argument coercion runs on
+    // the field of the concrete object resolving this branch.
+    final actual = schema.fields[concrete]?[selected.node.name.value];
+    selections![model] = (
+      owner: selected.owner,
+      declaration: declaration,
+      arguments: (actual ?? declaration).args,
+      bindings: selected.node.arguments,
+    );
   }
 
   void _linkFragments(FragmentContracts contracts) {

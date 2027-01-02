@@ -4,11 +4,14 @@ import 'package:gql/language.dart' show printNode;
 import '../../temporal.dart' show validateTime;
 import '../time_issue.dart';
 import 'compiler.dart';
+import 'diagnostics.dart' show parseSource;
 import 'model.dart';
 import 'scalars.dart';
+import 'schema.dart';
 import 'source.dart';
 
 part 'fixture.dart';
+part 'outputs.dart';
 
 ProjectInspection inspectProject({
   required String schema,
@@ -16,24 +19,29 @@ ProjectInspection inspectProject({
   required Map<String, String> documents,
   required Map<String, ScalarMapping> scalars,
   required bool addCacheKeys,
+  required bool rejectUnknownEnums,
   required Map<String, List<String>> cacheKeys,
   required bool allowDeprecatedImplementations,
   void Function(String)? onWarning,
 }) {
   final source = loadSchema(schema, schemaName, onWarning);
   validateMappings(scalars);
+  final selections = Map<FieldModel, SelectedField>.identity();
   return ProjectInspection._(
     compile(
       source.text,
       schemaName,
       documents,
       convertedSdl: source.convertedSdl,
+      selections: selections,
       scalars: scalars,
       addCacheKeys: addCacheKeys,
       cacheKeys: cacheKeys,
       allowDeprecatedImplementations: allowDeprecatedImplementations,
     ),
     {for (final entry in scalars.entries) entry.key: ?entry.value.wireFormat},
+    selections,
+    rejectUnknownEnums,
   );
 }
 
@@ -58,7 +66,9 @@ final class OperationChange {
     List<InputChange> inputs,
     List<String> types,
     List<String> defaults,
-  ) : changedDefaults = List.unmodifiable(defaults),
+    List<OutputChange> outputs,
+  ) : outputs = List.unmodifiable(outputs),
+      changedDefaults = List.unmodifiable(defaults),
       inputs = List.unmodifiable(inputs),
       changedInputTypes = List.unmodifiable(types);
 
@@ -80,25 +90,36 @@ final class OperationChange {
   /// Reachable types whose kind, OneOf status or enum membership changed.
   final List<String> changedInputTypes;
 
-  /// Sorted paths whose declared default literals differ on both sides.
+  /// Changes to selected response fields. Empty unless requested.
+  final List<OutputChange> outputs;
+
+  /// Sorted paths of changed defaults, including omitted field arguments.
   /// Empty unless default comparison was requested. Values are never exposed.
   final List<String> changedDefaults;
 
-  /// Whether an existing caller needs review. This includes optional changes.
+  /// Whether an existing caller needs review. Includes optional input changes
+  /// and breaking output changes. Output warnings alone do not require review.
   bool get requiresReview =>
       beforeKind != null &&
       (beforeKind != afterKind ||
           inputs.isNotEmpty ||
           changedDefaults.isNotEmpty ||
+          outputs.any((output) => output.severity == OutputSeverity.breaking) ||
           changedInputTypes.isNotEmpty);
 }
 
 /// Validated operation models for offline checks. Does not run scalar codecs.
 final class ProjectInspection {
-  ProjectInspection._(this._program, this._formats)
-    : _operations = {for (final op in _program.operations) op.name: op};
+  ProjectInspection._(
+    this._program,
+    this._formats,
+    this._selections,
+    this._rejectUnknownEnums,
+  ) : _operations = {for (final op in _program.operations) op.name: op};
 
   final Program _program;
+  final Map<FieldModel, SelectedField> _selections;
+  final bool _rejectUnknownEnums;
   final Map<String, ScalarWireFormat> _formats;
   final Map<String, OperationModel> _operations;
 
@@ -126,12 +147,14 @@ final class ProjectInspection {
   /// Compares the project's operations with [previous], in operation name order.
   ///
   /// Set [compareDefaults] to also flag changes in literal defaults on
-  /// variables and reachable input fields. Object order is ignored and list
-  /// order matters. The comparison excludes Dart mappings and output
-  /// schema changes that leave the wire document unchanged.
+  /// variables, reachable input fields and omitted arguments of selected
+  /// fields. Object order is ignored and list order matters. Set [compareOutputs]
+  /// to check response types even if the request document is unchanged.
+  /// Neither check runs codecs or compares Dart scalar mappings.
   List<OperationChange> changesFrom(
     ProjectInspection previous, {
     bool compareDefaults = false,
+    bool compareOutputs = false,
   }) {
     final names = {...previous.operations, ...operations}.toList()..sort();
     final result = <OperationChange>[];
@@ -142,6 +165,7 @@ final class ProjectInspection {
       final inputs = <InputChange>[];
       final types = <String>[];
       final defaults = <String>[];
+      final outputs = <OutputChange>[];
       if (old != null && next != null) {
         final before = _Signature(previous._program, old);
         final after = _Signature(_program, next);
@@ -165,11 +189,25 @@ final class ProjectInspection {
           if (current != null && current != entry.value) types.add(entry.key);
         }
         types.sort();
+        if (old.kind == next.kind && (compareOutputs || compareDefaults)) {
+          _compareSelections(
+            previous,
+            this,
+            old.fields,
+            next.fields,
+            '',
+            compareDefaults ? defaults : null,
+            compareOutputs ? outputs : null,
+          );
+          defaults.sort();
+          outputs.sort(_outputOrder);
+        }
       }
       if (changed ||
           inputs.isNotEmpty ||
           types.isNotEmpty ||
-          defaults.isNotEmpty) {
+          defaults.isNotEmpty ||
+          outputs.isNotEmpty) {
         result.add(
           OperationChange._(
             name,
@@ -179,6 +217,7 @@ final class ProjectInspection {
             inputs,
             types,
             defaults,
+            outputs,
           ),
         );
       }

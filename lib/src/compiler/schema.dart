@@ -7,6 +7,21 @@ import 'model.dart';
 import 'schema_extensions.dart';
 
 const _builtins = {'String', 'ID', 'Int', 'Float', 'Boolean'};
+const _introspectionTypes = {
+  '__Schema',
+  '__Type',
+  '__TypeKind',
+  '__Field',
+  '__InputValue',
+  '__EnumValue',
+  '__Directive',
+  '__DirectiveLocation',
+};
+
+String _exportHint(String name) => _introspectionTypes.contains(name)
+    ? ' Export SDL without built-in introspection types or use a saved '
+          'introspection JSON file with a .json extension.'
+    : '';
 
 /// Shared by all uses of a field or input object. Keep required arguments
 /// in declaration order so missing-argument diagnostics stay deterministic.
@@ -63,7 +78,7 @@ final class Schema {
         case TypeExtensionNode(:final name):
           (extensions[name.value] ??= []).add(node);
         case TypeDefinitionNode(:final name):
-          _checkName(name);
+          _checkName(name, type: true);
           if (types.containsKey(name.value)) {
             fail('Duplicate type "${name.value}".', at: name);
           }
@@ -205,9 +220,10 @@ final class Schema {
     roots[operation] = name.value;
   }
 
-  void _checkName(NameNode name) {
+  void _checkName(NameNode name, {bool type = false}) {
     if (name.value.startsWith('__')) {
-      fail('Reserved introspection name "${name.value}".', at: name);
+      final hint = type ? _exportHint(name.value) : '';
+      fail('Reserved introspection name "${name.value}".$hint', at: name);
     }
   }
 
@@ -356,7 +372,10 @@ final class Schema {
     if (!isScalar(name) &&
         definition is! EnumTypeDefinitionNode &&
         definition is! InputObjectTypeDefinitionNode) {
-      fail('Unknown or invalid input type "$name".', at: at);
+      fail(
+        'Unknown or invalid input type "$name".${_exportHint(name)}',
+        at: at,
+      );
     }
   }
 
@@ -433,7 +452,7 @@ final class Schema {
               (!types.containsKey(type) ||
                   types[type] is InputObjectTypeDefinitionNode)) {
             fail(
-              'Unknown or invalid output type "$type" on $name.',
+              'Unknown or invalid output type "$type" on $name.${_exportHint(type)}',
               at: field.name,
             );
           }

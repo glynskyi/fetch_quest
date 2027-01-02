@@ -93,6 +93,32 @@ to [locate a validation failure](validation.md) in CI. The CLI reads the
 same manifest as the builder. Keep the report separate from build logs
 so a JSON reader can process it directly.
 
+## Check a project with other generators
+
+A build filter selects targets. In a project with checked-in Drift or
+injectable output, a filtered `--only-check` can still flag files owned by
+those builders. Check the listed paths. Leave other generators' files in
+place. To check GraphQL alone, run `generate --check` once per manifest.
+
+For a full check of the committed revision, start at the repository root.
+Run the following in a shell with the project's Flutter SDK on `PATH`.
+In a monorepo, change into the app package inside the copy before resolving.
+
+```sh
+set -e
+trial=$(mktemp -d)
+git clone --quiet --local --no-hardlinks . "$trial/app"
+cd "$trial/app"
+flutter pub get
+dart run fetch_quest generate --config lib/api.fetch_quest.yaml --check
+dart run build_runner build --only-check
+```
+
+The copy includes the last commit and omits uncommitted edits. Use the same
+dependency lock and builders as CI. If the CLI passes and the full build
+flags another generator, investigate its inputs in the copy. A passing
+GraphQL check covers only that manifest.
+
 ## Troubleshoot stale output after an upgrade
 
 Check the exit status of `build_runner build --only-check`. The summary

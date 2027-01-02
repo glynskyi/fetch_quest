@@ -1,6 +1,6 @@
 # Validate, configure and run Fetch Quest
 
-Tested with [core 1.0.3](https://pub.dev/packages/fetch_quest/versions/1.0.3) and [builder 1.0.0](https://pub.dev/packages/fetch_quest_builder/versions/1.0.0). These releases require Flutter ≥3.50.0 and Dart ^3.14.0, including CLI-only use. Check the target releases' pubspecs and changelogs for newer requirements. Report a solver conflict before proposing an SDK or dependency upgrade. For a requested future release, verify publication and builder compatibility first.
+Tested with [core 1.0.4](https://pub.dev/packages/fetch_quest/versions/1.0.4) and [builder 1.0.0](https://pub.dev/packages/fetch_quest_builder/versions/1.0.0). These releases require Flutter ≥3.50.0 and Dart ^3.14.0, including CLI-only use. Check the target releases' pubspecs and changelogs for newer requirements. Report a solver conflict before proposing an SDK or dependency upgrade. For a requested future release, verify publication and builder compatibility first.
 
 ## Start with the project's files
 
@@ -81,6 +81,8 @@ dart run fetch_quest generate --config lib/api.fetch_quest.yaml --check
 ```
 
 Use a full first build and review unrelated output changes. For day-to-day watch use `dart run build_runner watch --build-filter='lib/api.fetch_quest.dart'`. Filter on the output. Avoid running two runners on the same package. Use the CLI to diagnose a manifest while watching. In CI with checked-in files, run the check commands **before** regeneration. With ignored outputs, first generate and then analyze and test.
+
+A filtered `--only-check` can still flag outputs owned by Drift, injectable or another builder. Preserve those files. Check each GraphQL manifest with `generate --check`, then run the full unfiltered builder check in a clean checkout with all generators installed. Report any remaining differences by generator.
 
 For a quick CI check, run the following in a fresh checkout with committed outputs. Stop on the first failure. Adapt the final test to the project.
 

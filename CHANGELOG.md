@@ -1,3 +1,9 @@
+## 1.0.4
+
+- [Compare selected outputs](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#compare-selected-outputs) with `compare-operations --compare-outputs`. See breaking changes and warnings for field removal, list and element nullability, response types, enum values and concrete variants. Use `--github-actions` for CI annotations.
+- `--compare-defaults` now detects changed defaults on omitted field arguments. Reports use response aliases and fragment paths without displaying argument values.
+- Diagnose exported SDL containing built-in introspection types and [check GraphQL alongside other generators](https://github.com/glynskyi/fetch_quest/blob/main/doc/build_runner.md#check-a-project-with-other-generators). Existing generated clients and builder 1.0.0 work unchanged.
+
 ## 1.0.3
 
 - Check declared `HH:mm` values in mock responses with [`check-fixture --check-wire-formats`](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#check-a-mock-response). Find invalid hours, minutes and formats by response path without loading app codecs.

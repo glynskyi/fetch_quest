@@ -22,6 +22,52 @@ void main() {
     }
   });
 
+  test(
+    'identifies introspection declarations and references in exported SDL',
+    () {
+      for (final (sdl, type) in [
+        (
+          'type Query { version: Int }\ntype __Schema { description: String }',
+          '__Schema',
+        ),
+        ('type Query { kind: [__TypeKind!]! }', '__TypeKind'),
+        ('type Query { kind(arg: __Type): String }', '__Type'),
+      ]) {
+        expect(
+          () => generate(schema: sdl, document: 'query Read { __typename }'),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              allOf(
+                matches(r':\d+:\d+:'),
+                contains(type),
+                contains('Export SDL'),
+                contains('introspection JSON'),
+              ),
+            ),
+          ),
+        );
+      }
+      for (final sdl in [
+        'type Query { data: Missing }',
+        'type Query { data: __NotAnIntrospectionType }',
+        'type Query { __private: String }',
+      ]) {
+        expect(
+          () => generate(schema: sdl, document: 'query Read { __typename }'),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              isNot(contains('Export SDL')),
+            ),
+          ),
+        );
+      }
+    },
+  );
+
   test('implementation-only deprecation requires an explicit opt-in', () {
     const schema = '''
 type Query { book: Book }

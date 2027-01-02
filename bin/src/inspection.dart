@@ -12,9 +12,16 @@ Future<int> inspect(
 ) async {
   final json = command.flag('json');
   final compare = command.name == 'compare-operations';
+  final actions = compare && command.flag('github-actions');
+  final outputs = compare && command.flag('compare-outputs');
   final paths = compare ? command.rest : [command.option('config')!];
   final projects = <ProjectInspection>[];
-  int fail(String code, String message, {int? manifest}) {
+  int fail(
+    String code,
+    String message, {
+    int? manifest,
+    List<({String operation, OutputChange output})> removed = const [],
+  }) {
     if (json) {
       stdout.writeln(
         jsonEncode({
@@ -22,23 +29,52 @@ Future<int> inspect(
           'ok': false,
           'error': code,
           'manifest': ?manifest,
+          if (removed.isNotEmpty)
+            'removedFields': [
+              for (final item in removed)
+                {'operation': item.operation, ..._output(item.output)},
+            ],
         }),
       );
     } else {
-      stderr.writeln(message);
+      for (final item in removed) {
+        final description =
+            '${item.operation}  ${_describeOutput(item.output)}';
+        if (actions) {
+          _annotate('error', description);
+        } else {
+          stderr.writeln(description);
+        }
+      }
+      if (actions) {
+        _annotate('error', message);
+      } else {
+        stderr.writeln(message);
+      }
     }
     return 2;
   }
 
   for (final (index, path) in paths.indexed) {
+    FetchQuestProject? candidate;
     try {
-      projects.add((await load(path)).inspect());
+      candidate = await load(path);
+      projects.add(candidate.inspect());
     } on Object catch (error) {
       if (error is! FormatException && error is! FileSystemException) rethrow;
+      var removed = const <({String operation, OutputChange output})>[];
+      if (outputs && index == 1 && candidate != null) {
+        try {
+          removed = candidate.removedFieldsSince(projects.first);
+        } on FormatException {
+          // A malformed schema cannot establish which fields disappeared.
+        }
+      }
       return fail(
         'invalidManifest',
         'Run fetch_quest validate --config on manifest #${index + 1} for details.',
         manifest: index + 1,
+        removed: removed,
       );
     }
   }
@@ -47,8 +83,10 @@ Future<int> inspect(
       projects.last.changesFrom(
         projects.first,
         compareDefaults: command.flag('compare-defaults'),
+        compareOutputs: outputs,
       ),
-      json,
+      json: json,
+      actions: actions,
     );
   }
 
@@ -115,7 +153,39 @@ String _describe(InputDefinition? field) => field == null
           ? 'defaulted'
           : 'optional'})';
 
-int _compare(List<OperationChange> changes, bool json) {
+Map<String, Object?> _output(OutputChange output) => {
+  'path': output.path,
+  'code': output.code,
+  'severity': output.severity.name,
+  'before': output.before,
+  'after': output.after,
+  if (output.addedMembers.isNotEmpty) 'addedMembers': output.addedMembers,
+  if (output.removedMembers.isNotEmpty) 'removedMembers': output.removedMembers,
+};
+
+String _describeOutput(OutputChange output) {
+  final added = output.addedMembers.map((name) => '+$name');
+  final removed = output.removedMembers.map((name) => '-$name');
+  final members = [...added, ...removed];
+  final detail = members.isEmpty ? '' : ' (${members.join(', ')})';
+  return '${output.path}  ${output.before} -> ${output.after ?? 'absent'} '
+      '[${output.severity.name} ${output.code}]$detail';
+}
+
+// Headers are constant. Keep even future diagnostics on one command line.
+void _annotate(String level, String message) {
+  final safe = message
+      .replaceAll('%', '%25')
+      .replaceAll('\r', '%0D')
+      .replaceAll('\n', '%0A');
+  stdout.writeln('::$level title=Fetch Quest::$safe');
+}
+
+int _compare(
+  List<OperationChange> changes, {
+  required bool json,
+  required bool actions,
+}) {
   final count = changes.where((change) => change.requiresReview).length;
   if (json) {
     stdout.writeln(
@@ -133,6 +203,10 @@ int _compare(List<OperationChange> changes, bool json) {
               'changedInputTypes': change.changedInputTypes,
               if (change.changedDefaults.isNotEmpty)
                 'changedDefaults': change.changedDefaults,
+              if (change.outputs.isNotEmpty)
+                'outputs': [
+                  for (final output in change.outputs) _output(output),
+                ],
               'inputs': [
                 for (final input in change.inputs)
                   {
@@ -147,23 +221,51 @@ int _compare(List<OperationChange> changes, bool json) {
     );
   } else {
     for (final change in changes) {
+      final inputs =
+          change.inputs.isNotEmpty ||
+          change.changedInputTypes.isNotEmpty ||
+          change.changedDefaults.isNotEmpty;
       final status = switch ((change.beforeKind, change.afterKind)) {
         (null, _) => 'added',
         (_, null) => 'removed',
         (final a, final b) when a != b => '$a -> $b',
+        _ when change.outputs.isNotEmpty && inputs =>
+          'inputs and outputs changed',
+        _ when change.outputs.isNotEmpty => 'outputs changed',
         _ when change.requiresReview => 'inputs changed',
         _ => 'document changed',
       };
-      stdout.writeln('${change.operation}  $status');
+      void line(String message, {String severity = 'error'}) {
+        if (actions) {
+          _annotate(severity, '${change.operation}  $message');
+        } else {
+          stdout.writeln('  $message');
+        }
+      }
+
+      if (!actions) {
+        stdout.writeln('${change.operation}  $status');
+      } else if (change.beforeKind != change.afterKind ||
+          (!inputs && change.outputs.isEmpty)) {
+        line(status, severity: change.requiresReview ? 'error' : 'notice');
+      }
       for (final path in change.changedDefaults) {
-        stdout.writeln('  $path changed default value');
+        line('$path changed default value');
       }
       for (final type in change.changedInputTypes) {
-        stdout.writeln('  $type changed input definition');
+        line('$type changed input definition');
       }
       for (final input in change.inputs) {
-        stdout.writeln(
-          '  ${input.path}  ${_describe(input.before)} -> ${_describe(input.after)}',
+        line(
+          '${input.path}  ${_describe(input.before)} -> ${_describe(input.after)}',
+        );
+      }
+      for (final output in change.outputs) {
+        line(
+          _describeOutput(output),
+          severity: output.severity == OutputSeverity.breaking
+              ? 'error'
+              : 'warning',
         );
       }
     }
