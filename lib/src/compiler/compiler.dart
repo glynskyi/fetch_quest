@@ -215,7 +215,7 @@ final class _Reachable {
         (
           name: field.name.value,
           type: field.type,
-          hasDefault: field.defaultValue != null,
+          defaultValue: field.defaultValue,
         ),
     ];
     for (final field in fields.values) {
@@ -304,7 +304,7 @@ final class _OperationCompiler {
       parameters.add((
         name: entry.key,
         type: variable.type,
-        hasDefault: defaultValue != null,
+        defaultValue: defaultValue,
       ));
     }
     values.directives(op.directives, switch (op.type) {
@@ -914,30 +914,30 @@ final class _OperationCompiler {
     // Validation has already rejected duplicate arguments and input fields.
     final arguments = a.arguments.associateBy((arg) => arg.name.value);
     return b.arguments.every(
-      (arg) => _sameValue(arguments[arg.name.value]?.value, arg.value),
+      (arg) => sameInputValue(arguments[arg.name.value]?.value, arg.value),
     );
   }
+}
 
-  // GraphQL input objects are unordered, including objects inside lists.
-  // List element order and variable identity still affect field merging.
-  bool _sameValue(ValueNode? left, ValueNode right) {
-    if (left is ObjectValueNode && right is ObjectValueNode) {
-      if (left.fields.length != right.fields.length) return false;
-      final fields = left.fields.associateBy((field) => field.name.value);
-      return right.fields.every(
-        (field) => _sameValue(fields[field.name.value]?.value, field.value),
-      );
-    }
-    if (left is ListValueNode && right is ListValueNode) {
-      if (left.values.length != right.values.length) return false;
-      for (final (index, item) in left.values.indexed) {
-        if (!_sameValue(item, right.values[index])) return false;
-      }
-      return true;
-    }
-    if (left is StringValueNode && right is StringValueNode) {
-      return left.value == right.value;
-    }
-    return left == right;
+// GraphQL input objects are unordered, including objects inside lists.
+// List element order and variable identity still affect field merging.
+bool sameInputValue(ValueNode? left, ValueNode right) {
+  if (left is ObjectValueNode && right is ObjectValueNode) {
+    if (left.fields.length != right.fields.length) return false;
+    final fields = left.fields.associateBy((field) => field.name.value);
+    return right.fields.every(
+      (field) => sameInputValue(fields[field.name.value]?.value, field.value),
+    );
   }
+  if (left is ListValueNode && right is ListValueNode) {
+    if (left.values.length != right.values.length) return false;
+    for (final (index, item) in left.values.indexed) {
+      if (!sameInputValue(item, right.values[index])) return false;
+    }
+    return true;
+  }
+  if (left is StringValueNode && right is StringValueNode) {
+    return left.value == right.value;
+  }
+  return left == right;
 }

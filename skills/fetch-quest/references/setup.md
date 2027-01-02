@@ -1,6 +1,6 @@
 # Validate, configure and run Fetch Quest
 
-Tested with [core 1.0.2](https://pub.dev/packages/fetch_quest/versions/1.0.2) and [builder 1.0.0](https://pub.dev/packages/fetch_quest_builder/versions/1.0.0). These releases require Flutter ≥3.50.0 and Dart ^3.14.0, including CLI-only use. Check the target releases' pubspecs and changelogs for newer requirements. Report a solver conflict before proposing an SDK or dependency upgrade. For a requested future release, verify publication and builder compatibility first.
+Tested with [core 1.0.3](https://pub.dev/packages/fetch_quest/versions/1.0.3) and [builder 1.0.0](https://pub.dev/packages/fetch_quest_builder/versions/1.0.0). These releases require Flutter ≥3.50.0 and Dart ^3.14.0, including CLI-only use. Check the target releases' pubspecs and changelogs for newer requirements. Report a solver conflict before proposing an SDK or dependency upgrade. For a requested future release, verify publication and builder compatibility first.
 
 ## Start with the project's files
 
@@ -109,7 +109,7 @@ Omit the runner command for CLI-only consumers. To test the check in an isolated
 
 With core 1.0.1 or later, consider `wireFormat: HH:mm` for an existing time codec only when the server requires that exact format. A null result requires its own `rejectNullEncoding` policy. Run `dart run fetch_quest check-cache --json` followed by the paths of all manifests sharing a store and inspect `comparedTypes` as well as `issues`. After regeneration, use `ResponseDecodingException.fieldPath` to locate a failing response, including aliases and list indices. Keep raw values and nested causes private.
 
-With core 1.0.2 or later, pass `--expect-type Book` to `check-cache` for each reviewed shared type. For sparse mocks, run `dart run fetch_quest check-fixture --config lib/api.fetch_quest.yaml --operation GetBook --input test/reply.json --json` with the project's own files and operation name. Use `--data-only` for the inner map. Check each reported path against the document before editing fixtures. Keep a real decoder test for scalar values.
+With core 1.0.2 or later, pass `--expect-type Book` to `check-cache` for each reviewed shared type. For sparse mocks, run `dart run fetch_quest check-fixture --config lib/api.fetch_quest.yaml --operation GetBook --input test/reply.json --json` with the project's own files and operation name. Use `--data-only` for the inner map. Check each reported path against the document before editing fixtures. For core 1.0.3 or later, include `--check-wire-formats` for declared `HH:mm` mappings and review `missingReasons` in failed cache checks. Keep a real decoder test for scalar values.
 
 For an ISO-8601 `Instant` scalar, a mapping in `lib/scalars.yaml` can look like this. Adapt the codec to the server's actual format.
 

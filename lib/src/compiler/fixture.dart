@@ -2,10 +2,13 @@ part of 'inspection.dart';
 
 /// An issue in a GraphQL data map. Paths use response aliases and zero-based
 /// list indices. Codes are `missingField`, `unexpectedNull`, `expectedList`,
-/// `expectedObject` and `invalidTypeName`.
+/// `expectedObject` and `invalidTypeName`. Wire checks also report
+/// `invalidTimeFormat`, `invalidTimeHour` and `invalidTimeMinute`.
 typedef FixtureIssue = ({String path, String code});
 
 final class _FixtureCheck {
+  _FixtureCheck(this.formats);
+  final Map<String, ScalarWireFormat> formats;
   final issues = <FixtureIssue>[];
 
   void object(
@@ -41,7 +44,26 @@ final class _FixtureCheck {
       }
       return;
     }
-    if (!field.composite) return;
+    if (!field.composite) {
+      switch (formats[baseType(type)]) {
+        case null:
+          return;
+        case ScalarWireFormat.hourMinute:
+          try {
+            validateTime(value);
+          } on InvalidTimeInput catch (error) {
+            issues.add((
+              path: path,
+              code: switch (error.issue) {
+                TimeIssue.hour => 'invalidTimeHour',
+                TimeIssue.minute => 'invalidTimeMinute',
+                _ => 'invalidTimeFormat',
+              },
+            ));
+          }
+          return;
+      }
+    }
     if (value is! Map<String, Object?>) {
       issues.add((path: path, code: 'expectedObject'));
       return;

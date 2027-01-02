@@ -171,6 +171,60 @@ operations: [$name.graphql]
       expect((await changes(1)).single['afterKind'], 'subscription');
     });
 
+    test('compares reachable defaults on request without leaking values', () async {
+      const base = '''
+        input Params { limit: Int! = 10 note: String = "PRIVATE" }
+        type Query { books(p: Params): Int }
+      ''';
+      const query =
+          r'query Q($p: Params = {limit: 2, note: "PRIVATE"}) { books(p: $p) }';
+      const flags = [...args, '--compare-defaults'];
+      project('before', query, schema: base);
+      project('after', query, schema: base.replaceFirst('10', '20'));
+      expect(await changes(0), isEmpty);
+      final change = (await report(1, flags))['changes'].single;
+      expect(change['documentChanged'], isFalse);
+      expect(change['requiresReview'], isTrue);
+      expect(change['changedDefaults'], ['Params.limit']);
+      expect(change['inputs'], isEmpty);
+      project(
+        'after',
+        query.replaceFirst(
+          'limit: 2, note: "PRIVATE"',
+          'note: "PRIVATE", limit: 2',
+        ),
+        schema: base,
+      );
+      expect((await report(0, flags))['ok'], isTrue);
+      project('after', query.replaceFirst('PRIVATE', 'PRIVATE2'), schema: base);
+      expect((await report(1, flags))['changes'].single['changedDefaults'], [
+        r'$p',
+      ]);
+      final plain = await cli(dir, flags);
+      expect(plain.stdout, contains(r'$p changed default value'));
+      expect(plain.stdout, isNot(contains('PRIVATE')));
+    });
+
+    test('keeps list order and distinguishes null defaults from omission', () async {
+      const schema =
+          'input Params { items: [Int] = [1, 2] note: String = null } type Query { books(p: Params): Int }';
+      const query = r'query Q($p: Params) { books(p: $p) }';
+      project('before', query, schema: schema);
+      project(
+        'after',
+        query,
+        schema: schema
+            .replaceFirst('[1, 2]', '[2, 1]')
+            .replaceFirst(' = null', ''),
+      );
+      final diff = (await report(1, [
+        ...args,
+        '--compare-defaults',
+      ]))['changes'].single;
+      expect(diff['changedDefaults'], ['Params.items']);
+      expect(diff['inputs'].single['path'], 'Params.note');
+    });
+
     test('rejects invalid snapshots and wrong arity', () async {
       project('before', _read);
       project('after', 'query Bad { PRIVATE }');
@@ -294,6 +348,39 @@ operations: [$name.graphql]
         );
       },
     );
+
+    test('checks declared times through aliases and nullable lists without importing codecs', () async {
+      project(
+        'app',
+        'query Read { times: slots }',
+        schema: 'scalar Clock type Query { slots: [Clock]! }',
+      );
+      file('app.fetch_quest.yaml')
+          .writeAsStringSync('scalars: types.yaml\n', mode: FileMode.append);
+      file('types.yaml').writeAsStringSync('''
+scalars:
+  Clock:
+    type: CustomClock
+    import: missing.dart
+    fromJsonFunctionName: readClock
+    toJsonFunctionName: writeClock
+    wireFormat: HH:mm
+''');
+      final data = {
+        'times': ['00:00', null, '23:59', '24:01', '12:60', 'PRIVATE', 12],
+      };
+      expect(await issues(0, data), isEmpty);
+      final result = await report(1, [...args, '--check-wire-formats']);
+      expect(result['issues'], [
+        {'path': 'times[3]', 'code': 'invalidTimeHour'},
+        {'path': 'times[4]', 'code': 'invalidTimeMinute'},
+        {'path': 'times[5]', 'code': 'invalidTimeFormat'},
+        {'path': 'times[6]', 'code': 'invalidTimeFormat'},
+      ]);
+      final plain = await cli(dir, [...args, '--check-wire-formats']);
+      expect(plain.stderr, contains('times[3]  invalidTimeHour'));
+      expect(plain.stderr, isNot(contains('24:01')));
+    });
 
     test(
       'checks repeated stream payloads with the same compiled project',

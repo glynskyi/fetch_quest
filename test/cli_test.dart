@@ -139,6 +139,7 @@ void main() {
       final strict = await run([...args, 'a.graphql']);
       expect(strict.exitCode, 1);
       expect(strict.stderr, contains('Cannot deprecate "Query.greeting"'));
+      expect(strict.stderr, contains('--allow-deprecated-implementations'));
       final allowed = await run([
         ...args,
         '--allow-deprecated-implementations',

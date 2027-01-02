@@ -1,3 +1,10 @@
+## 1.0.3
+
+- Check declared `HH:mm` values in mock responses with [`check-fixture --check-wire-formats`](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#check-a-mock-response). Find invalid hours, minutes and formats by response path without loading app codecs.
+- Detect changed defaults on variables and nested input fields with [`compare-operations --compare-defaults`](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#compare-operation-inputs). Reports list affected paths without exposing values.
+- `check-cache --expect-type` explains missing coverage. Validation errors for implementation-only deprecations now show the CLI option alongside the manifest and Dart settings.
+- Expand the [interoperability checks](https://github.com/glynskyi/fetch_quest/blob/main/doc/public-apis.md) to 500 public schemas. Existing clients and builder 1.0.0 work unchanged.
+
 ## 1.0.2
 
 - [Compare operation inputs](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation.md#compare-operation-inputs) with `compare-operations`. Identify changed variables and nested input fields by operation, even when the request document is unchanged.

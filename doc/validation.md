@@ -370,6 +370,12 @@ Repeat `--expect-type` for each required type. Other shared types are still
 checked. Expecting `Preview` in this example fails because both sides disable
 its key. A missing reader, missing writer or misspelled type also fails.
 
+When a type is missing, `missingReasons` maps its name to one reason.
+`notSelected` means no concrete selection matched the name. Check spelling
+and selected fields. `disabled` means every selection disabled its key.
+Otherwise `readerOnly` and `writerOnly` identify a missing direction, and
+`unkeyed` means neither side supplies a key.
+
 The JSON report keeps `comparedTypes` as a count. `comparedTypeNames` lists
 the sorted names, `missingExpectedTypes` lists absent expectations and
 `issues` describes key mismatches, including one-based manifest numbers,
@@ -416,9 +422,17 @@ change the inputs even if the document has identical bytes.
 - Exit 2 indicates an invalid manifest or GraphQL project. Run `validate`
   on the reported manifest number to see local diagnostics.
 
-The input comparison tracks default presence. It does not compare literal
-default values, Dart codec implementations or schema-only response changes.
-Regenerate and analyze real callers after review.
+By default the comparison tracks whether a default exists. Add
+`--compare-defaults` to flag a change such as `Filter.limit: Int = 10`
+becoming `Filter.limit: Int = 20`. The command exits 1 and includes
+`"changedDefaults": ["Filter.limit"]` on the affected operation. The
+report omits the literals. Adding or removing a default still appears in
+`inputs`. Object field order is ignored. List order matters.
+
+In Dart, call `after.changesFrom(before, compareDefaults: true)`.
+This compares declared literals on variables and reachable input fields.
+It excludes field argument defaults, application codecs and schema-only
+response changes. Regenerate and analyze real callers after review.
 
 ## Check a mock response
 
@@ -440,8 +454,13 @@ still needs its key, but it can hold an explicit null. Absent conditional
 fields are skipped. The check follows the generated discriminator for
 abstract types and checks the common fields for an unknown variant. It
 stops at a missing parent or malformed container and continues with siblings.
-Only decoder fields are checked. Cache-only additions, extra fields, scalar
-values, custom codecs and the response's `errors` need separate tests.
+Add `--check-wire-formats` to check non-null values mapped with
+`wireFormat: HH:mm`. For example, `24:01` at `slots[1].start` reports
+`invalidTimeHour` at that path. The other time codes are `invalidTimeMinute`
+and `invalidTimeFormat`. Reports omit raw values. In Dart use
+`inspection.checkFixture(operation, data, checkWireFormats: true)`.
+The default check only examines shape. Test application codecs, cache-only
+fields and the response's `errors` separately.
 
 Exit 0 means no issues. Exit 1 returns all `issues` with a `path` and
 `code` (`missingField`, `unexpectedNull`, `expectedList`, `expectedObject`

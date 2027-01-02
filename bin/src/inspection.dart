@@ -43,7 +43,13 @@ Future<int> inspect(
     }
   }
   if (compare) {
-    return _compare(projects.last.changesFrom(projects.first), json);
+    return _compare(
+      projects.last.changesFrom(
+        projects.first,
+        compareDefaults: command.flag('compare-defaults'),
+      ),
+      json,
+    );
   }
 
   final operation = command.option('operation')!;
@@ -68,7 +74,11 @@ Future<int> inspect(
     );
   }
 
-  final issues = project.checkFixture(operation, data);
+  final issues = project.checkFixture(
+    operation,
+    data,
+    checkWireFormats: command.flag('check-wire-formats'),
+  );
   if (json) {
     stdout.writeln(
       jsonEncode({
@@ -121,6 +131,8 @@ int _compare(List<OperationChange> changes, bool json) {
               'requiresReview': change.requiresReview,
               'documentChanged': change.documentChanged,
               'changedInputTypes': change.changedInputTypes,
+              if (change.changedDefaults.isNotEmpty)
+                'changedDefaults': change.changedDefaults,
               'inputs': [
                 for (final input in change.inputs)
                   {
@@ -143,6 +155,9 @@ int _compare(List<OperationChange> changes, bool json) {
         _ => 'document changed',
       };
       stdout.writeln('${change.operation}  $status');
+      for (final path in change.changedDefaults) {
+        stdout.writeln('  $path changed default value');
+      }
       for (final type in change.changedInputTypes) {
         stdout.writeln('  $type changed input definition');
       }

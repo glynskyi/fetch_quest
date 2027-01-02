@@ -6,7 +6,7 @@ Inspect the app's dependency graph, `build.yaml`, schema, documents, generated i
 
 Pick a named, read-only query behind an existing repository method. Record its variables, response mapper, auth, cache policy, loading/error states and tests. Preserve that method's public contract. Start with a synthetic fixture or a sanitized existing test, then change one caller. Keep the old implementation selectable until the new one passes.
 
-With core 1.0.2 or later and two valid manifests, run `dart run fetch_quest compare-operations before/api.fetch_quest.yaml after/api.fetch_quest.yaml --json` with their actual paths. Review changed required variables and nested inputs at each affected caller. A document-only change still needs fixture and persisted request checks.
+With core 1.0.2 or later and two valid manifests, run `dart run fetch_quest compare-operations before/api.fetch_quest.yaml after/api.fetch_quest.yaml --json` with their actual paths. On core 1.0.3 or later, add `--compare-defaults` and review `changedDefaults` for changes in omitted input behavior. Review changed required variables and nested inputs at each affected caller. A document-only change still needs fixture and persisted request checks.
 
 ## Generate alongside the old code
 

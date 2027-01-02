@@ -107,6 +107,9 @@ Future<int> checkCache(
   }
   final missing = expectedTypes.toSet().difference(compared.toSet()).toList()
     ..sort();
+  final reasons = {
+    for (final type in missing) type: _missingReason(byType[type]),
+  };
   final ok = issues.isEmpty && missing.isEmpty;
   if (json) {
     stdout.writeln(
@@ -116,6 +119,10 @@ Future<int> checkCache(
         'comparedTypes': compared.length,
         'comparedTypeNames': compared,
         'missingExpectedTypes': missing,
+        if (missing.isNotEmpty)
+          'missingReasons': {
+            for (final entry in reasons.entries) entry.key: entry.value.name,
+          },
         'issues': issues,
       }),
     );
@@ -123,7 +130,7 @@ Future<int> checkCache(
     for (final name in missing) {
       stderr.writeln(
         'Expected shared cache type $name was not compared. '
-        'Check its reader, writer and key policy.',
+        '${reasons[name]!.hint}',
       );
     }
     stdout.writeln(
@@ -133,6 +140,25 @@ Future<int> checkCache(
     );
   }
   return ok ? 0 : 1;
+}
+
+enum _Reason {
+  notSelected('Check the concrete type name and operation selections.'),
+  readerOnly('Add a mutation or subscription selecting this type.'),
+  writerOnly('Add a query selecting this type.'),
+  disabled('Cache keys are explicitly disabled for this type.'),
+  unkeyed('Configure a cache key for this type in both readers and writers.');
+
+  const _Reason(this.hint);
+  final String hint;
+}
+
+_Reason _missingReason(List<_Selection>? rows) {
+  if (rows == null) return _Reason.notSelected;
+  if (rows.every((row) => row.disabled)) return _Reason.disabled;
+  if (rows.every((row) => row.reader)) return _Reason.readerOnly;
+  if (rows.every((row) => !row.reader)) return _Reason.writerOnly;
+  return _Reason.unkeyed;
 }
 
 final class _Selection(this.manifest, this.object) {

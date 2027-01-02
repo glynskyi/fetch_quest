@@ -28,7 +28,7 @@ extend input Filter { tags: [String!] }
       expect(program.enums['Sort'], ['NAME', 'NEWEST']);
       final fields = program.inputs['Filter']!;
       expect(fields.map((f) => f.name), ['text', 'order', 'tags']);
-      expect(fields[1].hasDefault, isTrue);
+      expect(fields[1].defaultValue, isNotNull);
       validate(schema: schema, document: 'query Read { find(filter: {}) }');
       expect(
         () => validate(

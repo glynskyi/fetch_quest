@@ -179,6 +179,7 @@ cache_keys: $keys
         'comparedTypes': 1,
         'comparedTypeNames': ['Author'],
         'missingExpectedTypes': ['Book'],
+        'missingReasons': {'Book': 'disabled'},
         'issues': <Object>[],
       });
       final result = await cli(dir, [
@@ -201,6 +202,45 @@ cache_keys: $keys
         ])).exitCode,
         64,
       );
+    },
+  );
+
+  test(
+    'missing cache expectations explain direction and absent types',
+    () async {
+      for (final (name, reason) in [
+        ('read', 'readerOnly'),
+        ('write', 'writerOnly'),
+      ]) {
+        final result = await cli(dir, [
+          'check-cache',
+          '--expect-type',
+          'Book',
+          '--expect-type',
+          'Ghost',
+          '--json',
+          '$name.fetch_quest.yaml',
+        ]);
+        expect(result.exitCode, 1);
+        expect(jsonDecode(result.stdout as String)['missingReasons'], {
+          'Book': reason,
+          'Ghost': 'notSelected',
+        });
+      }
+      file('schema.graphql')
+          .writeAsStringSync(_schema.replaceFirst('id: ID!', 'code: ID!'));
+      project('read', 'query Q { book { title } }');
+      final result = await cli(dir, [
+        'check-cache',
+        '--expect-type',
+        'Book',
+        '--json',
+        'read.fetch_quest.yaml',
+        'write.fetch_quest.yaml',
+      ]);
+      expect(jsonDecode(result.stdout as String)['missingReasons'], {
+        'Book': 'unkeyed',
+      });
     },
   );
 

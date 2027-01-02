@@ -1069,7 +1069,7 @@ int _compareImports(String left, String right) {
 }
 
 bool _isOptional(Parameter parameter) =>
-    !parameter.type.isNonNull || parameter.hasDefault;
+    !parameter.type.isNonNull || parameter.defaultValue != null;
 
 String _capitalized(String name) => name[0].toUpperCase() + name.substring(1);
 

@@ -1,6 +1,8 @@
 import 'package:gql/ast.dart';
 import 'package:gql/language.dart' show printNode;
 
+import '../../temporal.dart' show validateTime;
+import '../time_issue.dart';
 import 'compiler.dart';
 import 'model.dart';
 import 'scalars.dart';
@@ -31,6 +33,7 @@ ProjectInspection inspectProject({
       cacheKeys: cacheKeys,
       allowDeprecatedImplementations: allowDeprecatedImplementations,
     ),
+    {for (final entry in scalars.entries) entry.key: ?entry.value.wireFormat},
   );
 }
 
@@ -54,7 +57,9 @@ final class OperationChange {
     this.documentChanged,
     List<InputChange> inputs,
     List<String> types,
-  ) : inputs = List.unmodifiable(inputs),
+    List<String> defaults,
+  ) : changedDefaults = List.unmodifiable(defaults),
+      inputs = List.unmodifiable(inputs),
       changedInputTypes = List.unmodifiable(types);
 
   /// The GraphQL operation name.
@@ -75,20 +80,26 @@ final class OperationChange {
   /// Reachable types whose kind, OneOf status or enum membership changed.
   final List<String> changedInputTypes;
 
+  /// Sorted paths whose declared default literals differ on both sides.
+  /// Empty unless default comparison was requested. Values are never exposed.
+  final List<String> changedDefaults;
+
   /// Whether an existing caller needs review. This includes optional changes.
   bool get requiresReview =>
       beforeKind != null &&
       (beforeKind != afterKind ||
           inputs.isNotEmpty ||
+          changedDefaults.isNotEmpty ||
           changedInputTypes.isNotEmpty);
 }
 
 /// Validated operation models for offline checks. Does not run scalar codecs.
 final class ProjectInspection {
-  ProjectInspection._(this._program)
+  ProjectInspection._(this._program, this._formats)
     : _operations = {for (final op in _program.operations) op.name: op};
 
   final Program _program;
+  final Map<String, ScalarWireFormat> _formats;
   final Map<String, OperationModel> _operations;
 
   /// The operation names available to [checkFixture].
@@ -97,22 +108,31 @@ final class ProjectInspection {
   /// Checks the inner GraphQL [data] map against the generated decoder's fields.
   ///
   /// Collects missing keys, unexpected nulls and malformed containers. Skips
-  /// absent conditional fields. Scalar values and extra keys are not checked.
+  /// absent conditional fields. Set [checkWireFormats] to validate explicitly
+  /// declared scalar formats without invoking app codecs. Extra keys are ignored.
   /// Throws [ArgumentError] if [operation] does not belong to this project.
-  List<FixtureIssue> checkFixture(String operation, Map<String, Object?> data) {
+  List<FixtureIssue> checkFixture(
+    String operation,
+    Map<String, Object?> data, {
+    bool checkWireFormats = false,
+  }) {
     final model = _operations[operation];
     if (model == null) throw ArgumentError('Unknown GraphQL operation.');
-    final check = _FixtureCheck();
+    final check = _FixtureCheck(checkWireFormats ? _formats : const {});
     check.object(model.fields, data, '');
     return check.issues;
   }
 
   /// Compares the project's operations with [previous], in operation name order.
   ///
-  /// Input checks use declarations, including the presence of defaults, not
-  /// their literal values. The comparison excludes Dart mappings and output
+  /// Set [compareDefaults] to also flag changes in literal defaults on
+  /// variables and reachable input fields. Object order is ignored and list
+  /// order matters. The comparison excludes Dart mappings and output
   /// schema changes that leave the wire document unchanged.
-  List<OperationChange> changesFrom(ProjectInspection previous) {
+  List<OperationChange> changesFrom(
+    ProjectInspection previous, {
+    bool compareDefaults = false,
+  }) {
     final names = {...previous.operations, ...operations}.toList()..sort();
     final result = <OperationChange>[];
     for (final name in names) {
@@ -121,6 +141,7 @@ final class ProjectInspection {
       final changed = old?.document != next?.document;
       final inputs = <InputChange>[];
       final types = <String>[];
+      final defaults = <String>[];
       if (old != null && next != null) {
         final before = _Signature(previous._program, old);
         final after = _Signature(_program, next);
@@ -130,6 +151,12 @@ final class ProjectInspection {
           final a = before.fields[path];
           final b = after.fields[path];
           if (a != b) inputs.add((path: path, before: a, after: b));
+          if (compareDefaults &&
+              a?.hasDefault == true &&
+              b?.hasDefault == true &&
+              !sameInputValue(before.defaults[path], after.defaults[path]!)) {
+            defaults.add(path);
+          }
         }
         // Switching a field from T to U already changes its declaration.
         // Compare the meaning of T only when it is reachable on both sides.
@@ -139,7 +166,10 @@ final class ProjectInspection {
         }
         types.sort();
       }
-      if (changed || inputs.isNotEmpty || types.isNotEmpty) {
+      if (changed ||
+          inputs.isNotEmpty ||
+          types.isNotEmpty ||
+          defaults.isNotEmpty) {
         result.add(
           OperationChange._(
             name,
@@ -148,6 +178,7 @@ final class ProjectInspection {
             changed,
             inputs,
             types,
+            defaults,
           ),
         );
       }
@@ -161,10 +192,11 @@ final class ProjectInspection {
 final class _Signature {
   _Signature(Program program, OperationModel operation) {
     void visit(String path, Parameter field) {
+      if (field.defaultValue case final value?) defaults[path] = value;
       fields[path] = (
         type: printNode(field.type),
-        required: field.type.isNonNull && !field.hasDefault,
-        hasDefault: field.hasDefault,
+        required: field.type.isNonNull && field.defaultValue == null,
+        hasDefault: field.defaultValue != null,
       );
       final name = baseType(field.type);
       if (types.containsKey(name)) return;
@@ -186,6 +218,7 @@ final class _Signature {
     }
   }
 
+  final defaults = <String, ValueNode>{};
   final fields = <String, InputDefinition>{};
   final types = <String, String>{};
 }

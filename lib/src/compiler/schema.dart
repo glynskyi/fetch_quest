@@ -585,7 +585,8 @@ final class Schema {
           !isDeprecated(required.directives)) {
         fail(
           'Cannot deprecate "$name.$key" while "$parent.$key" is active. '
-          'Deprecate the interface field too or set '
+          'Deprecate the interface field too. For a third-party schema, '
+          'use --allow-deprecated-implementations with --schema, or set '
           'allow_deprecated_implementations: true in the manifest '
           '(allowDeprecatedImplementations: true in Dart).',
           at: field.name,

@@ -58,12 +58,12 @@ const _program = Program(
       'GetHero',
       _document,
       [
-        (name: 'id', type: _id, hasDefault: false),
-        (name: 'filter', type: _filter, hasDefault: false),
-        (name: 'limit', type: _int, hasDefault: true),
-        (name: 'class', type: _string, hasDefault: false),
-        (name: 'class2', type: _string, hasDefault: false),
-        (name: 'variables', type: _metadata, hasDefault: false),
+        (name: 'id', type: _id, defaultValue: null),
+        (name: 'filter', type: _filter, defaultValue: null),
+        (name: 'limit', type: _int, defaultValue: IntValueNode(value: '3')),
+        (name: 'class', type: _string, defaultValue: null),
+        (name: 'class2', type: _string, defaultValue: null),
+        (name: 'variables', type: _metadata, defaultValue: null),
       ],
       [
         FieldModel(
@@ -95,10 +95,10 @@ const _program = Program(
   },
   {
     'toJson': [
-      (name: 'episodes', type: _enumMatrix, hasDefault: false),
-      (name: 'nested', type: _filter, hasDefault: false),
-      (name: 'toJson', type: _int, hasDefault: false),
-      (name: 'value', type: _metadata, hasDefault: false),
+      (name: 'episodes', type: _enumMatrix, defaultValue: null),
+      (name: 'nested', type: _filter, defaultValue: null),
+      (name: 'toJson', type: _int, defaultValue: null),
+      (name: 'value', type: _metadata, defaultValue: null),
     ],
   },
 );

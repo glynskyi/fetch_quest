@@ -35,7 +35,7 @@ final class FragmentContracts {
   final interfaces = Map<List<FieldModel>, Set<List<FieldModel>>>.identity();
 }
 
-typedef Parameter = ({String name, TypeNode type, bool hasDefault});
+typedef Parameter = ({String name, TypeNode type, ValueNode? defaultValue});
 
 final class OperationModel {
   const OperationModel(

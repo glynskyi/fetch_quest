@@ -18,8 +18,8 @@ import 'src/validation.dart';
 
 const _usage = '''
 Usage:
-  dart run fetch_quest check-fixture --config <manifest> --operation <name> --input <response.json> [--data-only] [--json]
-  dart run fetch_quest compare-operations [--json] <before.fetch_quest.yaml> <after.fetch_quest.yaml>
+  dart run fetch_quest check-fixture --config <manifest> --operation <name> --input <response.json> [--data-only] [--check-wire-formats] [--json]
+  dart run fetch_quest compare-operations [--compare-defaults] [--json] <before.fetch_quest.yaml> <after.fetch_quest.yaml>
   dart run fetch_quest check-cache [--expect-type Type] [--json] <reader.fetch_quest.yaml> [<writer.fetch_quest.yaml> ...]
   dart run fetch_quest fetch-schema --endpoint <url> --output <schema.json> [--token-env <name>] [--header-env Name=ENV_NAME] [--timeout-seconds <seconds>]
   dart run fetch_quest import-schema --input <snapshot.json> --output <schema.graphqls> [--check]
@@ -30,6 +30,8 @@ Usage:
 
   check-cache            Compare object keys in queries, mutations and subscriptions
                          across one or more manifests sharing a cache.
+  --compare-defaults     Flag changed input defaults without displaying their values.
+  --check-wire-formats   Check declared scalar formats without invoking app codecs.
   --expect-type          Require this shared keyed object in check-cache. Repeatable.
   check-fixture          Check all missing response fields. Use --data-only for the inner map.
   compare-operations     Review input changes separately from wire document changes.
@@ -92,12 +94,14 @@ Future<void> main(List<String> arguments) async {
         ..addOption('operation')
         ..addOption('input')
         ..addFlag('data-only', negatable: false)
+        ..addFlag('check-wire-formats', negatable: false)
         ..addFlag('json', negatable: false)
         ..addFlag('help', abbr: 'h', negatable: false),
     )
     ..addCommand(
       'compare-operations',
       ArgParser()
+        ..addFlag('compare-defaults', negatable: false)
         ..addFlag('json', negatable: false)
         ..addFlag('help', abbr: 'h', negatable: false),
     )
