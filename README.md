@@ -1,4 +1,4 @@
-<img src="https://raw.githubusercontent.com/glynskyi/fetch_quest/main/doc/brand/fetch-quest.webp" alt="Fetch Quest retriever carrying a violet gem" width="108" align="right">
+<img src="doc/brand/fetch-quest-like.webp" alt="Fetch Quest retriever pointing up with a violet gem. Like, please!" width="108" align="right">
 
 # Fetch Quest
 

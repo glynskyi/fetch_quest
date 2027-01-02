@@ -13,6 +13,7 @@ coverage/
 doc/api/
 doc/brand/*
 !doc/brand/fetch-quest.webp
+!doc/brand/fetch-quest-like.webp
 .fvm/
 .fvmrc
 .local/
