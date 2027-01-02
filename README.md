@@ -2,6 +2,12 @@
 
 # Fetch Quest
 
+[![Fetch Quest on pub.dev](https://img.shields.io/pub/v/fetch_quest)](https://pub.dev/packages/fetch_quest)
+[![Pub points](https://img.shields.io/pub/points/fetch_quest)](https://pub.dev/packages/fetch_quest/score)
+[![Flutter CI on main](https://github.com/glynskyi/fetch_quest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/glynskyi/fetch_quest/actions/workflows/ci.yml)
+[![200 public GraphQL schemas in the interoperability tests](https://img.shields.io/badge/GraphQL-200_schemas-8250df)](https://github.com/glynskyi/fetch_quest/blob/main/doc/public-apis.md)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/glynskyi/fetch_quest/blob/main/LICENSE)
+
 Catch GraphQL mistakes before they reach your Flutter app. Fetch Quest validates operations against a local schema, generates typed Dart models for the fields you select, and runs queries, mutations and subscriptions.
 
 **Using Codex or Claude Code?** Open your project and paste this [setup prompt](https://github.com/glynskyi/fetch_quest/blob/main/doc/agent-setup.md).
