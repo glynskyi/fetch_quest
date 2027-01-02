@@ -48,12 +48,18 @@ final class const DiscoverData({
   @override
   List<Object?> get _values => [catalog, pulse, posts];
 
-  factory fromJson(Map<String, Object?> data) =>
-      DiscoverData(
-        catalog: _decodeNullable(_requiredField(data, "catalog"), (value) => DiscoverDataCatalog.fromJson(value! as Map<String, Object?>)),
-        pulse: _decodeNullable(data["pulse"], (value) => DiscoverDataPulse.fromJson(value! as Map<String, Object?>)),
-        posts: _decodeNullable(data["posts"], (value) => DiscoverDataPosts.fromJson(value! as Map<String, Object?>)),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "catalog";
+    try {
+      return DiscoverData(
+        catalog: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key), (value) => DiscoverDataCatalog.fromJson(value! as Map<String, Object?>)),
+        pulse: _decodeNullable(data[$key = "pulse"], (value) => DiscoverDataPulse.fromJson(value! as Map<String, Object?>)),
+        posts: _decodeNullable(data[$key = "posts"], (value) => DiscoverDataPosts.fromJson(value! as Map<String, Object?>)),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const DiscoverDataCatalog({
@@ -63,11 +69,17 @@ final class const DiscoverDataCatalog({
   @override
   List<Object?> get _values => [pageInfo, media];
 
-  factory fromJson(Map<String, Object?> data) =>
-      DiscoverDataCatalog(
-        pageInfo: _decodeNullable(_requiredField(data, "pageInfo"), (value) => DiscoverDataCatalogPageInfo.fromJson(value! as Map<String, Object?>)),
-        media: _decodeNullable(_requiredField(data, "media"), (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => DiscoverDataCatalogMedia.fromJson(value! as Map<String, Object?>)))),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "pageInfo";
+    try {
+      return DiscoverDataCatalog(
+        pageInfo: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key), (value) => DiscoverDataCatalogPageInfo.fromJson(value! as Map<String, Object?>)),
+        media: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "media"), (value) => fq.ResponseDecoder.list(value, (item) => _decodeNullable(item, (value) => DiscoverDataCatalogMedia.fromJson(value! as Map<String, Object?>)))),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const DiscoverDataCatalogPageInfo({
@@ -76,10 +88,15 @@ final class const DiscoverDataCatalogPageInfo({
   @override
   List<Object?> get _values => [hasNextPage];
 
-  factory fromJson(Map<String, Object?> data) =>
-      DiscoverDataCatalogPageInfo(
-        hasNextPage: _requiredField(data, "hasNextPage") as bool?,
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return DiscoverDataCatalogPageInfo(
+        hasNextPage: fq.ResponseDecoder.requiredField(data, "hasNextPage") as bool?,
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "hasNextPage", error, stack);
+    }
+  }
 }
 
 final class const DiscoverDataCatalogMedia({
@@ -101,23 +118,29 @@ final class const DiscoverDataCatalogMedia({
   @override
   List<Object?> get _values => [id, title, coverImage, bannerImage, genres, startDate, format, episodes, chapters, score, popularity, synopsis, siteUrl, stats];
 
-  factory fromJson(Map<String, Object?> data) =>
-      DiscoverDataCatalogMedia(
-        id: _checkedInt(data["id"]),
-        title: _decodeNullable(_requiredField(data, "title"), (value) => DiscoverDataCatalogMediaTitle.fromJson(value! as Map<String, Object?>)),
-        coverImage: _decodeNullable(_requiredField(data, "coverImage"), (value) => DiscoverDataCatalogMediaCoverImage.fromJson(value! as Map<String, Object?>)),
-        bannerImage: _requiredField(data, "bannerImage") as String?,
-        genres: _decodeNullable(_requiredField(data, "genres"), (value) => _decodeList(value, (item) => item as String?)),
-        startDate: _decodeNullable(_requiredField(data, "startDate"), (value) => DiscoverDataCatalogMediaStartDate.fromJson(value! as Map<String, Object?>)),
-        format: _decodeNullable(_requiredField(data, "format"), (value) => MediaFormat.fromJson(value)),
-        episodes: _decodeNullable(_requiredField(data, "episodes"), _checkedInt),
-        chapters: _decodeNullable(_requiredField(data, "chapters"), _checkedInt),
-        score: _decodeNullable(_requiredField(data, "score"), _checkedInt),
-        popularity: _decodeNullable(_requiredField(data, "popularity"), _checkedInt),
-        synopsis: _requiredField(data, "synopsis") as String?,
-        siteUrl: _requiredField(data, "siteUrl") as String?,
-        stats: _decodeNullable(_requiredField(data, "stats"), (value) => DiscoverDataCatalogMediaStats.fromJson(value! as Map<String, Object?>)),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "id";
+    try {
+      return DiscoverDataCatalogMedia(
+        id: _checkedInt(data[$key]),
+        title: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "title"), (value) => DiscoverDataCatalogMediaTitle.fromJson(value! as Map<String, Object?>)),
+        coverImage: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "coverImage"), (value) => DiscoverDataCatalogMediaCoverImage.fromJson(value! as Map<String, Object?>)),
+        bannerImage: fq.ResponseDecoder.requiredField(data, $key = "bannerImage") as String?,
+        genres: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "genres"), (value) => fq.ResponseDecoder.list(value, (item) => item as String?)),
+        startDate: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "startDate"), (value) => DiscoverDataCatalogMediaStartDate.fromJson(value! as Map<String, Object?>)),
+        format: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "format"), (value) => MediaFormat.fromJson(value)),
+        episodes: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "episodes"), _checkedInt),
+        chapters: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "chapters"), _checkedInt),
+        score: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "score"), _checkedInt),
+        popularity: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "popularity"), _checkedInt),
+        synopsis: fq.ResponseDecoder.requiredField(data, $key = "synopsis") as String?,
+        siteUrl: fq.ResponseDecoder.requiredField(data, $key = "siteUrl") as String?,
+        stats: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "stats"), (value) => DiscoverDataCatalogMediaStats.fromJson(value! as Map<String, Object?>)),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const DiscoverDataCatalogMediaTitle({
@@ -128,12 +151,18 @@ final class const DiscoverDataCatalogMediaTitle({
   @override
   List<Object?> get _values => [english, romaji, native];
 
-  factory fromJson(Map<String, Object?> data) =>
-      DiscoverDataCatalogMediaTitle(
-        english: _requiredField(data, "english") as String?,
-        romaji: _requiredField(data, "romaji") as String?,
-        native: _requiredField(data, "native") as String?,
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "english";
+    try {
+      return DiscoverDataCatalogMediaTitle(
+        english: fq.ResponseDecoder.requiredField(data, $key) as String?,
+        romaji: fq.ResponseDecoder.requiredField(data, $key = "romaji") as String?,
+        native: fq.ResponseDecoder.requiredField(data, $key = "native") as String?,
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const DiscoverDataCatalogMediaCoverImage({
@@ -142,10 +171,15 @@ final class const DiscoverDataCatalogMediaCoverImage({
   @override
   List<Object?> get _values => [large];
 
-  factory fromJson(Map<String, Object?> data) =>
-      DiscoverDataCatalogMediaCoverImage(
-        large: _requiredField(data, "large") as String?,
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return DiscoverDataCatalogMediaCoverImage(
+        large: fq.ResponseDecoder.requiredField(data, "large") as String?,
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "large", error, stack);
+    }
+  }
 }
 
 final class const DiscoverDataCatalogMediaStartDate({
@@ -154,10 +188,15 @@ final class const DiscoverDataCatalogMediaStartDate({
   @override
   List<Object?> get _values => [year];
 
-  factory fromJson(Map<String, Object?> data) =>
-      DiscoverDataCatalogMediaStartDate(
-        year: _decodeNullable(_requiredField(data, "year"), _checkedInt),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return DiscoverDataCatalogMediaStartDate(
+        year: _decodeNullable(fq.ResponseDecoder.requiredField(data, "year"), _checkedInt),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "year", error, stack);
+    }
+  }
 }
 
 final class const DiscoverDataCatalogMediaStats({
@@ -166,10 +205,15 @@ final class const DiscoverDataCatalogMediaStats({
   @override
   List<Object?> get _values => [scoreDistribution];
 
-  factory fromJson(Map<String, Object?> data) =>
-      DiscoverDataCatalogMediaStats(
-        scoreDistribution: _decodeNullable(_requiredField(data, "scoreDistribution"), (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => DiscoverDataCatalogMediaStatsScoreDistribution.fromJson(value! as Map<String, Object?>)))),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return DiscoverDataCatalogMediaStats(
+        scoreDistribution: _decodeNullable(fq.ResponseDecoder.requiredField(data, "scoreDistribution"), (value) => fq.ResponseDecoder.list(value, (item) => _decodeNullable(item, (value) => DiscoverDataCatalogMediaStatsScoreDistribution.fromJson(value! as Map<String, Object?>)))),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "scoreDistribution", error, stack);
+    }
+  }
 }
 
 final class const DiscoverDataCatalogMediaStatsScoreDistribution({
@@ -179,11 +223,17 @@ final class const DiscoverDataCatalogMediaStatsScoreDistribution({
   @override
   List<Object?> get _values => [score, amount];
 
-  factory fromJson(Map<String, Object?> data) =>
-      DiscoverDataCatalogMediaStatsScoreDistribution(
-        score: _decodeNullable(_requiredField(data, "score"), _checkedInt),
-        amount: _decodeNullable(_requiredField(data, "amount"), _checkedInt),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "score";
+    try {
+      return DiscoverDataCatalogMediaStatsScoreDistribution(
+        score: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key), _checkedInt),
+        amount: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "amount"), _checkedInt),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const DiscoverDataPulse({
@@ -192,23 +242,26 @@ final class const DiscoverDataPulse({
   @override
   List<Object?> get _values => [activities];
 
-  factory fromJson(Map<String, Object?> data) =>
-      DiscoverDataPulse(
-        activities: _decodeNullable(_requiredField(data, "activities"), (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => DiscoverDataPulseActivities.fromJson(value! as Map<String, Object?>)))),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return DiscoverDataPulse(
+        activities: _decodeNullable(fq.ResponseDecoder.requiredField(data, "activities"), (value) => fq.ResponseDecoder.list(value, (item) => _decodeNullable(item, (value) => DiscoverDataPulseActivities.fromJson(value! as Map<String, Object?>)))),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "activities", error, stack);
+    }
+  }
 }
 
 sealed class DiscoverDataPulseActivities {
   String get gqlTypeName;
 
   factory fromJson(Map<String, Object?> data) =>
-      switch (data["__typename"]) {
+      switch (fq.ResponseDecoder.typeName(data, "__typename")) {
         "ListActivity" => DiscoverDataPulseActivitiesListActivity.fromJson(data),
         "MessageActivity" => DiscoverDataPulseActivitiesMessageActivity.fromJson(data),
         "TextActivity" => DiscoverDataPulseActivitiesTextActivity.fromJson(data),
-        String type when type.isNotEmpty =>
-          DiscoverDataPulseActivitiesUnknown.fromJson(type, data),
-        _ => throw const FormatException('Missing or invalid __typename for DiscoverDataPulseActivities.'),
+        final type => DiscoverDataPulseActivitiesUnknown.fromJson(type, data),
       };
 }
 
@@ -225,14 +278,20 @@ final class const DiscoverDataPulseActivitiesListActivity({
   @override
   String get gqlTypeName => "ListActivity";
 
-  factory fromJson(Map<String, Object?> data) =>
-      DiscoverDataPulseActivitiesListActivity(
-        id: _checkedInt(data["id"]),
-        category: _decodeNullable(_requiredField(data, "category"), (value) => ActivityType.fromJson(value)),
-        createdAt: _checkedInt(data["createdAt"]),
-        likeCount: _checkedInt(data["likeCount"]),
-        replyCount: _checkedInt(data["replyCount"]),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "id";
+    try {
+      return DiscoverDataPulseActivitiesListActivity(
+        id: _checkedInt(data[$key]),
+        category: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "category"), (value) => ActivityType.fromJson(value)),
+        createdAt: _checkedInt(data[$key = "createdAt"]),
+        likeCount: _checkedInt(data[$key = "likeCount"]),
+        replyCount: _checkedInt(data[$key = "replyCount"]),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const DiscoverDataPulseActivitiesMessageActivity() extends _Model<DiscoverDataPulseActivitiesMessageActivity> implements DiscoverDataPulseActivities {
@@ -255,13 +314,19 @@ final class const DiscoverDataPulseActivitiesTextActivity({
   @override
   String get gqlTypeName => "TextActivity";
 
-  factory fromJson(Map<String, Object?> data) =>
-      DiscoverDataPulseActivitiesTextActivity(
-        id: _checkedInt(data["id"]),
-        createdAt: _checkedInt(data["createdAt"]),
-        likeCount: _checkedInt(data["likeCount"]),
-        replyCount: _checkedInt(data["replyCount"]),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "id";
+    try {
+      return DiscoverDataPulseActivitiesTextActivity(
+        id: _checkedInt(data[$key]),
+        createdAt: _checkedInt(data[$key = "createdAt"]),
+        likeCount: _checkedInt(data[$key = "likeCount"]),
+        replyCount: _checkedInt(data[$key = "replyCount"]),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const DiscoverDataPulseActivitiesUnknown({
@@ -271,11 +336,9 @@ final class const DiscoverDataPulseActivitiesUnknown({
   @override
   List<Object?> get _values => [gqlTypeName, rawData];
 
-  factory fromJson(String type, Map<String, Object?> data) =>
-      DiscoverDataPulseActivitiesUnknown(
-        gqlTypeName: type,
-        rawData: _freezeMap(data),
-      );
+  factory fromJson(String type, Map<String, Object?> data) {
+    return DiscoverDataPulseActivitiesUnknown(gqlTypeName: type, rawData: _freezeMap(data));
+  }
 }
 
 final class const DiscoverDataPosts({
@@ -284,23 +347,26 @@ final class const DiscoverDataPosts({
   @override
   List<Object?> get _values => [activities];
 
-  factory fromJson(Map<String, Object?> data) =>
-      DiscoverDataPosts(
-        activities: _decodeNullable(_requiredField(data, "activities"), (value) => _decodeList(value, (item) => _decodeNullable(item, (value) => DiscoverDataPostsActivities.fromJson(value! as Map<String, Object?>)))),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return DiscoverDataPosts(
+        activities: _decodeNullable(fq.ResponseDecoder.requiredField(data, "activities"), (value) => fq.ResponseDecoder.list(value, (item) => _decodeNullable(item, (value) => DiscoverDataPostsActivities.fromJson(value! as Map<String, Object?>)))),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "activities", error, stack);
+    }
+  }
 }
 
 sealed class DiscoverDataPostsActivities {
   String get gqlTypeName;
 
   factory fromJson(Map<String, Object?> data) =>
-      switch (data["__typename"]) {
+      switch (fq.ResponseDecoder.typeName(data, "__typename")) {
         "ListActivity" => DiscoverDataPostsActivitiesListActivity.fromJson(data),
         "MessageActivity" => DiscoverDataPostsActivitiesMessageActivity.fromJson(data),
         "TextActivity" => DiscoverDataPostsActivitiesTextActivity.fromJson(data),
-        String type when type.isNotEmpty =>
-          DiscoverDataPostsActivitiesUnknown.fromJson(type, data),
-        _ => throw const FormatException('Missing or invalid __typename for DiscoverDataPostsActivities.'),
+        final type => DiscoverDataPostsActivitiesUnknown.fromJson(type, data),
       };
 }
 
@@ -332,13 +398,19 @@ final class const DiscoverDataPostsActivitiesTextActivity({
   @override
   String get gqlTypeName => "TextActivity";
 
-  factory fromJson(Map<String, Object?> data) =>
-      DiscoverDataPostsActivitiesTextActivity(
-        id: _checkedInt(data["id"]),
-        createdAt: _checkedInt(data["createdAt"]),
-        likeCount: _checkedInt(data["likeCount"]),
-        replyCount: _checkedInt(data["replyCount"]),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "id";
+    try {
+      return DiscoverDataPostsActivitiesTextActivity(
+        id: _checkedInt(data[$key]),
+        createdAt: _checkedInt(data[$key = "createdAt"]),
+        likeCount: _checkedInt(data[$key = "likeCount"]),
+        replyCount: _checkedInt(data[$key = "replyCount"]),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const DiscoverDataPostsActivitiesUnknown({
@@ -348,11 +420,9 @@ final class const DiscoverDataPostsActivitiesUnknown({
   @override
   List<Object?> get _values => [gqlTypeName, rawData];
 
-  factory fromJson(String type, Map<String, Object?> data) =>
-      DiscoverDataPostsActivitiesUnknown(
-        gqlTypeName: type,
-        rawData: _freezeMap(data),
-      );
+  factory fromJson(String type, Map<String, Object?> data) {
+    return DiscoverDataPostsActivitiesUnknown(gqlTypeName: type, rawData: _freezeMap(data));
+  }
 }
 
 abstract interface class FragmentPostStats() {
@@ -693,13 +763,6 @@ int _checkedInt(Object? value) => switch (value) {
   double n when n >= -2147483648 && n <= 2147483647 && n == n.truncateToDouble() => n.toInt(),
   _ => throw const FormatException('Expected a signed 32-bit GraphQL Int.'),
 };
-Object? _requiredField(Map<String, Object?> data, String key) {
-  final value = data[key];
-  if (value == null && !data.containsKey(key)) {
-    throw FormatException('Missing GraphQL response field "$key".');
-  }
-  return value;
-}
 Map<String, Object?> _freezeMap(Map<String, Object?> data) =>
     Map<String, Object?>.unmodifiable({
       for (final entry in data.entries) entry.key: _freezeJson(entry.value),
@@ -715,16 +778,6 @@ _T? _decodeNullable<_T>(
   Object? value,
   _T Function(Object? value) decode,
 ) => value == null ? null : decode(value);
-
-List<_T> _decodeList<_T>(
-  Object? value,
-  _T Function(Object? item) decode,
-) {
-  final raw = value! as List<Object?>;
-  return List<_T>.unmodifiable(
-    List<_T>.generate(raw.length, (i) => decode(raw[i]), growable: false),
-  );
-}
 
 abstract class const _Model<_T extends _Model<_T>>() {
   List<Object?> get _values => const [];
