@@ -1,9 +1,9 @@
 # Public GraphQL interoperability
 
-## 500 public schemas checked with Fetch Quest 1.0.3
+## 500 public schemas checked with Fetch Quest 1.0.4
 
 On 2 January 2027, we verified **500 distinct schema structures** with the
-[published package](https://pub.dev/packages/fetch_quest/versions/1.0.3),
+[published package](https://pub.dev/packages/fetch_quest/versions/1.0.4),
 Flutter 3.50.4 and Dart 3.14.4. Both suites ran offline.
 
 | Source | Schemas | What passed |
@@ -11,9 +11,14 @@ Flutter 3.50.4 and Dart 3.14.4. Both suites ran offline.
 | [Public API snapshots](../tool/public_apis/cases.json) | 100 | All 102 operations compiled and decoded their recorded responses. Two schemas have an extra operation. |
 | [Pinned GraphQL schema files](more-schemas.md) | 400 | 800 generated libraries passed analysis, 1,600 typed reads matched synthetic responses and GraphQL.js validated 400 outgoing documents. |
 
-We repeated the 1.0.2 checks after publishing 1.0.3. All 800 generated
+We repeated the 1.0.3 checks after publishing 1.0.4. All 800 generated
 libraries and all 400 outgoing documents in the SDL suite were byte-for-byte
 identical across the two releases.
+
+The [operation comparison check](more-schemas.md#check-operation-comparisons)
+found no false positives on the 502 unchanged operations. Renaming a
+conditional field in each of the 400 SDL fixtures reported every removed
+response alias. The edits stayed in memory.
 
 The [comparison](../tool/more_schemas/compare_original.cjs) found no duplicate
 structures across the two sets. The count measures the size of this fixed
@@ -268,7 +273,7 @@ including introspection. Prefer replay for repeat runs.
 bash tool/public_apis/run.sh
 ```
 
-The runner creates a new temporary consumer with `fetch_quest` 1.0.2 and
+The runner creates a new temporary consumer with `fetch_quest` 1.0.4 and
 `fetch_quest_builder` 1.0.0 and prints its path. Review
 `tool/public_apis/cases.json` for the endpoints, exact operations, variables,
 probe paths and service-specific headers. Public services can change data,
