@@ -2,7 +2,7 @@
 
 These checks add 400 public SDL files to the [100 schemas collected from public APIs](public-apis.md). Each file comes from a different GitHub owner. The [registry](https://github.com/glynskyi/fetch_quest/blob/main/tool/more_schemas/cases.json) gives the source file at an exact commit, its SHA-256, its structural fingerprint and the query used. The repository stores neither the upstream schemas nor any API responses.
 
-On 2 January 2027, [Fetch Quest 1.0.2](https://pub.dev/packages/fetch_quest/versions/1.0.2) on Flutter 3.50.4 and Dart 3.14.4 generated **800 libraries** from the 400 files. All passed analysis. All **1,600 typed reads** matched the reference responses, and GraphQL.js validated every outgoing query against its schema.
+On 2 January 2027, [Fetch Quest 1.0.3](https://pub.dev/packages/fetch_quest/versions/1.0.3) on Flutter 3.50.4 and Dart 3.14.4 generated **800 libraries** from the 400 files. All passed analysis. All **1,600 typed reads** matched the reference responses, and GraphQL.js validated every outgoing query against its schema.
 
 ## Reproduce the checks
 
@@ -17,7 +17,7 @@ bash tool/more_schemas/run.sh --offline "$cache"
 To compare with a published version, add `--hosted` and the exact version. The runner checks the source, version and package location against pub.dev. Each run prints the temporary consumer directory and leaves it available for inspection. Look there for `pubspec.lock`, `fixtures.json`, the generated Dart libraries under `lib/` and the captured GraphQL documents in `wire.json`.
 
 ```sh
-bash tool/more_schemas/run.sh --download "$cache" --hosted 1.0.2
+bash tool/more_schemas/run.sh --download "$cache" --hosted 1.0.3
 ```
 
 ## What one run checks
@@ -58,7 +58,7 @@ The 1.0.0 runs produced byte-identical libraries across SDKs. The generated Dart
 
 The sources are public project and client schemas found through GitHub code search. We chose self-contained schemas with a query that can retrieve an object without required arguments, and exercised one path per schema. The results count this fixed sample, so they cannot estimate success across arbitrary schemas. Custom scalar values are synthetic. The suite does not contact the projects' GraphQL services or establish whether they allow anonymous requests.
 
-The [fingerprint](https://github.com/glynskyi/fetch_quest/blob/main/tool/public_apis/fingerprint.cjs) sorts schema definitions and ignores descriptions and deprecation messages. The runner compares each shape with the [recorded shapes](https://github.com/glynskyi/fetch_quest/blob/main/tool/more_schemas/original.json) of the first 100 APIs. One API changed shape between captures and still counts once. Comparing the 400 files against the 1.0.2 replay cache yielded 500 distinct shapes.
+The [fingerprint](https://github.com/glynskyi/fetch_quest/blob/main/tool/public_apis/fingerprint.cjs) sorts schema definitions and ignores descriptions and deprecation messages. The runner compares each shape with the [recorded shapes](https://github.com/glynskyi/fetch_quest/blob/main/tool/more_schemas/original.json) of the first 100 APIs. One API changed shape between captures and still counts once. Comparing the 400 files against the 1.0.3 replay cache yielded 500 distinct shapes.
 
 To compare a fresh cache of the original `.intro` files, set `consumer` to the directory printed by a run and `original_cache` to that cache.
 
