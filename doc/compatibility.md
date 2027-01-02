@@ -112,7 +112,7 @@ version can require that newer runtime.
 ## Evidence and boundaries
 
 - [Two generator workflows](validation-comparison.md) and [the 1.0 review](one-point-zero.md)
-- [100 API schemas](public-apis.md) and [100 more public SDL files](more-schemas.md)
+- [100 API schemas](public-apis.md) and [400 public SDL files](more-schemas.md)
 - [Cache integrations](cache.md#observe-a-write-in-an-existing-screen) and [performance measurements](../benchmark/README.md#local-10-candidate-results)
 - [First install and migration for Claude Code and Codex](agent-setup.md)
 

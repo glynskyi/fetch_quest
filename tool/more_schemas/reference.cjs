@@ -21,6 +21,8 @@ function checkRegistry(cases = rows) {
   assert.deepEqual(Object.keys(old).sort(), originals.map(c => c.id).sort());
   assert.equal(originals.length, 100);
   const oldShapes = Object.values(old).flat();
+  assert(Object.values(old).every(values => values.length > 0));
+  assert.equal(new Set(oldShapes).size, oldShapes.length, 'Duplicate original shape');
   const id = new Set(originals.map(c => c.id));
   const owner = new Set();
   const shapes = new Set(oldShapes);
@@ -35,7 +37,7 @@ function checkRegistry(cases = rows) {
       seen.add(item);
     }
   }
-  assert.equal(cases.length, 100);
+  assert.equal(cases.length, 400, 'Incomplete SDL registry');
 }
 
 function bytes(row, dir, download) {
@@ -134,7 +136,8 @@ function prepare(cache, download) {
     console.log('Verified', row.id);
   }
   fs.writeFileSync('fixtures.json', JSON.stringify(checks));
-  console.log('100 new schemas and 100 original identities verified.', {types, lists, nested, enums});
+  console.log(`${rows.length} SDL schemas and ${Object.keys(old).length} original identities verified.`,
+    {types, lists, nested, enums});
 }
 
 function verifyDocuments() {
@@ -147,7 +150,7 @@ function verifyDocuments() {
     const schema = g.buildSchema(fs.readFileSync(row.id + '.graphql', 'utf8'));
     assert.ifError(g.validate(schema, doc)[0]);
   }
-  console.log('100 wire documents match and pass GraphQL.js validation.');
+  console.log(`${rows.length} wire documents match and pass GraphQL.js validation.`);
 }
 
 module.exports = {sourceUrl, checkRegistry, bytes, expected, accessors};

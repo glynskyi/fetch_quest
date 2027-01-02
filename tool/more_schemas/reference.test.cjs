@@ -7,8 +7,9 @@ const g = require('graphql');
 const {sourceUrl, checkRegistry, bytes, expected, accessors} = require('./reference.cjs');
 const rows = require('./cases.json');
 
-test('100 unique repositories, shapes, hashes and IDs', () => {
+test('the SDL registry is complete and distinct from the original APIs', () => {
   checkRegistry();
+  assert.throws(() => checkRegistry(rows.slice(1)), /Incomplete SDL registry/);
   for (const key of ['shape', 'sha256', 'id', 'source']) {
     const changed = rows.map(r => ({...r}));
     changed[0][key] = changed[1][key];
@@ -17,6 +18,12 @@ test('100 unique repositories, shapes, hashes and IDs', () => {
   const changed = rows.map(r => ({...r}));
   changed[0].shape = require('./original.json').countries[0];
   assert.throws(() => checkRegistry(changed), /Duplicate/);
+});
+
+test('the README badge counts distinct schemas, not queries or snapshots', () => {
+  const total = Object.keys(require('./original.json')).length + rows.length;
+  const readme = fs.readFileSync(path.join(__dirname, '../../README.md'), 'utf8');
+  assert(readme.includes(`https://img.shields.io/badge/GraphQL-${total}_schemas-`));
 });
 
 test('only immutable schema URLs on GitHub are accepted', () => {

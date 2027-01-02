@@ -1,12 +1,28 @@
 # Public GraphQL interoperability
 
+## 500 public schemas checked with Fetch Quest 1.0.2
+
+On 2 January 2027, we verified **500 distinct schema structures** with the
+[published package](https://pub.dev/packages/fetch_quest/versions/1.0.2),
+Flutter 3.50.4 and Dart 3.14.4. Both suites ran offline.
+
+| Source | Schemas | What passed |
+| --- | ---: | --- |
+| [Public API snapshots](../tool/public_apis/cases.json) | 100 | All 102 operations compiled and decoded their recorded responses. Two schemas have an extra operation. |
+| [Pinned GraphQL schema files](more-schemas.md) | 400 | 800 generated libraries passed analysis, 1,600 typed reads matched synthetic responses and GraphQL.js validated 400 outgoing documents. |
+
+The [comparison](../tool/more_schemas/compare_original.cjs) found no duplicate
+structures across the two sets. The count measures the size of this fixed
+sample. It says nothing about current endpoint availability or how often an
+arbitrary schema will work. See the [selection criteria and reproduction steps](more-schemas.md).
+
 ## 1.0.0 live results
 
 On 31 December 2026 the [1.0.0 release source](https://github.com/glynskyi/fetch_quest/tree/v1.0.0)
 passed all 304 required requests with Flutter 3.50.4 and Dart 3.14.4.
 The run used the local release code before upload. We compared the published
 archives with the committed files after upload. The
-[additional 100 public SDL files](more-schemas.md) cover a separate set of
+[additional 100 public SDL files](https://github.com/glynskyi/fetch_quest/blob/v1.0.0/doc/more-schemas.md) cover a separate set of
 projects. Comparing the combined structural fingerprints found **200 distinct
 schemas**.
 

@@ -8,12 +8,12 @@ const fingerprint = require('../public_apis/fingerprint.cjs');
 const originals = require('../public_apis/cases.json').filter(row => !row.schema);
 const added = require('./cases.json');
 const recorded = require('./original.json');
+const {checkRegistry} = require('./reference.cjs');
 
 const dir = process.argv[2];
 if (!dir) throw Error('Provide the directory containing the .intro files');
-assert.equal(g.version, '16.15.0');
+checkRegistry();
 const hashes = new Set(added.map(c => c.shape));
-assert.equal(hashes.size, 100);
 const changed = [];
 for (const {id} of originals) {
   const base = path.join(dir, id);
@@ -32,5 +32,5 @@ for (const {id} of originals) {
   hashes.add(digest);
   if (!recorded[id].includes(digest)) changed.push({id, digest});
 }
-assert.equal(hashes.size, 200);
-console.log('200 distinct schema fingerprints. Changed original entries:', changed);
+assert.equal(hashes.size, originals.length + added.length);
+console.log(hashes.size, 'distinct schema fingerprints. Changed original entries:', changed);

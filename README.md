@@ -5,7 +5,7 @@
 [![Fetch Quest on pub.dev](https://img.shields.io/pub/v/fetch_quest)](https://pub.dev/packages/fetch_quest)
 [![Pub points](https://img.shields.io/pub/points/fetch_quest)](https://pub.dev/packages/fetch_quest/score)
 [![Flutter CI on main](https://github.com/glynskyi/fetch_quest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/glynskyi/fetch_quest/actions/workflows/ci.yml)
-[![200 public GraphQL schemas in the interoperability tests](https://img.shields.io/badge/GraphQL-200_schemas-8250df)](https://github.com/glynskyi/fetch_quest/blob/main/doc/public-apis.md)
+[![500 public GraphQL schemas in the interoperability tests](https://img.shields.io/badge/GraphQL-500_schemas-8250df)](https://github.com/glynskyi/fetch_quest/blob/main/doc/public-apis.md)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/glynskyi/fetch_quest/blob/main/LICENSE)
 
 Catch GraphQL mistakes before they reach your Flutter app. Fetch Quest validates operations against a local schema, generates typed Dart models for the fields you select, and runs queries, mutations and subscriptions.
@@ -140,7 +140,7 @@ Before switching, [compare operation inputs](https://github.com/glynskyi/fetch_q
 | [Same 16 operations, two generators](https://github.com/glynskyi/fetch_quest/blob/main/doc/validation-comparison.md) | Fetch Quest 1.0.0 rejected all 10 invalid operations. graphql_codegen 3.0.2 rejected 2. Both produced analyzable Dart for all 6 valid controls, including a query named `main`. |
 | [Both generators in one build](https://github.com/glynskyi/fetch_quest/blob/main/doc/migration.md#run-both-generators-in-one-build) | The Books fixture checks the same decoded fields, omitted values, explicit nulls and empty lists. |
 | [Two real cache stores](https://github.com/glynskyi/fetch_quest/blob/main/doc/cache.md#observe-a-write-in-an-existing-screen) | 17 tests cover graphql and Ferry stores, including an existing graphql screen reacting to a mutation. A cache hit for one reader can still miss for another reader that expects more fields. |
-| [Public API fixtures](https://github.com/glynskyi/fetch_quest/blob/main/doc/public-apis.md) | 102 read-only operations across 100 API schemas. [100 more public schemas](https://github.com/glynskyi/fetch_quest/blob/main/doc/more-schemas.md) add 400 offline reads in both enum modes. |
+| [500 public GraphQL schemas](https://github.com/glynskyi/fetch_quest/blob/main/doc/public-apis.md) | 102 recorded responses across 100 API schemas. [400 more public schemas](https://github.com/glynskyi/fetch_quest/blob/main/doc/more-schemas.md) add 1,600 synthetic reads across both enum modes. |
 
 These tests measure specific workflows. They cover neither the full specification nor execution speed. Keep your existing UI integration if you rely on generated hooks, optimistic updates or reactive cache notifications.
 

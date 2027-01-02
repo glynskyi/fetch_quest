@@ -12,7 +12,11 @@ var checked = 0;
 Future<void> main() async {
   final rows = jsonDecode(File('fixtures.json').readAsStringSync()) as List;
 // CHECKS
-  if (checked != 400) throw StateError('Expected 400 checks, got $checked');
+  // Two enum policies, each with the conditional field omitted and included.
+  final expected = rows.length * 4;
+  if (checked != expected) {
+    throw StateError('Expected $expected checks, got $checked');
+  }
   File('wire.json').writeAsStringSync(jsonEncode(wire));
   stdout.writeln('Passed $checked typed reads with synthetic responses.');
 }
