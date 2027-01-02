@@ -4,20 +4,13 @@
 
 Catch GraphQL mistakes before they reach your Flutter app. Fetch Quest validates operations against a local schema, generates typed Dart models for the fields you select, and runs queries, mutations and subscriptions.
 
-**Using Codex or Claude Code?** Open your Flutter project and paste this prompt to [install the Fetch Quest skill](https://github.com/glynskyi/fetch_quest/blob/v1.0.1/doc/agent-setup.md) and try one query.
+**Using Codex or Claude Code?** Open your project and paste this [setup prompt](https://github.com/glynskyi/fetch_quest/blob/main/doc/agent-setup.md).
 
 ```text
-Set up Fetch Quest for one query in this Flutter project.
-Save the absolute project root as APP. In a temporary directory, clone
-https://github.com/glynskyi/fetch_quest.git at tag v1.0.1.
-Review skills/fetch-quest/SKILL.md and tool/install_skill.dart.
-From the clone, use my project's Dart SDK to run the matching command.
-  Codex:       dart tool/install_skill.dart codex "$APP"
-  Claude Code: dart tool/install_skill.dart claude "$APP"
-Back in the project, read and follow the installed skill now. Keep my
-client and build workflow. Use a local schema and one query. Ask for
-missing files. Validate, generate, analyze and test with a mock response.
-Show what changed and the commands I can run again.
+Install the latest Fetch Quest skill in this project from
+https://github.com/glynskyi/fetch_quest/tree/main/skills/fetch-quest
+Use it for all GraphQL work and save that rule in the project instructions.
+Set up and test every schema and operation. Keep our client and build workflow.
 ```
 
 **Already using a GraphQL client?** Keep it. Try Fetch Quest as a development dependency and check one operation without writing any Dart files.
