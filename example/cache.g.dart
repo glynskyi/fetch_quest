@@ -34,10 +34,15 @@ final class const CachedBookData({
   @override
   List<Object?> get _values => [book];
 
-  factory fromJson(Map<String, Object?> data) =>
-      CachedBookData(
-        book: fq.ResponseDecoder.field(data, "book", ($raw) => _decodeNullable($raw, (value) => CachedBookDataBook.fromJson(value! as Map<String, Object?>))),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return CachedBookData(
+        book: _decodeNullable(fq.ResponseDecoder.requiredField(data, "book"), (value) => CachedBookDataBook.fromJson(value! as Map<String, Object?>)),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "book", error, stack);
+    }
+  }
 }
 
 final class const CachedBookDataBook({
@@ -47,11 +52,17 @@ final class const CachedBookDataBook({
   @override
   List<Object?> get _values => [label, status];
 
-  factory fromJson(Map<String, Object?> data) =>
-      CachedBookDataBook(
-        label: fq.ResponseDecoder.field(data, "label", ($raw) => $raw! as String),
-        status: fq.ResponseDecoder.field(data, "status", ($raw) => Status.fromJson($raw)),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "label";
+    try {
+      return CachedBookDataBook(
+        label: data[$key]! as String,
+        status: Status.fromJson(data[$key = "status"]),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const PublishBook({
@@ -82,10 +93,15 @@ final class const PublishBookData({
   @override
   List<Object?> get _values => [editBook];
 
-  factory fromJson(Map<String, Object?> data) =>
-      PublishBookData(
-        editBook: fq.ResponseDecoder.field(data, "editBook", ($raw) => PublishBookDataEditBook.fromJson($raw! as Map<String, Object?>)),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return PublishBookData(
+        editBook: PublishBookDataEditBook.fromJson(data["editBook"]! as Map<String, Object?>),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "editBook", error, stack);
+    }
+  }
 }
 
 final class const PublishBookDataEditBook({
@@ -94,10 +110,15 @@ final class const PublishBookDataEditBook({
   @override
   List<Object?> get _values => [status];
 
-  factory fromJson(Map<String, Object?> data) =>
-      PublishBookDataEditBook(
-        status: fq.ResponseDecoder.field(data, "status", ($raw) => Status.fromJson($raw)),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return PublishBookDataEditBook(
+        status: Status.fromJson(data["status"]),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "status", error, stack);
+    }
+  }
 }
 
 enum Status(final String value) {

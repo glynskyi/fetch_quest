@@ -33,10 +33,15 @@ final class const WatchLinesData({
   @override
   List<Object?> get _values => [vehicles];
 
-  factory fromJson(Map<String, Object?> data) =>
-      WatchLinesData(
-        vehicles: fq.ResponseDecoder.field(data, "vehicles", ($raw) => _decodeNullable($raw, (value) => fq.ResponseDecoder.list(value, (item) => _decodeNullable(item, (value) => WatchLinesDataVehicles.fromJson(value! as Map<String, Object?>))))),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return WatchLinesData(
+        vehicles: _decodeNullable(fq.ResponseDecoder.requiredField(data, "vehicles"), (value) => fq.ResponseDecoder.list(value, (item) => _decodeNullable(item, (value) => WatchLinesDataVehicles.fromJson(value! as Map<String, Object?>)))),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "vehicles", error, stack);
+    }
+  }
 }
 
 final class const WatchLinesDataVehicles({
@@ -45,10 +50,15 @@ final class const WatchLinesDataVehicles({
   @override
   List<Object?> get _values => [line];
 
-  factory fromJson(Map<String, Object?> data) =>
-      WatchLinesDataVehicles(
-        line: fq.ResponseDecoder.field(data, "line", ($raw) => _decodeNullable($raw, (value) => WatchLinesDataVehiclesLine.fromJson(value! as Map<String, Object?>))),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return WatchLinesDataVehicles(
+        line: _decodeNullable(fq.ResponseDecoder.requiredField(data, "line"), (value) => WatchLinesDataVehiclesLine.fromJson(value! as Map<String, Object?>)),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "line", error, stack);
+    }
+  }
 }
 
 final class const WatchLinesDataVehiclesLine({
@@ -57,10 +67,15 @@ final class const WatchLinesDataVehiclesLine({
   @override
   List<Object?> get _values => [publicCode];
 
-  factory fromJson(Map<String, Object?> data) =>
-      WatchLinesDataVehiclesLine(
-        publicCode: fq.ResponseDecoder.field(data, "publicCode", ($raw) => $raw as String?),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return WatchLinesDataVehiclesLine(
+        publicCode: fq.ResponseDecoder.requiredField(data, "publicCode") as String?,
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "publicCode", error, stack);
+    }
+  }
 }
 
 final class const BoundingBox({

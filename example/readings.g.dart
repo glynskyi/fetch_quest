@@ -35,10 +35,15 @@ final class const GetReadingsData({
   @override
   List<Object?> get _values => [readings];
 
-  factory fromJson(Map<String, Object?> data) =>
-      GetReadingsData(
-        readings: fq.ResponseDecoder.field(data, "readings", ($raw) => GetReadingsDataReadings.fromJson($raw! as Map<String, Object?>)),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return GetReadingsData(
+        readings: GetReadingsDataReadings.fromJson(data["readings"]! as Map<String, Object?>),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "readings", error, stack);
+    }
+  }
 }
 
 final class const GetReadingsDataReadings({
@@ -48,11 +53,17 @@ final class const GetReadingsDataReadings({
   @override
   List<Object?> get _values => [speed, cadence];
 
-  factory fromJson(Map<String, Object?> data) =>
-      GetReadingsDataReadings(
-        speed: fq.ResponseDecoder.field(data, "speed", ($raw) => _decodeNullable($raw, (value) => GetReadingsDataReadingsSpeed.fromJson(value! as Map<String, Object?>))),
-        cadence: fq.ResponseDecoder.field(data, "cadence", ($raw) => _decodeNullable($raw, (value) => GetReadingsDataReadingsCadence.fromJson(value! as Map<String, Object?>))),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "speed";
+    try {
+      return GetReadingsDataReadings(
+        speed: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key), (value) => GetReadingsDataReadingsSpeed.fromJson(value! as Map<String, Object?>)),
+        cadence: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "cadence"), (value) => GetReadingsDataReadingsCadence.fromJson(value! as Map<String, Object?>)),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const GetReadingsDataReadingsSpeed({
@@ -62,11 +73,17 @@ final class const GetReadingsDataReadingsSpeed({
   @override
   List<Object?> get _values => [elapsedMs, value];
 
-  factory fromJson(Map<String, Object?> data) =>
-      GetReadingsDataReadingsSpeed(
-        elapsedMs: fq.ResponseDecoder.field(data, "elapsedMs", ($raw) => _checkedInt($raw)),
-        value: fq.ResponseDecoder.field(data, "value", ($raw) => _checkedInt($raw)),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "elapsedMs";
+    try {
+      return GetReadingsDataReadingsSpeed(
+        elapsedMs: _checkedInt(data[$key]),
+        value: _checkedInt(data[$key = "value"]),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const GetReadingsDataReadingsCadence({
@@ -76,11 +93,17 @@ final class const GetReadingsDataReadingsCadence({
   @override
   List<Object?> get _values => [elapsedMs, value];
 
-  factory fromJson(Map<String, Object?> data) =>
-      GetReadingsDataReadingsCadence(
-        elapsedMs: fq.ResponseDecoder.field(data, "elapsedMs", ($raw) => _checkedInt($raw)),
-        value: fq.ResponseDecoder.field(data, "value", ($raw) => _checkedInt($raw)),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "elapsedMs";
+    try {
+      return GetReadingsDataReadingsCadence(
+        elapsedMs: _checkedInt(data[$key]),
+        value: _checkedInt(data[$key = "value"]),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const WatchReadings({
@@ -113,10 +136,15 @@ final class const WatchReadingsData({
   @override
   List<Object?> get _values => [readings];
 
-  factory fromJson(Map<String, Object?> data) =>
-      WatchReadingsData(
-        readings: fq.ResponseDecoder.field(data, "readings", ($raw) => WatchReadingsDataReadings.fromJson($raw! as Map<String, Object?>)),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return WatchReadingsData(
+        readings: WatchReadingsDataReadings.fromJson(data["readings"]! as Map<String, Object?>),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "readings", error, stack);
+    }
+  }
 }
 
 final class const WatchReadingsDataReadings({
@@ -126,11 +154,17 @@ final class const WatchReadingsDataReadings({
   @override
   List<Object?> get _values => [speed, cadence];
 
-  factory fromJson(Map<String, Object?> data) =>
-      WatchReadingsDataReadings(
-        speed: fq.ResponseDecoder.field(data, "speed", ($raw) => _decodeNullable($raw, (value) => WatchReadingsDataReadingsSpeed.fromJson(value! as Map<String, Object?>))),
-        cadence: fq.ResponseDecoder.field(data, "cadence", ($raw) => _decodeNullable($raw, (value) => WatchReadingsDataReadingsCadence.fromJson(value! as Map<String, Object?>))),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "speed";
+    try {
+      return WatchReadingsDataReadings(
+        speed: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key), (value) => WatchReadingsDataReadingsSpeed.fromJson(value! as Map<String, Object?>)),
+        cadence: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "cadence"), (value) => WatchReadingsDataReadingsCadence.fromJson(value! as Map<String, Object?>)),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const WatchReadingsDataReadingsSpeed({
@@ -140,11 +174,17 @@ final class const WatchReadingsDataReadingsSpeed({
   @override
   List<Object?> get _values => [elapsedMs, value];
 
-  factory fromJson(Map<String, Object?> data) =>
-      WatchReadingsDataReadingsSpeed(
-        elapsedMs: fq.ResponseDecoder.field(data, "elapsedMs", ($raw) => _checkedInt($raw)),
-        value: fq.ResponseDecoder.field(data, "value", ($raw) => _checkedInt($raw)),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "elapsedMs";
+    try {
+      return WatchReadingsDataReadingsSpeed(
+        elapsedMs: _checkedInt(data[$key]),
+        value: _checkedInt(data[$key = "value"]),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const WatchReadingsDataReadingsCadence({
@@ -154,11 +194,17 @@ final class const WatchReadingsDataReadingsCadence({
   @override
   List<Object?> get _values => [elapsedMs, value];
 
-  factory fromJson(Map<String, Object?> data) =>
-      WatchReadingsDataReadingsCadence(
-        elapsedMs: fq.ResponseDecoder.field(data, "elapsedMs", ($raw) => _checkedInt($raw)),
-        value: fq.ResponseDecoder.field(data, "value", ($raw) => _checkedInt($raw)),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "elapsedMs";
+    try {
+      return WatchReadingsDataReadingsCadence(
+        elapsedMs: _checkedInt(data[$key]),
+        value: _checkedInt(data[$key = "value"]),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 abstract interface class FragmentSample() {

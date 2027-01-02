@@ -516,19 +516,8 @@ Object? _freezeJson(Object? value) => switch (value) {
         for (final part in field.children) names[part.key],
       },
     );
-    _output.writeln(
-      '  factory fromJson(String type, Map<String, Object?> $data) =>',
-    );
-    _output.writeln('      $unknown(');
-    _output.writeln('        gqlTypeName: type,');
     _usesRawJson = true;
-    _output.writeln('        rawData: _freezeMap($data),');
-    for (final part in field.children) {
-      _output.writeln(
-        '        ${names[part.key]}: ${_decodeField(part, data)},',
-      );
-    }
-    _output.writeln('      );');
+    _writeDecoder(unknown, field.children, names, data, unknown: true);
     _output.writeln('}');
   }
 
@@ -602,13 +591,7 @@ Object? _freezeJson(Object? value) => switch (value) {
       _output.writeln('      const $name();');
     } else {
       final data = types.contains('data') ? r'$data' : 'data';
-      _output.writeln('  factory fromJson(Map<String, Object?> $data) =>');
-      _output.writeln('      $name(');
-      for (final field in fields) {
-        final value = _decodeField(field, data, children[field.key]);
-        _output.writeln('        ${names[field.key]}: $value,');
-      }
-      _output.writeln('      );');
+      _writeDecoder(name, fields, names, data, children: children);
     }
     _output.writeln('}');
 
@@ -924,15 +907,60 @@ Object? _freezeJson(Object? value) => switch (value) {
     };
   }
 
-  String _decodeField(FieldModel field, String data, [String? resultName]) {
-    final key = _nameLiteral(field.key);
-    final decode = _decode(field.type, r'$raw', resultName);
-    final type = baseType(field.type);
-    final options = [
-      if (field.conditional) ', conditional: true',
-      if (_scalars.containsKey(type)) ', scalar: "$type"',
-    ].join();
-    return 'fq.ResponseDecoder.field($data, $key, (\$raw) => $decode$options)';
+  // Named arguments evaluate in source order. Keep the current field in a
+  // local variable instead of calling a closure for every successful field.
+  // A GraphQL name cannot contain '$', so no getter can shadow this local.
+  void _writeDecoder(
+    String name,
+    List<FieldModel> fields,
+    _Names names,
+    String data, {
+    Map<String, String> children = const {},
+    bool unknown = false,
+  }) {
+    final prefix = unknown ? 'String type, ' : '';
+    _output.writeln(
+      '  factory fromJson(${prefix}Map<String, Object?> $data) {',
+    );
+    if (fields.isEmpty) {
+      _output.writeln(
+        '    return $name(gqlTypeName: type, rawData: _freezeMap($data));',
+      );
+      _output.writeln('  }');
+      return;
+    }
+    final first = _nameLiteral(fields.first.key);
+    final key = fields.length == 1 ? first : r'$key';
+    if (unknown) _output.writeln('    final \$raw = _freezeMap($data);');
+    if (fields.length > 1) _output.writeln('    var $key = $first;');
+    _output.writeln('    try {');
+    _output.writeln('      return $name(');
+    if (unknown) {
+      _output.writeln('        gqlTypeName: type,');
+      _output.writeln(r'        rawData: $raw,');
+    }
+    final scalars = <String>[];
+    for (final (index, field) in fields.indexed) {
+      final label = _nameLiteral(field.key);
+      final readKey = index == 0 ? key : '$key = $label';
+      final source = !field.type.isNonNull && !field.conditional
+          ? 'fq.ResponseDecoder.requiredField($data, $readKey)'
+          : '$data[$readKey]';
+      final value = _decode(field.type, source, children[field.key]);
+      _output.writeln('        ${names[field.key]}: $value,');
+      final type = baseType(field.type);
+      if (_scalars.containsKey(type)) scalars.add('$label: "$type"');
+    }
+    _output.writeln('      );');
+    _output.writeln('    } catch (error, stack) {');
+    final option = scalars.isEmpty
+        ? ''
+        : ', scalar: const {${scalars.join(', ')}}[$key]';
+    _output.writeln(
+      '      fq.ResponseDecoder.fail($data, $key, error, stack$option);',
+    );
+    _output.writeln('    }');
+    _output.writeln('  }');
   }
 
   String _validator(ScalarMapping scalar) => switch (scalar.wireFormat) {

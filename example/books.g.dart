@@ -38,10 +38,15 @@ final class const EditBookData({
   @override
   List<Object?> get _values => [editBook];
 
-  factory fromJson(Map<String, Object?> data) =>
-      EditBookData(
-        editBook: fq.ResponseDecoder.field(data, "editBook", ($raw) => EditBookDataEditBook.fromJson($raw! as Map<String, Object?>)),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return EditBookData(
+        editBook: EditBookDataEditBook.fromJson(data["editBook"]! as Map<String, Object?>),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "editBook", error, stack);
+    }
+  }
 }
 
 final class const EditBookDataEditBook({
@@ -54,14 +59,20 @@ final class const EditBookDataEditBook({
   @override
   List<Object?> get _values => [id, revision, label, subtitle, status];
 
-  factory fromJson(Map<String, Object?> data) =>
-      EditBookDataEditBook(
-        id: fq.ResponseDecoder.field(data, "id", ($raw) => $raw! as String),
-        revision: fq.ResponseDecoder.field(data, "revision", ($raw) => _decodeNullable($raw, _checkedInt)),
-        label: fq.ResponseDecoder.field(data, "label", ($raw) => $raw! as String),
-        subtitle: fq.ResponseDecoder.field(data, "subtitle", ($raw) => $raw as String?),
-        status: fq.ResponseDecoder.field(data, "status", ($raw) => Status.fromJson($raw)),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "id";
+    try {
+      return EditBookDataEditBook(
+        id: data[$key]! as String,
+        revision: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "revision"), _checkedInt),
+        label: data[$key = "label"]! as String,
+        subtitle: fq.ResponseDecoder.requiredField(data, $key = "subtitle") as String?,
+        status: Status.fromJson(data[$key = "status"]),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const GetBook({
@@ -94,10 +105,15 @@ final class const GetBookData({
   @override
   List<Object?> get _values => [book];
 
-  factory fromJson(Map<String, Object?> data) =>
-      GetBookData(
-        book: fq.ResponseDecoder.field(data, "book", ($raw) => _decodeNullable($raw, (value) => GetBookDataBook.fromJson(value! as Map<String, Object?>))),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return GetBookData(
+        book: _decodeNullable(fq.ResponseDecoder.requiredField(data, "book"), (value) => GetBookDataBook.fromJson(value! as Map<String, Object?>)),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "book", error, stack);
+    }
+  }
 }
 
 final class const GetBookDataBook({
@@ -111,15 +127,21 @@ final class const GetBookDataBook({
   @override
   List<Object?> get _values => [id, revision, label, subtitle, status, authors];
 
-  factory fromJson(Map<String, Object?> data) =>
-      GetBookDataBook(
-        id: fq.ResponseDecoder.field(data, "id", ($raw) => $raw! as String),
-        revision: fq.ResponseDecoder.field(data, "revision", ($raw) => _decodeNullable($raw, _checkedInt)),
-        label: fq.ResponseDecoder.field(data, "label", ($raw) => $raw! as String),
-        subtitle: fq.ResponseDecoder.field(data, "subtitle", ($raw) => $raw as String?),
-        status: fq.ResponseDecoder.field(data, "status", ($raw) => Status.fromJson($raw)),
-        authors: fq.ResponseDecoder.field(data, "authors", ($raw) => fq.ResponseDecoder.list($raw, (item) => GetBookDataBookAuthors.fromJson(item! as Map<String, Object?>))),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "id";
+    try {
+      return GetBookDataBook(
+        id: data[$key]! as String,
+        revision: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "revision"), _checkedInt),
+        label: data[$key = "label"]! as String,
+        subtitle: fq.ResponseDecoder.requiredField(data, $key = "subtitle") as String?,
+        status: Status.fromJson(data[$key = "status"]),
+        authors: fq.ResponseDecoder.list(data[$key = "authors"], (item) => GetBookDataBookAuthors.fromJson(item! as Map<String, Object?>)),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const GetBookDataBookAuthors({
@@ -128,10 +150,15 @@ final class const GetBookDataBookAuthors({
   @override
   List<Object?> get _values => [name];
 
-  factory fromJson(Map<String, Object?> data) =>
-      GetBookDataBookAuthors(
-        name: fq.ResponseDecoder.field(data, "name", ($raw) => $raw! as String),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return GetBookDataBookAuthors(
+        name: data["name"]! as String,
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "name", error, stack);
+    }
+  }
 }
 
 abstract interface class FragmentBookSummary() {

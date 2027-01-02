@@ -37,10 +37,15 @@ final class const UpdateShowsData({
   @override
   List<Object?> get _values => [updateShows];
 
-  factory fromJson(Map<String, Object?> data) =>
-      UpdateShowsData(
-        updateShows: fq.ResponseDecoder.field(data, "updateShows", ($raw) => fq.ResponseDecoder.list($raw, (item) => UpdateShowsDataUpdateShows.fromJson(item! as Map<String, Object?>))),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return UpdateShowsData(
+        updateShows: fq.ResponseDecoder.list(data["updateShows"], (item) => UpdateShowsDataUpdateShows.fromJson(item! as Map<String, Object?>)),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "updateShows", error, stack);
+    }
+  }
 }
 
 final class const UpdateShowsDataUpdateShows({
@@ -50,11 +55,17 @@ final class const UpdateShowsDataUpdateShows({
   @override
   List<Object?> get _values => [id, capacity];
 
-  factory fromJson(Map<String, Object?> data) =>
-      UpdateShowsDataUpdateShows(
-        id: fq.ResponseDecoder.field(data, "id", ($raw) => $raw! as String),
-        capacity: fq.ResponseDecoder.field(data, "capacity", ($raw) => _decodeNullable($raw, (value) => _decodeScalar(value, _scalar1.readSeats)), scalar: "SeatCount"),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "id";
+    try {
+      return UpdateShowsDataUpdateShows(
+        id: data[$key]! as String,
+        capacity: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "capacity"), (value) => _decodeScalar(value, _scalar1.readSeats)),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack, scalar: const {"capacity": "SeatCount"}[$key]);
+    }
+  }
 }
 
 final class const ShowPatch({

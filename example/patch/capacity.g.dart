@@ -38,10 +38,15 @@ final class const SetCapacityData({
   @override
   List<Object?> get _values => [updateShows];
 
-  factory fromJson(Map<String, Object?> data) =>
-      SetCapacityData(
-        updateShows: fq.ResponseDecoder.field(data, "updateShows", ($raw) => fq.ResponseDecoder.list($raw, (item) => SetCapacityDataUpdateShows.fromJson(item! as Map<String, Object?>))),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return SetCapacityData(
+        updateShows: fq.ResponseDecoder.list(data["updateShows"], (item) => SetCapacityDataUpdateShows.fromJson(item! as Map<String, Object?>)),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "updateShows", error, stack);
+    }
+  }
 }
 
 final class const SetCapacityDataUpdateShows({
@@ -51,11 +56,17 @@ final class const SetCapacityDataUpdateShows({
   @override
   List<Object?> get _values => [id, capacity];
 
-  factory fromJson(Map<String, Object?> data) =>
-      SetCapacityDataUpdateShows(
-        id: fq.ResponseDecoder.field(data, "id", ($raw) => $raw! as String),
-        capacity: fq.ResponseDecoder.field(data, "capacity", ($raw) => _decodeNullable($raw, (value) => _decodeScalar(value, _scalar1.readSeats)), scalar: "SeatCount"),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "id";
+    try {
+      return SetCapacityDataUpdateShows(
+        id: data[$key]! as String,
+        capacity: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "capacity"), (value) => _decodeScalar(value, _scalar1.readSeats)),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack, scalar: const {"capacity": "SeatCount"}[$key]);
+    }
+  }
 }
 Object? _encodeScalar<_T>(
   _T value,

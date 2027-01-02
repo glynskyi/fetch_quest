@@ -37,10 +37,15 @@ final class const UpdateDefaultData({
   @override
   List<Object?> get _values => [updateDefault];
 
-  factory fromJson(Map<String, Object?> data) =>
-      UpdateDefaultData(
-        updateDefault: fq.ResponseDecoder.field(data, "updateDefault", ($raw) => $raw! as bool),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return UpdateDefaultData(
+        updateDefault: data["updateDefault"]! as bool,
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "updateDefault", error, stack);
+    }
+  }
 }
 
 final class const UpdateInt({
@@ -71,10 +76,15 @@ final class const UpdateIntData({
   @override
   List<Object?> get _values => [updateInt];
 
-  factory fromJson(Map<String, Object?> data) =>
-      UpdateIntData(
-        updateInt: fq.ResponseDecoder.field(data, "updateInt", ($raw) => $raw! as bool),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return UpdateIntData(
+        updateInt: data["updateInt"]! as bool,
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "updateInt", error, stack);
+    }
+  }
 }
 
 final class const UpdateStrict({
@@ -105,10 +115,15 @@ final class const UpdateStrictData({
   @override
   List<Object?> get _values => [updateStrict];
 
-  factory fromJson(Map<String, Object?> data) =>
-      UpdateStrictData(
-        updateStrict: fq.ResponseDecoder.field(data, "updateStrict", ($raw) => $raw! as bool),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return UpdateStrictData(
+        updateStrict: data["updateStrict"]! as bool,
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "updateStrict", error, stack);
+    }
+  }
 }
 
 final class const DefaultPatch({

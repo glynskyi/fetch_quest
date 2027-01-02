@@ -49,31 +49,38 @@ final class ResponseDecodingException extends FormatException {
 
 /// Helpers for generated decoders. Paths are assembled only on failure.
 abstract final class ResponseDecoder {
-  /// Reads a response key, allowing omissions for conditional selections.
-  static T field<T>(
+  /// Reads an unconditional nullable field, distinguishing absent from null.
+  static Object? requiredField(Map<String, Object?> data, String key) {
+    final value = data[key];
+    if (value == null && !data.containsKey(key)) {
+      throw const FormatException('Missing GraphQL response field.');
+    }
+    return value;
+  }
+
+  /// Attaches the current field to a failed decode with its original stack.
+  static Never fail(
     Map<String, Object?> data,
     String key,
-    T Function(Object?) decode, {
-    bool conditional = false,
+    Object error,
+    StackTrace stack, {
     String? scalar,
   }) {
-    final value = data[key];
-    if (value == null && !conditional && !data.containsKey(key)) {
-      throw ResponseDecodingException._([key], missing: true, scalar: scalar);
+    if (!data.containsKey(key)) {
+      Error.throwWithStackTrace(
+        ResponseDecodingException._([key], missing: true, scalar: scalar),
+        stack,
+      );
     }
-    try {
-      return decode(value);
-    } catch (error, stack) {
-      _prepend(key, error, stack, scalar);
-    }
+    _prepend(key, error, stack, scalar);
   }
 
   /// Reads a union or interface discriminator under its response key.
-  static String typeName(Map<String, Object?> data, String key) =>
-      field(data, key, (value) {
-        if (value is String && value.isNotEmpty) return value;
-        throw const FormatException('Expected a non-empty GraphQL type name.');
-      });
+  static String typeName(Map<String, Object?> data, String key) {
+    final value = data[key];
+    if (value is String && value.isNotEmpty) return value;
+    throw ResponseDecodingException._([key], missing: !data.containsKey(key));
+  }
 
   /// Decodes and freezes a list, preserving the failing index at each depth.
   static List<T> list<T>(Object? value, T Function(Object?) decode) {

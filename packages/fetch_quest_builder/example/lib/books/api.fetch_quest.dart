@@ -33,10 +33,15 @@ final class const GetBookData({
   @override
   List<Object?> get _values => [book];
 
-  factory fromJson(Map<String, Object?> data) =>
-      GetBookData(
-        book: fq.ResponseDecoder.field(data, "book", ($raw) => _decodeNullable($raw, (value) => GetBookDataBook.fromJson(value! as Map<String, Object?>))),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return GetBookData(
+        book: _decodeNullable(fq.ResponseDecoder.requiredField(data, "book"), (value) => GetBookDataBook.fromJson(value! as Map<String, Object?>)),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "book", error, stack);
+    }
+  }
 }
 
 final class const GetBookDataBook({
@@ -45,10 +50,15 @@ final class const GetBookDataBook({
   @override
   List<Object?> get _values => [title];
 
-  factory fromJson(Map<String, Object?> data) =>
-      GetBookDataBook(
-        title: fq.ResponseDecoder.field(data, "title", ($raw) => $raw! as String),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return GetBookDataBook(
+        title: data["title"]! as String,
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "title", error, stack);
+    }
+  }
 }
 
 sealed class const BookKey() extends _Model<BookKey> {

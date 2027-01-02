@@ -33,10 +33,15 @@ final class const LookupData({
   @override
   List<Object?> get _values => [title];
 
-  factory fromJson(Map<String, Object?> data) =>
-      LookupData(
-        title: fq.ResponseDecoder.field(data, "title", ($raw) => $raw as String?),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return LookupData(
+        title: fq.ResponseDecoder.requiredField(data, "title") as String?,
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "title", error, stack);
+    }
+  }
 }
 
 sealed class const BookKey() extends _Model<BookKey> {

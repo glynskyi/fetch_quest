@@ -34,10 +34,15 @@ final class const SearchData({
   @override
   List<Object?> get _values => [search];
 
-  factory fromJson(Map<String, Object?> data) =>
-      SearchData(
-        search: fq.ResponseDecoder.field(data, "search", ($raw) => fq.ResponseDecoder.list($raw, (item) => SearchDataSearch.fromJson(item! as Map<String, Object?>))),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return SearchData(
+        search: fq.ResponseDecoder.list(data["search"], (item) => SearchDataSearch.fromJson(item! as Map<String, Object?>)),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "search", error, stack);
+    }
+  }
 }
 
 sealed class SearchDataSearch {
@@ -60,10 +65,15 @@ final class const SearchDataSearchAuthor({
   @override
   String get gqlTypeName => "Author";
 
-  factory fromJson(Map<String, Object?> data) =>
-      SearchDataSearchAuthor(
-        name: fq.ResponseDecoder.field(data, "name", ($raw) => $raw! as String),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return SearchDataSearchAuthor(
+        name: data["name"]! as String,
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "name", error, stack);
+    }
+  }
 }
 
 final class const SearchDataSearchBook({
@@ -75,10 +85,15 @@ final class const SearchDataSearchBook({
   @override
   String get gqlTypeName => "Book";
 
-  factory fromJson(Map<String, Object?> data) =>
-      SearchDataSearchBook(
-        title: fq.ResponseDecoder.field(data, "title", ($raw) => $raw as String?, conditional: true),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return SearchDataSearchBook(
+        title: data["title"] as String?,
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "title", error, stack);
+    }
+  }
 }
 
 final class const SearchDataSearchUnknown({
@@ -88,11 +103,9 @@ final class const SearchDataSearchUnknown({
   @override
   List<Object?> get _values => [gqlTypeName, rawData];
 
-  factory fromJson(String type, Map<String, Object?> data) =>
-      SearchDataSearchUnknown(
-        gqlTypeName: type,
-        rawData: _freezeMap(data),
-      );
+  factory fromJson(String type, Map<String, Object?> data) {
+    return SearchDataSearchUnknown(gqlTypeName: type, rawData: _freezeMap(data));
+  }
 }
 
 final class const WatchCatalog() extends _Model<WatchCatalog> implements fq.Subscription<WatchCatalogData> {
@@ -116,10 +129,15 @@ final class const WatchCatalogData({
   @override
   List<Object?> get _values => [updated];
 
-  factory fromJson(Map<String, Object?> data) =>
-      WatchCatalogData(
-        updated: fq.ResponseDecoder.field(data, "updated", ($raw) => WatchCatalogDataUpdated.fromJson($raw! as Map<String, Object?>)),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return WatchCatalogData(
+        updated: WatchCatalogDataUpdated.fromJson(data["updated"]! as Map<String, Object?>),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "updated", error, stack);
+    }
+  }
 }
 
 sealed class WatchCatalogDataUpdated {
@@ -144,11 +162,17 @@ final class const WatchCatalogDataUpdatedAuthor({
   @override
   String get gqlTypeName => "Author";
 
-  factory fromJson(Map<String, Object?> data) =>
-      WatchCatalogDataUpdatedAuthor(
-        id: fq.ResponseDecoder.field(data, "id", ($raw) => $raw! as String),
-        name: fq.ResponseDecoder.field(data, "name", ($raw) => $raw! as String),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "id";
+    try {
+      return WatchCatalogDataUpdatedAuthor(
+        id: data[$key]! as String,
+        name: data[$key = "name"]! as String,
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const WatchCatalogDataUpdatedBook({
@@ -162,12 +186,18 @@ final class const WatchCatalogDataUpdatedBook({
   @override
   String get gqlTypeName => "Book";
 
-  factory fromJson(Map<String, Object?> data) =>
-      WatchCatalogDataUpdatedBook(
-        id: fq.ResponseDecoder.field(data, "id", ($raw) => $raw! as String),
-        title: fq.ResponseDecoder.field(data, "title", ($raw) => $raw! as String),
-        availability: fq.ResponseDecoder.field(data, "availability", ($raw) => _decodeNullable($raw, (value) => Availability.fromJson(value))),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "id";
+    try {
+      return WatchCatalogDataUpdatedBook(
+        id: data[$key]! as String,
+        title: data[$key = "title"]! as String,
+        availability: _decodeNullable(fq.ResponseDecoder.requiredField(data, $key = "availability"), (value) => Availability.fromJson(value)),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack);
+    }
+  }
 }
 
 final class const WatchCatalogDataUpdatedUnknown({
@@ -178,12 +208,18 @@ final class const WatchCatalogDataUpdatedUnknown({
   @override
   List<Object?> get _values => [gqlTypeName, rawData, id];
 
-  factory fromJson(String type, Map<String, Object?> data) =>
-      WatchCatalogDataUpdatedUnknown(
+  factory fromJson(String type, Map<String, Object?> data) {
+    final $raw = _freezeMap(data);
+    try {
+      return WatchCatalogDataUpdatedUnknown(
         gqlTypeName: type,
-        rawData: _freezeMap(data),
-        id: fq.ResponseDecoder.field(data, "id", ($raw) => $raw! as String),
+        rawData: $raw,
+        id: data["id"]! as String,
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "id", error, stack);
+    }
+  }
 }
 
 sealed class Availability() {

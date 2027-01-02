@@ -39,10 +39,15 @@ final class const NextDepartureData({
   @override
   List<Object?> get _values => [departure];
 
-  factory fromJson(Map<String, Object?> data) =>
-      NextDepartureData(
-        departure: fq.ResponseDecoder.field(data, "departure", ($raw) => NextDepartureDataDeparture.fromJson($raw! as Map<String, Object?>)),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return NextDepartureData(
+        departure: NextDepartureDataDeparture.fromJson(data["departure"]! as Map<String, Object?>),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "departure", error, stack);
+    }
+  }
 }
 
 final class const NextDepartureDataDeparture({
@@ -52,11 +57,17 @@ final class const NextDepartureDataDeparture({
   @override
   List<Object?> get _values => [day, time];
 
-  factory fromJson(Map<String, Object?> data) =>
-      NextDepartureDataDeparture(
-        day: fq.ResponseDecoder.field(data, "day", ($raw) => _decodeScalar($raw, _scalar1.readDate), scalar: "Date"),
-        time: fq.ResponseDecoder.field(data, "time", ($raw) => _decodeScalar($raw, _scalar1.readTime), scalar: "Time"),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "day";
+    try {
+      return NextDepartureDataDeparture(
+        day: _decodeScalar(data[$key], _scalar1.readDate),
+        time: _decodeScalar(data[$key = "time"], _scalar1.readTime),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack, scalar: const {"day": "Date", "time": "Time"}[$key]);
+    }
+  }
 }
 
 final class const UpdateReminder({
@@ -87,10 +98,15 @@ final class const UpdateReminderData({
   @override
   List<Object?> get _values => [updateReminder];
 
-  factory fromJson(Map<String, Object?> data) =>
-      UpdateReminderData(
-        updateReminder: fq.ResponseDecoder.field(data, "updateReminder", ($raw) => UpdateReminderDataUpdateReminder.fromJson($raw! as Map<String, Object?>)),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return UpdateReminderData(
+        updateReminder: UpdateReminderDataUpdateReminder.fromJson(data["updateReminder"]! as Map<String, Object?>),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "updateReminder", error, stack);
+    }
+  }
 }
 
 final class const UpdateReminderDataUpdateReminder({
@@ -99,10 +115,15 @@ final class const UpdateReminderDataUpdateReminder({
   @override
   List<Object?> get _values => [time];
 
-  factory fromJson(Map<String, Object?> data) =>
-      UpdateReminderDataUpdateReminder(
-        time: fq.ResponseDecoder.field(data, "time", ($raw) => _decodeNullable($raw, (value) => _decodeScalar(value, _scalar1.readTime)), scalar: "Time"),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return UpdateReminderDataUpdateReminder(
+        time: _decodeNullable(fq.ResponseDecoder.requiredField(data, "time"), (value) => _decodeScalar(value, _scalar1.readTime)),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "time", error, stack, scalar: const {"time": "Time"}["time"]);
+    }
+  }
 }
 
 final class const WatchDepartures({
@@ -133,10 +154,15 @@ final class const WatchDeparturesData({
   @override
   List<Object?> get _values => [departureChanged];
 
-  factory fromJson(Map<String, Object?> data) =>
-      WatchDeparturesData(
-        departureChanged: fq.ResponseDecoder.field(data, "departureChanged", ($raw) => WatchDeparturesDataDepartureChanged.fromJson($raw! as Map<String, Object?>)),
+  factory fromJson(Map<String, Object?> data) {
+    try {
+      return WatchDeparturesData(
+        departureChanged: WatchDeparturesDataDepartureChanged.fromJson(data["departureChanged"]! as Map<String, Object?>),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, "departureChanged", error, stack);
+    }
+  }
 }
 
 final class const WatchDeparturesDataDepartureChanged({
@@ -146,11 +172,17 @@ final class const WatchDeparturesDataDepartureChanged({
   @override
   List<Object?> get _values => [day, time];
 
-  factory fromJson(Map<String, Object?> data) =>
-      WatchDeparturesDataDepartureChanged(
-        day: fq.ResponseDecoder.field(data, "day", ($raw) => _decodeScalar($raw, _scalar1.readDate), scalar: "Date"),
-        time: fq.ResponseDecoder.field(data, "time", ($raw) => _decodeScalar($raw, _scalar1.readTime), scalar: "Time"),
+  factory fromJson(Map<String, Object?> data) {
+    var $key = "day";
+    try {
+      return WatchDeparturesDataDepartureChanged(
+        day: _decodeScalar(data[$key], _scalar1.readDate),
+        time: _decodeScalar(data[$key = "time"], _scalar1.readTime),
       );
+    } catch (error, stack) {
+      fq.ResponseDecoder.fail(data, $key, error, stack, scalar: const {"day": "Date", "time": "Time"}[$key]);
+    }
+  }
 }
 
 final class const ReminderPatch({
